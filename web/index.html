@@ -372,9 +372,18 @@ function stats(c) {
   return { p, top, n5: last5.length, splits, full, recorded, avg5, fastest, slowest, onLevel, eta, xs, deaths, deathCount, deathsByLevel: byLevel, deathsComplete };
 }
 
+// XP by source: [label, XP, colour], "Other" being the rest of the total.
+function xpSources(xs) {
+  const src = [["Quests", +xs.quest || 0, "var(--quest)"], ["Kills", +xs.kill || 0, "var(--kill)"], ["Exploration", +xs.explore || 0, "var(--explore)"]];
+  src.push(["Other", Math.max(0, (+xs.total || 0) - src.reduce((a, s) => a + s[1], 0)), "var(--other)"]);
+  return src;
+}
+const paceRate = S => S.p && (+S.p.xpPerHour || +S.p.sessionXpPerHour) || null;
+const charsByLevel = () => Object.keys(chars).sort((a, b) => (chars[b].level || 0) - (chars[a].level || 0));
+
 /* ---------- rendering ---------- */
 function renderChips() {
-  const ids = Object.keys(chars).sort((a, b) => (chars[b].level || 0) - (chars[a].level || 0));
+  const ids = charsByLevel();
   $("chars").innerHTML = ids.map(id => {
     const c = chars[id];
     return `<button class="chip ${id === current ? "on" : ""}" data-id="${esc(id)}" style="${id === current ? "" : `color:${CLASS_COLOR[c.class] || "inherit"}`}">${esc(c.name)} ${esc(c.level)}</button>`;
@@ -418,6 +427,7 @@ function goldChart(days) {
 }
 
 function render() {
+  const cands = compareCands();
   renderChips();
   const c = current && (demoMode && current === "demo" ? DEMO : chars[current]);
   $("intro").classList.toggle("hidden", !!c);
@@ -429,8 +439,7 @@ function render() {
   const xpPct = c.xpMax ? Math.min(100, (+c.xp || 0) / c.xpMax * 100) : 0;
   const restPct = c.xpMax ? Math.min(100 - xpPct, (+c.rested || 0) / c.xpMax * 100) : 0;
   const xs = S.xs;
-  const src = xs ? [["Quests", +xs.quest || 0, "var(--quest)"], ["Kills", +xs.kill || 0, "var(--kill)"], ["Exploration", +xs.explore || 0, "var(--explore)"]] : [];
-  if (xs) src.push(["Other", Math.max(0, (+xs.total || 0) - src.reduce((a, s) => a + s[1], 0)), "var(--other)"]);
+  const src = xs ? xpSources(xs) : [];
   const srcSum = src.reduce((a, s) => a + s[1], 0);
   const byLevel = xs && xs.byLevel ? Object.keys(xs.byLevel).map(Number).filter(isFinite).sort((a, b) => b - a) : [];
   const deadliest = Object.entries(S.deathsByLevel).sort((a, b) => b[1] - a[1])[0];
@@ -464,12 +473,12 @@ function render() {
     <div class="kpi" title="Online time since LevelTrail was installed"><div class="l">Tracked time</div><div class="v">${dur(c.online, true)}</div></div>
     <div class="kpi"><div class="l">Avg. last ${S.n5 > 1 ? S.n5 + " levels" : "level"}</div><div class="v">${S.avg5 ? dur(S.avg5, true) : "–"}</div></div>
     <div class="kpi" title="${S.p && S.p.secToNext != null ? `Next level in ${dur(S.p.secToNext)}` : ""}"><div class="l">${c.level >= S.top ? "Levels recorded" : `Est. to level ${esc(S.top)}`}</div><div class="v">${c.level >= S.top ? S.full.length : S.eta != null ? dur(S.eta, true) : "–"}</div></div>
-    <div class="kpi" title="${S.p && S.p.xpPerHour ? `From the last ${esc(S.p.levelsUsed || 0)} full levels${S.p.sessionXpPerHour ? `; this session ${num(S.p.sessionXpPerHour)} XP/h` : ""}` : "Shown once a full level is recorded"}"><div class="l">XP per hour</div><div class="v">${S.p && (S.p.xpPerHour || S.p.sessionXpPerHour) ? num(S.p.xpPerHour || S.p.sessionXpPerHour) : "–"}</div></div>
+    <div class="kpi" title="${S.p && S.p.xpPerHour ? `From the last ${esc(S.p.levelsUsed || 0)} full levels${S.p.sessionXpPerHour ? `; this session ${num(S.p.sessionXpPerHour)} XP/h` : ""}` : "Shown once a full level is recorded"}"><div class="l">XP per hour</div><div class="v">${paceRate(S) ? num(paceRate(S)) : "–"}</div></div>
     <div class="kpi"><div class="l">Deaths</div><div class="v">${num(S.deathCount)}</div></div>
     <div class="kpi"><div class="l">Gold</div><div class="v">${gold(c.copper, true)}</div></div>
   </div>
 
-  <nav class="sectabs" id="sectabs"><a href="#s-records">Records</a><a href="#s-leveling">Leveling</a><a href="#s-combat">XP &amp; deaths</a><a href="#s-character">Character</a><a href="#s-world">Dungeons &amp; zones</a><a href="#s-economy">Gold &amp; sessions</a>${others.length > 1 ? `<a href="#s-alts">Alts</a>` : ""}${compareCands().length > 1 ? `<a href="#s-compare">Compare</a>` : ""}<a href="#s-share">Share</a></nav>
+  <nav class="sectabs" id="sectabs"><a href="#s-records">Records</a><a href="#s-leveling">Leveling</a><a href="#s-combat">XP &amp; deaths</a><a href="#s-character">Character</a><a href="#s-world">Dungeons &amp; zones</a><a href="#s-economy">Gold &amp; sessions</a>${others.length > 1 ? `<a href="#s-alts">Alts</a>` : ""}${cands.length > 1 ? `<a href="#s-compare">Compare</a>` : ""}<a href="#s-share">Share</a></nav>
 
   <h2 class="secttl" id="s-records">Records &amp; achievements</h2>
   ${recordsBlock(c, S)}
@@ -601,10 +610,10 @@ function render() {
     ${others.map(o => { const s = stats(o); return `<tr><td><button type="button" class="linkbtn" data-open="${esc(charId(o))}" style="color:${CLASS_COLOR[o.class] || "inherit"}">${esc(o.name)}</button> <span class="small">${esc(className(o.class))}</span></td><td class="num">${esc(o.level)}</td><td class="num">${dur(o.online, true)}</td><td class="num">${s.avg5 ? dur(s.avg5, true) : "–"}</td><td class="num">${num(s.deathCount)}</td><td class="num">${gold(o.copper, true)}</td></tr>`; }).join("")}
   </tbody></table></div></section>` : ""}
 
-  ${compareCands().length > 1 ? `<h2 class="secttl" id="s-compare">Compare characters</h2>
+  ${cands.length > 1 ? `<h2 class="secttl" id="s-compare">Compare characters</h2>
   <section class="card">
     <h2>Side by side <span class="small">pick two or three characters</span></h2>
-    ${compareBlock()}
+    ${compareBlock(cands)}
   </section>` : ""}
 
   <h2 class="secttl" id="s-share">Share</h2>
@@ -873,12 +882,12 @@ const CMP_COL = ["#c08a2a", "#4a86e0", "#2aa880"];
 const CMP_SHAPE = ["circle", "square", "triangle"];
 function compareCands() {
   if (demoMode && current === "demo") return [{ id: "demo", c: DEMO }, { id: "demo-alt", c: DEMO_ALT }];
-  return Object.keys(chars).sort((a, b) => (chars[b].level || 0) - (chars[a].level || 0)).map(id => ({ id, c: chars[id] }));
+  return charsByLevel().map(id => ({ id, c: chars[id] }));
 }
 // The picked characters: slot 1 starts with the character on screen, slot 2 with the next one;
 // slot 3 is optional ("" = none). Picks are kept while the same character is on screen.
-function comparePicks() {
-  const cands = compareCands(), ids = cands.map(x => x.id);
+function comparePicks(cands = compareCands()) {
+  const ids = cands.map(x => x.id);
   if (compareFor !== current || !compareIds) {
     compareFor = current;
     const first = ids.includes(current) ? current : ids[0];
@@ -889,23 +898,21 @@ function comparePicks() {
   return compareIds.map((id, slot) => ({ id, slot })).filter(x => x.id && !seen.has(x.id) && seen.add(x.id))
     .map(x => ({ ...x, c: cands.find(y => y.id === x.id).c }));
 }
-function cmpMarker(shape, x, y, col, title) {
+function cmpMarker(shape, x, y, col, title, withRing = true) {
   const t = title ? `<title>${esc(title)}</title>` : "";
-  const ring = `stroke="#14110d" stroke-width="2"`;
+  const ring = withRing ? `stroke="#14110d" stroke-width="2"` : "";
   if (shape === "square") return `<rect x="${x - 4.5}" y="${y - 4.5}" width="9" height="9" rx="1.5" fill="${col}" ${ring}>${t}</rect>`;
   if (shape === "triangle") return `<polygon points="${x},${y - 5.5} ${x + 5.5},${y + 4.5} ${x - 5.5},${y + 4.5}" fill="${col}" ${ring}>${t}</polygon>`;
   return `<circle cx="${x}" cy="${y}" r="4.5" fill="${col}" ${ring}>${t}</circle>`;
 }
 function cmpKey(slot) {
-  const sh = CMP_SHAPE[slot];
-  const inner = sh === "square" ? `<rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="${CMP_COL[slot]}"/>` : sh === "triangle" ? `<polygon points="6,0.5 11.5,10.5 0.5,10.5" fill="${CMP_COL[slot]}"/>` : `<circle cx="6" cy="6" r="5" fill="${CMP_COL[slot]}"/>`;
-  return `<svg class="cmpkey" viewBox="0 0 12 12" aria-hidden="true">${inner}</svg>`;
+  return `<svg class="cmpkey" viewBox="0 0 12 12" aria-hidden="true">${cmpMarker(CMP_SHAPE[slot], 6, 6, CMP_COL[slot], "", false)}</svg>`;
 }
-const fullSplits = c => arr(c.splits).filter(s => s && s.level != null && s.dur != null && !s.partial);
 // Time per level of every picked character on one axis: a line per character, gaps where a
 // level was not fully tracked. Native tooltips per point and per level column.
-function compareChart(picks) {
-  const series = picks.map(p => ({ ...p, pts: new Map(fullSplits(p.c).map(s => [+s.level, +s.dur])) })).filter(p => p.pts.size);
+// pts: per pick, level -> duration of its fully tracked levels.
+function compareChart(picks, pts) {
+  const series = picks.map((p, i) => ({ ...p, pts: pts[i] })).filter(p => p.pts.size);
   if (!series.length) return `<div class="empty">No fully tracked level yet for these characters.</div>`;
   const levels = [...new Set(series.flatMap(p => [...p.pts.keys()]))].sort((a, b) => a - b);
   const lo = levels[0], hi = levels[levels.length - 1];
@@ -933,21 +940,19 @@ function compareChart(picks) {
   return `${legend}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label)}">${g}</svg>
     <details><summary>Per level</summary><div class="tblwrap" style="max-height:300px"><table><thead><tr><th>Level</th>${series.map(p => `<th class="num">${esc(p.c.name || "?")}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
-function xpSplit(c) {
-  const xs = c.xpSources;
+function xpSplit(xs) {
   if (!xs) return null;
-  const src = [["Quests", +xs.quest || 0, "var(--quest)"], ["Kills", +xs.kill || 0, "var(--kill)"], ["Exploration", +xs.explore || 0, "var(--explore)"]];
-  src.push(["Other", Math.max(0, (+xs.total || 0) - src.reduce((a, s) => a + s[1], 0)), "var(--other)"]);
+  const src = xpSources(xs).filter(s => s[1] > 0);
   const sum = src.reduce((a, s) => a + s[1], 0);
   if (!sum) return null;
-  return `<div class="cmpsrc" aria-hidden="true">${src.filter(s => s[1] > 0).map(s => `<span style="width:${s[1] / sum * 100}%;background:${s[2]}"></span>`).join("")}</div><span class="small">${src.filter(s => s[1] > 0).map(s => `${s[0]} ${pct(s[1], sum)} %`).join(" · ")}</span>`;
+  return `<div class="cmpsrc" aria-hidden="true">${src.map(s => `<span style="width:${s[1] / sum * 100}%;background:${s[2]}"></span>`).join("")}</div><span class="small">${src.map(s => `${s[0]} ${pct(s[1], sum)} %`).join(" · ")}</span>`;
 }
-function compareBody() {
-  const picks = comparePicks();
+function compareBody(cands) {
+  const picks = comparePicks(cands);
   if (picks.length < 2) return `<div class="empty">Pick two different characters.</div>`;
   const S = picks.map(p => stats(p.c));
   // levels every picked character has fully tracked: the fair comparison
-  const sets = picks.map(p => new Map(fullSplits(p.c).map(s => [+s.level, +s.dur])));
+  const sets = S.map(s => new Map(s.full.map(x => [+x.level, +x.dur])));
   const common = [...sets[0].keys()].filter(L => sets.every(m => m.has(L))).sort((a, b) => a - b);
   const sumCommon = m => common.reduce((a, L) => a + m.get(L), 0);
   const best = (vals, low) => { const ok = vals.filter(v => v != null); if (ok.length < 2) return null; return low ? Math.min(...ok) : Math.max(...ok); };
@@ -956,7 +961,7 @@ function compareBody() {
   const lastSplit = s => s.splits.length ? s.splits[s.splits.length - 1] : null;
   const played = S.map(s => { const l = lastSplit(s); return l && l.online != null ? +l.online : null; });
   const avg = S.map(s => s.full.length ? s.recorded / s.full.length : null);
-  const xphr = S.map(s => s.p && (s.p.xpPerHour || s.p.sessionXpPerHour) ? +(s.p.xpPerHour || s.p.sessionXpPerHour) : null);
+  const xphr = S.map(paceRate);
   const head = `<tr><th scope="col"><span class="sr-only">Value</span></th>${picks.map(p => `<th scope="col" class="num">${cmpKey(p.slot)}<span style="color:${CLASS_COLOR[p.c.class] || "inherit"}">${esc(p.c.name || "?")}</span><div class="small" style="font-weight:400">${esc(className(p.c.class))}</div></th>`).join("")}</tr>`;
   const rows = [
     row("Level", picks.map(p => +p.c.level || 0), v => esc(v)),
@@ -968,17 +973,16 @@ function compareBody() {
     row("XP per hour", xphr, v => num(v), false),
     row("Deaths", S.map(s => +s.deathCount || 0), v => num(v), true),
     row("Gold", picks.map(p => p.c.copper != null ? +p.c.copper : null), v => gold(v, true)),
-    `<tr><th scope="row">XP sources</th>${picks.map(p => `<td>${xpSplit(p.c) || "–"}</td>`).join("")}</tr>`,
+    `<tr><th scope="row">XP sources</th>${S.map(s => `<td>${xpSplit(s.xs) || "–"}</td>`).join("")}</tr>`,
   ].join("");
   return `<div class="tblwrap"><table class="cmptbl"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
-    <h3 style="margin:18px 0 6px;font-size:15px">Time per level</h3>${compareChart(picks)}`;
+    <h3 style="margin:18px 0 6px;font-size:15px">Time per level</h3>${compareChart(picks, sets)}`;
 }
-function compareBlock() {
-  const cands = compareCands();
-  comparePicks();
+function compareBlock(cands) {
+  comparePicks(cands);
   const opts = (slot) => (slot === 2 ? `<option value="">none</option>` : "") + cands.map(x => `<option value="${esc(x.id)}"${compareIds[slot] === x.id ? " selected" : ""}>${esc(x.c.name || "?")} ${esc(x.c.level)}</option>`).join("");
   const sel = [0, 1, 2].slice(0, cands.length > 2 ? 3 : 2).map(i => `<label>${cmpKey(i)}<span>${["First", "Second", "Third"][i]}</span><select data-cmp="${i}">${opts(i)}</select></label>`).join("");
-  return `<div class="cmpsel">${sel}</div><div id="cmpBody">${compareBody()}</div>`;
+  return `<div class="cmpsel">${sel}</div><div id="cmpBody">${compareBody(cands)}</div>`;
 }
 
 /* ---------- share card ---------- */
@@ -1042,7 +1046,7 @@ function drawCard(c, S) {
   ctx.fillStyle = "#e0b45a"; ctx.font = `700 22px ${F}`; ctx.textAlign = "right";
   ctx.fillText("LevelTrail · bencepo.github.io", W - 60, H - 44); ctx.textAlign = "left";
   if (LOGO.complete && LOGO.naturalWidth) ctx.drawImage(LOGO, W - 140, 44, 84, 84);
-  cv.setAttribute("aria-label", "Share image: " + shareText(c, S).replace(/\n/g, ". "));
+  cv.setAttribute("aria-label", "Share image: " + shareText(c, S, tz).replace(/\n/g, ". "));
 }
 // Longest text that fits into maxW at the current canvas font, cut with an ellipsis.
 function fitText(ctx, text, maxW) {
@@ -1051,19 +1055,18 @@ function fitText(ctx, text, maxW) {
   while (text.length > 1 && ctx.measureText(text + "…").width > maxW) text = text.slice(0, -1);
   return text + "…";
 }
-const paceRate = S => S.p && (+S.p.xpPerHour || +S.p.sessionXpPerHour) || null;
 // Zones with the most online time, with XP per hour where there is enough time to rate them.
 function topZones(c, n) {
   return arr(c.zones).filter(z => z && z.zone && +z.time > 0).sort((a, b) => (+b.time || 0) - (+a.time || 0)).slice(0, n)
     .map(z => ({ zone: String(z.zone), time: +z.time, rate: xph(+z.xp || 0, +z.time) }));
 }
-function shareText(c, S) {
+function shareText(c, S, tz = topZones(c, 3)) {
   const name = hideName ? `Level ${c.level} ${className(c.class)}` : `${c.name}, level ${c.level} ${raceName(c.race)} ${className(c.class)}`;
   const lines = [`${name} (WoW Forever)`, `Tracked time: ${dur(c.online)}`];
   if (S.avg5) lines.push(`Last ${S.n5} level${S.n5 > 1 ? "s" : ""}: ${dur(S.avg5)} each on average`);
   if (S.fastest) lines.push(`Fastest level: ${S.fastest.level} in ${dur(S.fastest.dur)}`);
-  if (paceRate(S)) lines.push(`Pace: ${num(paceRate(S))} XP per hour`);
-  const tz = topZones(c, 3);
+  const rate = paceRate(S);
+  if (rate) lines.push(`Pace: ${num(rate)} XP per hour`);
   if (tz.length) lines.push(`Top zones: ${tz.map(z => `${z.zone} (${dur(z.time, true)})`).join(", ")}`);
   lines.push(`Deaths: ${num(S.deathCount)}`);
   if (c.libraryBooks) lines.push(`Library books: ${c.libraryBooks.count}/${c.libraryBooks.total}`);

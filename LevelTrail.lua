@@ -1288,6 +1288,16 @@ local function thousands(n)
   return sign .. (out:gsub("^,", ""))
 end
 
+-- Copper as money text: the game's coin icons, or "1,234g 5s 6c" without them.
+local function coins(c)
+  c = floor(tonumber(c) or 0)
+  if GetCoinTextureString then return GetCoinTextureString(c) end
+  local g, sv, k = floor(c / 10000), floor((c % 10000) / 100), c % 100
+  if g > 0 then return thousands(g) .. "g " .. sv .. "s " .. k .. "c" end
+  if sv > 0 then return sv .. "s " .. k .. "c" end
+  return k .. "c"
+end
+
 ---------------------------------------------------------------- snapshot
 -- Rarely-changing subsystems are only re-scanned when their events mark them dirty
 -- (all start dirty so the initial snapshot captures everything).
@@ -1323,7 +1333,7 @@ local function snapshot(fromLogout)
     s.bagGear = gear
     dirty.bags = anyPartial(gear)
   end
-  if dirty.equip or not s.equipped or anyPartial(s.equipped) then
+  if dirty.equip or not s.equipped then
     s.equipped = equipped()
     dirty.equip = anyPartial(s.equipped)
   end
@@ -1477,13 +1487,7 @@ end
 
 function recap.coins(c)
   c = floor(tonumber(c) or 0)
-  local sign = c < 0 and "-" or "+"
-  c = abs(c)
-  if GetCoinTextureString then return sign .. GetCoinTextureString(c) end
-  local g, sv, k = floor(c / 10000), floor((c % 10000) / 100), c % 100
-  if g > 0 then return sign .. thousands(g) .. "g " .. sv .. "s " .. k .. "c" end
-  if sv > 0 then return sign .. sv .. "s " .. k .. "c" end
-  return sign .. k .. "c"
+  return (c < 0 and "-" or "+") .. coins(abs(c))
 end
 
 -- Dungeons and raids entered during the session, in the order of the visits.
@@ -2485,7 +2489,7 @@ local function showOptions()
   win:Check(R, -270, "Minimap button", "Show the LevelTrail button at the minimap. The addon menu next to the minimap has it either way.",
     function() return minimapShown() end, function(v) setMinimapShown(v) end)
   win:Check(R, -294, "Session recap in chat", "When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant.",
-    function() return recap.on() end, function(v) LevelTrailSettings.recap = v end)
+    recap.on, function(v) LevelTrailSettings.recap = v end)
   local export = win:Button("Export", 100, function() SlashCmdList["LEVELTRAIL"]("") end,
     "Opens the export for the web viewer at bencepo.github.io/leveltrail.")
   export:SetPoint("TOPLEFT", reset, "BOTTOMLEFT", 0, -8)
@@ -2665,7 +2669,7 @@ SlashCmdList["LEVELTRAIL"] = function(msg)
     print(("|cff7fbf3fLevelTrail session|r %s: %s, %s XP, %d kills, %d quests, %d deaths, loot worth %s"):format(
       hm(time() - cur.start), cur.level == UnitLevel("player") and ("level " .. cur.level) or (cur.level .. " -> " .. UnitLevel("player")),
       thousands(cur.xpGained), cur.kills or 0, cur.quests or 0, cur.deaths or 0,
-      GetCoinTextureString and GetCoinTextureString(cur.loot or 0) or tostring(cur.loot or 0)))
+      coins(cur.loot)))
     return
   elseif msg:match("^old") then
     local list = otherRecords()
