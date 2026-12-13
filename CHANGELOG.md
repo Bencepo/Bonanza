@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0
 
 - Fixed: gear the game had not loaded yet right after login was saved without name and item level, so the viewer showed "?" for those slots until you changed gear. LevelTrail now reads such items again on the next snapshot (reload, logout or any update).
 - Session recap in chat: when the logout or quit countdown starts, LevelTrail prints a short recap of the play session (time, levels, XP and XP per hour, gold, deaths, kills, quests and dungeons). After an instant logout (inn or city) it is shown once at the next login as "Last session". Switch "Session recap in chat" in the settings, on by default.
