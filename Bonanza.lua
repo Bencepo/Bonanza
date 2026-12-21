@@ -2493,41 +2493,39 @@ local function showOptions()
   top:Text(10, -36, "Open this window with /trail menu or /bz menu.", 500)
 
   -- collapsible sections, all closed at first
-  local sec = win:Section("tracker", "Tracker window", 132)
-  sec:Check(L, -8, "Show tracker", "The small window with level, pace and time to the next level. Saved per character.",
+  local function pct(v) return v .. "%" end
+  local tracker = win:Section("tracker", "Tracker window", 132)
+  tracker:Check(L, -8, "Show tracker", "The small window with level, pace and time to the next level. Saved per character.",
     function() local st = store().hud; return st and st.shown end, function(v) hudShow(v) end)
-  sec:Check(L, -32, "Lock position", "The tracker cannot be dragged, and clicks go through it to the game.",
+  tracker:Check(L, -32, "Lock position", "The tracker cannot be dragged, and clicks go through it to the game.",
     function() return t.locked end, function(v) t.locked = v; hudApplyLook() end)
-  sec:Check(L, -56, "Hide in combat", "Hides the tracker while you are in combat.",
+  tracker:Check(L, -56, "Hide in combat", "Hides the tracker while you are in combat.",
     function() return t.hideInCombat end, function(v) t.hideInCombat = v; hudRefreshShown() end)
-  sec:Dropdown(L, -84, "Text alignment", 150, { { "LEFT", "Left" }, { "CENTER", "Centre" }, { "RIGHT", "Right" } },
+  tracker:Dropdown(L, -84, "Text alignment", 150, { { "LEFT", "Left" }, { "CENTER", "Centre" }, { "RIGHT", "Right" } },
     function() return t.align end, function(v) t.align = v; hudApplyLook() end, "Alignment of the text in the tracker.")
-  sec:Slider(R, -8, "Size", 50, 200, 10, function() return floor(t.scale * 100 + 0.5) end,
-    function(v) t.scale = v / 100; hudApplyLook() end, "Scale of the tracker.", 150, function(v) return v .. "%" end)
-  sec:Slider(R, -48, "Background", 0, 100, 10, function() return floor(t.alpha * 100 + 0.5) end,
-    function(v) t.alpha = v / 100; hudApplyLook() end, "Opacity of the background. 0% shows only the text.", 150,
-    function(v) return v .. "%" end)
-  sec:Slider(R, -88, "Window opacity", 0, 100, 10, function() return floor((t.opacity or 1) * 100 + 0.5) end,
+  tracker:Slider(R, -8, "Size", 50, 200, 10, function() return floor(t.scale * 100 + 0.5) end,
+    function(v) t.scale = v / 100; hudApplyLook() end, "Scale of the tracker.", 150, pct)
+  tracker:Slider(R, -48, "Background", 0, 100, 10, function() return floor(t.alpha * 100 + 0.5) end,
+    function(v) t.alpha = v / 100; hudApplyLook() end, "Opacity of the background. 0% shows only the text.", 150, pct)
+  tracker:Slider(R, -88, "Window opacity", 0, 100, 10, function() return floor((t.opacity or 1) * 100 + 0.5) end,
     function(v) t.opacity = v / 100; hudApplyLook() end,
-    "Opacity of the whole tracker, text included. With the mouse over it, it is fully visible.", 150,
-    function(v) return v .. "%" end)
+    "Opacity of the whole tracker, text included. With the mouse over it, it is fully visible.", 150, pct)
 
   -- lines: on/off, order (arrows) and font size (- / +); the rows follow the chosen order
-  sec = win:Section("lines", "Tracker lines", 20 + #HUD_LINES * 24 + 30)
-  local lineSec = sec
-  local sizeHead = sec:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  local lines = win:Section("lines", "Tracker lines", 20 + #HUD_LINES * 24 + 30)
+  local sizeHead = lines:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   sizeHead:SetPoint("TOPLEFT", L + 172, -4)
   sizeHead:SetText("Order    Size")
   local rows = {}
   local function small(text, tip, onClick)
-    local b = lineSec:Button(text, 20, onClick, tip)
+    local b = lines:Button(text, 20, onClick, tip)
     b:SetHeight(18)
     return b
   end
   for _, line in ipairs(HUD_LINES) do
     local key = line.key
     local r = {}
-    r.check = sec:Check(L, -8, line.label, "Show this line in the tracker.",
+    r.check = lines:Check(L, -8, line.label, "Show this line in the tracker.",
       function() return lineOn(key) end, function(v) t.lines[key] = v; hudUpdate() end)
     r.up = small("^", "Move this line up.", function() moveLine(key, -1); hudUpdate() end)
     r.down = small("v", "Move this line down.", function() moveLine(key, 1); hudUpdate() end)
@@ -2537,7 +2535,7 @@ local function showOptions()
     r.plus = small("+", "Larger text for this line.", function()
       t.sizes[key] = min(lineSize(key) + 1, HUD_SIZE_MAX); hudUpdate()
     end)
-    r.size = sec:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.size = lines:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     r.size:SetWidth(22)
     r.size:SetJustifyH("CENTER")
     rows[key] = r
@@ -2562,25 +2560,26 @@ local function showOptions()
       r.down:SetEnabled(i < #HUD_LINES)
     end
   end)
-  local resetLines = sec:Button("Default lines", 120, function()
+  local resetLines = lines:Button("Default lines", 120, function()
     t.order, t.sizes, t.lines = {}, {}, {}
     hudUpdate()
   end, "All lines on, in the default order and size.")
   resetLines:SetPoint("TOPLEFT", L, -20 - #HUD_LINES * 24 - 2)
 
-  sec = win:Section("general", "General", 32)
-  sec:Check(L, -8, "Minimap button", "Show the Bonanza button at the minimap. The addon menu next to the minimap has it either way.",
+  local general = win:Section("general", "General", 32)
+  general:Check(L, -8, "Minimap button", "Show the Bonanza button at the minimap. The addon menu next to the minimap has it either way.",
     function() return minimapShown() end, function(v) setMinimapShown(v) end)
-  sec:Check(R, -8, "Session recap in chat", "When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant.",
+  general:Check(R, -8, "Session recap in chat", "When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant.",
     recap.on, function(v) BonanzaSettings.recap = v end)
 
-  sec = win:Section("style", "Appearance", 56)
-  sec:Dropdown(L, -6, "Style", 200, UI:StyleChoices(), function() return db.style or "logo" end, function(v)
-    if v == (db.style or "logo") then return end
+  local function style() return db.style or "logo" end
+  local appearance = win:Section("style", "Appearance", 56)
+  appearance:Dropdown(L, -6, "Style", 200, UI:StyleChoices(), style, function(v)
+    if v == style() then return end
     db.style = v
     UI:AskReload()
   end, "Colours of Bonanza's windows (options and farm window). Applies after reloading the interface.")
-  sec:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
+  appearance:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
   optionsWin = win
   win:Show()
 end
