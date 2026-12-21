@@ -1,4 +1,4 @@
-# LevelTrail Roadmap
+# Bonanza Roadmap (formerly LevelTrail)
 
 Status as of 2026-12-02. Goal: the leveling tracker people install alongside Questie, used well beyond one character.
 
@@ -30,3 +30,11 @@ Status as of 2026-12-02. Goal: the leveling tracker people install alongside Que
 
 - Weekly code polishing as a scheduled task: luacheck, dead code, naming, small refactors, CI upkeep. Changes come as a pull request, never straight to `main`.
 - luacheck stays at 0 warnings.
+
+## Next: Bonanza farm spots
+
+- [x] Renamed LevelTrail to Bonanza on CurseForge, Wago and GitHub (Dec 2026); folder and saved data unchanged
+- [ ] Measure respawn intervals per spot via nameplates (combat log is closed to addons in Forever), per layer
+- [ ] Gold and XP per hour per spot; AH values from VendorFloor when installed, else vendor price
+- [ ] Spot window: best spots for the current level, seeded with the collected hyperspawn list
+- [ ] Share spot data over a hidden addon channel (opt-in), shared protocol with VendorFloor prices

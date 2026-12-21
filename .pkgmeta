@@ -1,3 +1,4 @@
+# Folder stays LevelTrail after the rename to Bonanza: SavedVariables are kept per folder.
 package-as: LevelTrail
 
 ignore:

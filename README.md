@@ -1,8 +1,14 @@
-# LevelTrail
+# Bonanza
 
-**Your leveling run, analysed.** Records your leveling run in WoW Forever: time per level, XP sources, deaths, gold and dungeon runs. Paste the export on the website and see your run split by split, with records and a share image.
+**Your leveling run, analysed, and soon your best farm spots.** Bonanza (formerly LevelTrail) records your leveling run in WoW Forever: time per level, XP sources, deaths, gold and dungeon runs. Paste the export on the website and see your run split by split, with records and a share image.
 
 **Website and live demo:** https://bencepo.github.io/leveltrail/
+
+## Coming next
+
+- **Farm spots by level.** The best places to grind gold and XP for your level, hyperspawns included.
+- **Live respawn rates.** Measured in game and shared between Bonanza users, per layer. Sharing will be opt-in.
+- **Gold and XP per hour per spot.** Valued at vendor prices, or at auction prices with VendorFloor installed.
 
 ## What it does
 
@@ -18,7 +24,7 @@
 
 ## How to use
 
-- `/trail` opens the export, already selected: Ctrl+C, then paste it at the website.
+- `/trail` (or `/bonanza`, `/bz`) opens the export, already selected: Ctrl+C, then paste it at the website.
 - `/trail hud` turns the tracker window on or off, `/trail options` sets it up.
 - Minimap button: left-click settings, right-click export, shift-click tracker on/off.
 - Place the tracker in the game's Edit Mode; lines, text size, alignment and opacity are set in the settings.
@@ -31,7 +37,7 @@
 
 ## Feedback and bug reports
 
-Found a bug or have an idea? [Open an issue](https://github.com/Bencepo/LevelTrail/issues/new/choose), it takes a minute. No GitHub account? Comment on [CurseForge](https://www.curseforge.com/wow/addons/leveltrail#comments). Every report gets read.
+Found a bug or have an idea? [Open an issue](https://github.com/Bencepo/Bonanza/issues/new/choose), it takes a minute. No GitHub account? Comment on [CurseForge](https://www.curseforge.com/wow/addons/bonanza#comments). Every report gets read.
 
 ## More from Bencepo
 
@@ -44,6 +50,8 @@ Like the addons? Support them on Ko-fi: **https://ko-fi.com/bencepo**
 The code was written with the help of an AI assistant (Claude). Bencepo designed the features, tests everything in game and maintains the addon.
 
 ## Development
+
+- The addon folder stays `LevelTrail` (`.pkgmeta` package-as), so saved data and settings carry over: WoW keeps SavedVariables per addon folder.
 
 - Web viewer: `web/index.html`, published from `Bencepo/bencepo.github.io` (folder `leveltrail/`). Copy it there after changes.
 - Tests: `busted` (`tests/`). Roadmap: [ROADMAP.md](ROADMAP.md).

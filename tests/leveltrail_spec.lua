@@ -436,7 +436,7 @@ describe("LevelTrail", function()
 			T.store().dungeons = { { name = "Ragefire Chasm", date = char().session.date } }
 			T.recap.logout()
 			assert.equal(1, #printed)
-			assert.equal("|cff7fbf3fLevelTrail|r session: 2 h 0 min, level 10 -> 11, 9,000 XP (4,500 XP/h), gold +1g 50s 0c, 2 deaths, 40 kills. Dungeons: Ragefire Chasm.", printed[1])
+			assert.equal("|cff7fbf3fBonanza|r session: 2 h 0 min, level 10 -> 11, 9,000 XP (4,500 XP/h), gold +1g 50s 0c, 2 deaths, 40 kills. Dungeons: Ragefire Chasm.", printed[1])
 			-- camping and quitting right after each other print once
 			T.recap.logout()
 			assert.equal(1, #printed)

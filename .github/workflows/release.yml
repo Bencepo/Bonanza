@@ -89,7 +89,7 @@ jobs:
               exit 1
             fi
           else
-            git tag -a "${tag}" -m "LevelTrail ${tag}"
+            git tag -a "${tag}" -m "Bonanza ${tag}"
             git push origin "${tag}"
           fi
 

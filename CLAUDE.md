@@ -1,8 +1,11 @@
 # Notes for Claude
 
-LevelTrail: records a character's leveling run in WoW Forever (Lua 5.1) for the web viewer at bencepo.github.io/leveltrail. Author and rights holder: Bencepo. All rights reserved, no open-source license.
+Bonanza (formerly LevelTrail, renamed Dec 2026): records a character's leveling run in WoW Forever (Lua 5.1) for the web viewer at bencepo.github.io/leveltrail. Author and rights holder: Bencepo. All rights reserved, no open-source license.
 
 ## Layout
+
+- Display name is Bonanza; the addon folder, `.toc`/`.lua` file names, SavedVariables (`LevelTrailDB`, `LevelTrailSettings`), frame names and the `/trail` command stay LevelTrail on purpose: WoW keeps SavedVariables per addon folder, so renaming the folder would lose every user's data. `/bonanza` and `/bz` are aliases.
+- Planned (ROADMAP): farm spots and hyperspawns by level, measured respawn rates shared over a hidden addon channel, gold/XP per hour per spot (AH values from VendorFloor).
 
 - `LevelTrail.lua`: everything in game (snapshot, level splits, XP sources, sessions, deaths, gold, zones, dungeon runs, library books, tracker window, export window, minimap button).
 - `web/index.html`: the viewer; copy it to the site repo (`bencepo.github.io/leveltrail/`) on changes.

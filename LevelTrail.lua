@@ -1,4 +1,4 @@
--- LevelTrail
+-- Bonanza (formerly LevelTrail)
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
 -- Records a character's leveling into SavedVariables: a snapshot of the character
@@ -15,7 +15,7 @@ LevelTrailDB = LevelTrailDB or {}
 local ADDON, ns = ...
 ns = ns or {}
 local VERSION = 9 -- data version
-local BUG_URL = "https://github.com/Bencepo/LevelTrail/issues/new/choose"
+local BUG_URL = "https://github.com/Bencepo/Bonanza/issues/new/choose"
 local GetMetadata = C_AddOns.GetAddOnMetadata
 
 -- Item and money functions live in C_Item / C_CurrencyInfo on current clients. The old
@@ -28,7 +28,7 @@ local GetCoinTextureString = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureSt
 ---@diagnostic enable: deprecated
 local ADDON_VERSION = GetMetadata and GetMetadata(ADDON, "Version") or ""
 if ADDON_VERSION == "" or ADDON_VERSION:find("^@") then ADDON_VERSION = "dev" end
-local TITLE = "LevelTrail " .. ADDON_VERSION
+local TITLE = "Bonanza " .. ADDON_VERSION
 
 local abs, floor, max, min = math.abs, math.floor, math.max, math.min
 local format = string.format
@@ -1540,7 +1540,7 @@ function recap.logout()
   if cur.recapAt and time() - cur.recapAt < 30 then return end
   local text = recap.text(cur, true)
   if not text then return end
-  print("|cff7fbf3fLevelTrail|r session: " .. text)
+  print("|cff7fbf3fBonanza|r session: " .. text)
   cur.recapAt = time()
 end
 
@@ -1554,7 +1554,7 @@ function recap.login()
   local text = recap.text(cur, false)
   cur.recapAt = max(cur.last or 0, time())
   if not text then return end
-  local line = "|cff7fbf3fLevelTrail|r Last session (" .. tostring(cur.date) .. "): " .. text
+  local line = "|cff7fbf3fBonanza|r Last session (" .. tostring(cur.date) .. "): " .. text
   -- a moment after login, so it is not lost among the login messages
   if C_Timer and C_Timer.After then C_Timer.After(5, function() print(line) end) else print(line) end
 end
@@ -1611,7 +1611,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
       local function report()
         local ok, lb = pcall(libraryBooks)
         if ok and lb then
-          print(("|cff7fbf3fLevelTrail:|r library book %d of %d handed in (%s)."):format(lb.count, lb.total, BOOK_IDS[questID]))
+          print(("|cff7fbf3fBonanza:|r library book %d of %d handed in (%s)."):format(lb.count, lb.total, BOOK_IDS[questID]))
         end
       end
       if C_Timer and C_Timer.After then C_Timer.After(1, report) else report() end
@@ -1912,7 +1912,7 @@ local function showBugReport()
   if UI and UI.ShowLink then
     UI:ShowLink(nil, "Report a bug", BUG_URL, "Copy with Ctrl+C. No GitHub account? Comment on CurseForge.")
   else
-    print("|cff7fbf3fLevelTrail:|r report a bug at " .. BUG_URL)
+    print("|cff7fbf3fBonanza:|r report a bug at " .. BUG_URL)
   end
 end
 
@@ -2109,11 +2109,11 @@ end
 
 -- One text per line, stacked in the chosen order, each in its own size.
 local HUD_GAP = 2
-local HUD_EMPTY_LINES = { { key = "none", text = "LevelTrail: no lines chosen" } }
+local HUD_EMPTY_LINES = { { key = "none", text = "Bonanza: no lines chosen" } }
 hudUpdate = function()
   if not (hud and hud:IsShown()) then return end
   local ok, lines = pcall(hudLineList)
-  if not ok then lines = { { key = "error", text = "LevelTrail: " .. tostring(lines) } }
+  if not ok then lines = { { key = "error", text = "Bonanza: " .. tostring(lines) } }
   elseif #lines == 0 then lines = HUD_EMPTY_LINES end
   local t = hudSettings()
   local align = HUD_ALIGN[t.align] and t.align or "LEFT"
@@ -2335,7 +2335,7 @@ local function hudCreate()
   win.rows, win.rowText, win.rowSize, win.rowAlign, win.rowCount = {}, {}, {}, {}, 0
   win.editLabel = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   win.editLabel:SetPoint("BOTTOM", win, "TOP", 0, 4)
-  win.editLabel:SetText("LevelTrail")
+  win.editLabel:SetText("Bonanza")
   win.editLabel:Hide()
   -- the tracker's font; each line sets only its own size
   if GameFontHighlightSmall and GameFontHighlightSmall.GetFont then
@@ -2401,12 +2401,12 @@ local function showOptions()
   if optionsWin then optionsWin:Toggle(); return end
   local UI = LibStub and LibStub("BencepoUI-1.0", true)
   if not UI then
-    print("|cffff5555LevelTrail:|r the options window did not load. /trail hud still turns the tracker on and off.")
+    print("|cffff5555Bonanza:|r the options window did not load. /trail hud still turns the tracker on and off.")
     return
   end
   local t = hudSettings()
   local db = LevelTrailSettings
-  local win = UI:CreateWindow({ name = "LevelTrailOptions", title = "LevelTrail",
+  local win = UI:CreateWindow({ name = "LevelTrailOptions", title = "Bonanza",
     width = 540, height = 410, accent = { 0.498, 0.749, 0.247, 1 }, db = db, posKey = "optPos",
     bugUrl = BUG_URL })
   local L, R = 16, 236
@@ -2486,7 +2486,7 @@ local function showOptions()
   end, "All lines on, in the default order and size.")
   resetLines:SetPoint("TOPLEFT", R, -72 - #HUD_LINES * 24 - 4)
   win:Header(R, -246, "General")
-  win:Check(R, -270, "Minimap button", "Show the LevelTrail button at the minimap. The addon menu next to the minimap has it either way.",
+  win:Check(R, -270, "Minimap button", "Show the Bonanza button at the minimap. The addon menu next to the minimap has it either way.",
     function() return minimapShown() end, function(v) setMinimapShown(v) end)
   win:Check(R, -294, "Session recap in chat", "When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant.",
     recap.on, function(v) LevelTrailSettings.recap = v end)
@@ -2543,12 +2543,12 @@ local minimapButton
 local function minimapClick(button)
   if IsShiftKeyDown and IsShiftKeyDown() then
     local okH, errH = pcall(hudToggle)
-    if not okH then print("|cffff5555LevelTrail: tracker failed:|r " .. tostring(errH)) end
+    if not okH then print("|cffff5555Bonanza: tracker failed:|r " .. tostring(errH)) end
   elseif button == "RightButton" then
     SlashCmdList["LEVELTRAIL"]("")
   else
     local okO, errO = pcall(showOptions)
-    if not okO then print("|cffff5555LevelTrail: options failed:|r " .. tostring(errO)) end
+    if not okO then print("|cffff5555Bonanza: options failed:|r " .. tostring(errO)) end
   end
 end
 
@@ -2590,9 +2590,9 @@ onLoginUI = function()
   pcall(hookEditMode)
   local st = store().hud
   if st and st.shown then pcall(hudShow, true) end
-  local ok, b = pcall(MinimapIcon, "LevelTrail", "Interface\\AddOns\\LevelTrail\\Icons\\minimap",
+  local ok, b = pcall(MinimapIcon, "Bonanza", "Interface\\AddOns\\LevelTrail\\Icons\\minimap",
     minimapSettings(), minimapClick, minimapTooltip)
-  if ok then minimapButton = b else print("|cffff5555LevelTrail: minimap button failed:|r " .. tostring(b)) end
+  if ok then minimapButton = b else print("|cffff5555Bonanza: minimap button failed:|r " .. tostring(b)) end
 end
 
 -- Entry in the game's addon menu (the compartment next to the minimap), if the client has one.
@@ -2625,31 +2625,33 @@ end
 -- Builds the export of a record and shows it; false when the window could not open.
 local function exportRecord(rec, summary)
   local okE, data = pcall(buildExport, rec)
-  if not okE then print("|cffff5555LevelTrail: export failed:|r " .. tostring(data)) return true end
+  if not okE then print("|cffff5555Bonanza: export failed:|r " .. tostring(data)) return true end
   local out = {}
   local okJ, err = pcall(enc, data, out)
-  if not okJ then print("|cffff5555LevelTrail: encoding failed:|r " .. tostring(err)) return true end
+  if not okJ then print("|cffff5555Bonanza: encoding failed:|r " .. tostring(err)) return true end
   local okS, err2 = pcall(showExport, tconcat(out), summary)
-  if not okS then print("|cffff5555LevelTrail: window failed:|r " .. tostring(err2)) end
+  if not okS then print("|cffff5555Bonanza: window failed:|r " .. tostring(err2)) end
   return okS
 end
 
 SLASH_LEVELTRAIL1 = "/trail"
 SLASH_LEVELTRAIL2 = "/lt"
+SLASH_LEVELTRAIL3 = "/bonanza"
+SLASH_LEVELTRAIL4 = "/bz"
 SlashCmdList["LEVELTRAIL"] = function(msg)
   msg = (msg or ""):lower():match("^%s*(.-)%s*$")
   if msg == "hud" then
     local okH, errH = pcall(hudToggle)
-    if not okH then print("|cffff5555LevelTrail: tracker failed:|r " .. tostring(errH)) end
+    if not okH then print("|cffff5555Bonanza: tracker failed:|r " .. tostring(errH)) end
     return
   elseif msg == "options" or msg == "config" then
     local okO, errO = pcall(showOptions)
-    if not okO then print("|cffff5555LevelTrail: options failed:|r " .. tostring(errO)) end
+    if not okO then print("|cffff5555Bonanza: options failed:|r " .. tostring(errO)) end
     return
   elseif msg == "minimap" then
     local show = not minimapShown()
     if not setMinimapShown(show) then
-      print("|cffff5555LevelTrail:|r there is no minimap button (LibDBIcon did not load). Use /trail or the addon menu.")
+      print("|cffff5555Bonanza:|r there is no minimap button (LibDBIcon did not load). Use /trail or the addon menu.")
       return
     end
     print("|cff7fbf3f" .. TITLE .. "|r minimap button " .. (show and "shown" or "hidden"))
@@ -2660,23 +2662,23 @@ SlashCmdList["LEVELTRAIL"] = function(msg)
     return
   elseif msg == "session" then
     local cur = store().session
-    if not cur or not cur.start then print("|cff7fbf3fLevelTrail:|r no session yet."); return end
+    if not cur or not cur.start then print("|cff7fbf3fBonanza:|r no session yet."); return end
     if sessionExpired(cur) then
-      print(("|cff7fbf3fLevelTrail:|r no running session. The last one started %s and lasted %s."):format(
+      print(("|cff7fbf3fBonanza:|r no running session. The last one started %s and lasted %s."):format(
         tostring(cur.date), hm((cur.last or cur.start) - cur.start)))
       return
     end
-    print(("|cff7fbf3fLevelTrail session|r %s: %s, %s XP, %d kills, %d quests, %d deaths, loot worth %s"):format(
+    print(("|cff7fbf3fBonanza session|r %s: %s, %s XP, %d kills, %d quests, %d deaths, loot worth %s"):format(
       hm(time() - cur.start), cur.level == UnitLevel("player") and ("level " .. cur.level) or (cur.level .. " -> " .. UnitLevel("player")),
       thousands(cur.xpGained), cur.kills or 0, cur.quests or 0, cur.deaths or 0,
       coins(cur.loot)))
     return
   elseif msg:match("^old") then
     local list = otherRecords()
-    if #list == 0 then print("|cff7fbf3fLevelTrail:|r no other record of this character.") return end
+    if #list == 0 then print("|cff7fbf3fBonanza:|r no other record of this character.") return end
     local i = tonumber(msg:match("^old%s*(%d+)")) or 1
     local o = list[i]
-    if not o then print("|cff7fbf3fLevelTrail:|r there are " .. #list .. " older records: /trail old 1 to /trail old " .. #list .. ".") return end
+    if not o then print("|cff7fbf3fBonanza:|r there are " .. #list .. " older records: /trail old 1 to /trail old " .. #list .. ".") return end
     exportRecord(o.rec, "Older record " .. i .. "/" .. #list .. " (" .. tostring(o.key) .. "), level " .. tostring(o.rec.level) ..
       ", " .. tostring(o.rec.date) .. ". Paste it into the web viewer: it is added to this character's history.")
     return
@@ -2689,10 +2691,10 @@ SlashCmdList["LEVELTRAIL"] = function(msg)
   dirty.rep = true
   local ok, s, why = pcall(snapshot)
   if ok and not s and why == "not ready" then
-    print("|cff7fbf3fLevelTrail:|r the game has not loaded your character yet. Try again in a moment.")
+    print("|cff7fbf3fBonanza:|r the game has not loaded your character yet. Try again in a moment.")
     return
   end
-  if not ok or not s then print("|cffff5555LevelTrail: snapshot failed:|r " .. tostring(s)) return end
+  if not ok or not s then print("|cffff5555Bonanza: snapshot failed:|r " .. tostring(s)) return end
   local g = floor(s.copper / 10000)
   local sv = floor((s.copper % 10000) / 100)
   local tal = talentCount(s.talents)
@@ -2714,7 +2716,7 @@ SlashCmdList["LEVELTRAIL"] = function(msg)
   end
   local others = otherRecords()
   if #others > 0 then
-    print("|cff7fbf3fLevelTrail:|r " .. #others .. " older record(s) of this character found. Type /trail old to export them for the web viewer.")
+    print("|cff7fbf3fBonanza:|r " .. #others .. " older record(s) of this character found. Type /trail old to export them for the web viewer.")
   end
 end
 

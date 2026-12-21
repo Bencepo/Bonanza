@@ -1,6 +1,6 @@
 ## Interface: 16001
-## Title: LevelTrail
-## Notes: Records your leveling: level splits, XP sources, sessions, deaths, gold, gear and quests. /trail shows a copyable export for the web viewer at bencepo.github.io/leveltrail.
+## Title: Bonanza
+## Notes: Bonanza (formerly LevelTrail): records your leveling run, level splits, XP and gold sources, deaths and dungeon runs. /trail or /bonanza shows the export for the web viewer at bencepo.github.io/leveltrail.
 ## Author: Bencepo
 ## Version: @project-version@
 ## X-Website: https://bencepo.github.io/leveltrail/

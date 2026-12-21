@@ -1,7 +1,7 @@
 blank_issues_enabled: true
 contact_links:
   - name: Comment on CurseForge
-    url: https://www.curseforge.com/wow/addons/leveltrail#comments
+    url: https://www.curseforge.com/wow/addons/bonanza#comments
     about: No GitHub account? Questions and bug reports are welcome in the CurseForge comments too.
   - name: Addon website
     url: https://bencepo.github.io/

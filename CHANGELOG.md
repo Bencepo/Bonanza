@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- LevelTrail is now **Bonanza**. Same addon, same data: your saved runs and settings stay, `/trail` still works, and `/bonanza` or `/bz` open the export too. New name and logo because Bonanza is growing into a farming companion: farm spots and hyperspawns by level, live respawn rates and gold and XP per hour per spot are next.
+
 ## 1.6.0
 
 - Fixed: gear the game had not loaded yet right after login was saved without name and item level, so the viewer showed "?" for those slots until you changed gear. LevelTrail now reads such items again on the next snapshot (reload, logout or any update).

@@ -1,12 +1,12 @@
 name: Bug report
-description: Something in LevelTrail does not work as expected
+description: Something in Bonanza does not work as expected
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
         Thanks for taking the time. Short reports are fine, an error text helps the most.
-        No GitHub account? Leave a comment on [CurseForge](https://www.curseforge.com/wow/addons/leveltrail#comments) instead.
+        No GitHub account? Leave a comment on [CurseForge](https://www.curseforge.com/wow/addons/bonanza#comments) instead.
   - type: textarea
     id: what
     attributes:
@@ -31,7 +31,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: LevelTrail version
+      label: Bonanza version
       description: Shown in the addon list or on the CurseForge file page.
       placeholder: e.g. 1.2.0
     validations:
@@ -45,4 +45,4 @@ body:
     id: addons
     attributes:
       label: Other addons
-      description: Especially ones that change the same part of the UI. Does the bug still happen with only LevelTrail enabled?
+      description: Especially ones that change the same part of the UI. Does the bug still happen with only Bonanza enabled?
