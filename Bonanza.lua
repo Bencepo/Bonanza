@@ -2471,46 +2471,63 @@ local function showOptions()
   end
   local t = hudSettings()
   local db = BonanzaSettings
+  -- colours of the logo family with Bonanza's green; the player's style (Appearance) on top
+  local ACCENT = { 0.498, 0.749, 0.247, 1 }
+  local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style)
   local win = UI:CreateWindow({ name = "BonanzaOptions", title = "Bonanza",
-    width = 540, height = 410, accent = { 0.498, 0.749, 0.247, 1 }, db = db, posKey = "optPos",
+    width = 540, height = 300, theme = THEME, accent = ACCENT, db = db, posKey = "optPos",
     bugUrl = BUG_URL })
-  local L, R = 16, 236
-  win:Header(L, -48, "Window")
-  win:Check(L, -72, "Show tracker", "The small window with level, pace and time to the next level. Saved per character.",
+  local L, R = 16, 290
+
+  -- always visible: the windows Bonanza opens
+  local top = win:Banner(58)
+  local export = top:Button("Export", 100, function() SlashCmdList["BONANZA"]("") end,
+    "Opens the export for the web viewer at bencepo.github.io/leveltrail.")
+  export:SetPoint("TOPLEFT", 10, -8)
+  local farm = top:Button("Farm window", 110, function() ns.FarmUI.Toggle() end,
+    "Loot, gold and XP per hour, respawns and farm spots for your level. Also /bz or right-click on the minimap button.")
+  farm:SetPoint("LEFT", export, "RIGHT", 8, 0)
+  local reset = top:Button("Reset tracker position", 170, function() hudResetPosition() end,
+    "Puts the tracker back to its starting place at the top right. The game's Edit Mode moves it too.")
+  reset:SetPoint("LEFT", farm, "RIGHT", 8, 0)
+  top:Text(10, -36, "Open this window with /trail menu or /bz menu.", 500)
+
+  -- collapsible sections, all closed at first
+  local sec = win:Section("tracker", "Tracker window", 132)
+  sec:Check(L, -8, "Show tracker", "The small window with level, pace and time to the next level. Saved per character.",
     function() local st = store().hud; return st and st.shown end, function(v) hudShow(v) end)
-  win:Check(L, -96, "Lock position", "The tracker cannot be dragged, and clicks go through it to the game.",
+  sec:Check(L, -32, "Lock position", "The tracker cannot be dragged, and clicks go through it to the game.",
     function() return t.locked end, function(v) t.locked = v; hudApplyLook() end)
-  win:Check(L, -120, "Hide in combat", "Hides the tracker while you are in combat.",
+  sec:Check(L, -56, "Hide in combat", "Hides the tracker while you are in combat.",
     function() return t.hideInCombat end, function(v) t.hideInCombat = v; hudRefreshShown() end)
-  win:Slider(L, -154, "Size", 50, 200, 10, function() return floor(t.scale * 100 + 0.5) end,
+  sec:Dropdown(L, -84, "Text alignment", 150, { { "LEFT", "Left" }, { "CENTER", "Centre" }, { "RIGHT", "Right" } },
+    function() return t.align end, function(v) t.align = v; hudApplyLook() end, "Alignment of the text in the tracker.")
+  sec:Slider(R, -8, "Size", 50, 200, 10, function() return floor(t.scale * 100 + 0.5) end,
     function(v) t.scale = v / 100; hudApplyLook() end, "Scale of the tracker.", 150, function(v) return v .. "%" end)
-  win:Slider(L, -200, "Background", 0, 100, 10, function() return floor(t.alpha * 100 + 0.5) end,
+  sec:Slider(R, -48, "Background", 0, 100, 10, function() return floor(t.alpha * 100 + 0.5) end,
     function(v) t.alpha = v / 100; hudApplyLook() end, "Opacity of the background. 0% shows only the text.", 150,
     function(v) return v .. "%" end)
-  win:Slider(L, -244, "Window opacity", 0, 100, 10, function() return floor((t.opacity or 1) * 100 + 0.5) end,
+  sec:Slider(R, -88, "Window opacity", 0, 100, 10, function() return floor((t.opacity or 1) * 100 + 0.5) end,
     function(v) t.opacity = v / 100; hudApplyLook() end,
     "Opacity of the whole tracker, text included. With the mouse over it, it is fully visible.", 150,
     function(v) return v .. "%" end)
-  win:Dropdown(L, -290, "Text alignment", 150, { { "LEFT", "Left" }, { "CENTER", "Centre" }, { "RIGHT", "Right" } },
-    function() return t.align end, function(v) t.align = v; hudApplyLook() end, "Alignment of the text in the tracker.")
-  local reset = win:Button("Reset position", 130, function() hudResetPosition() end,
-    "Puts the tracker back to its starting place at the top right. The game's Edit Mode moves it too.")
-  reset:SetPoint("TOPLEFT", L, -342)
+
   -- lines: on/off, order (arrows) and font size (- / +); the rows follow the chosen order
-  win:Header(R, -48, "Lines")
-  local sizeHead = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  sizeHead:SetPoint("TOPLEFT", R + 172, -52)
+  sec = win:Section("lines", "Tracker lines", 20 + #HUD_LINES * 24 + 30)
+  local lineSec = sec
+  local sizeHead = sec:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  sizeHead:SetPoint("TOPLEFT", L + 172, -4)
   sizeHead:SetText("Order    Size")
   local rows = {}
   local function small(text, tip, onClick)
-    local b = win:Button(text, 20, onClick, tip)
+    local b = lineSec:Button(text, 20, onClick, tip)
     b:SetHeight(18)
     return b
   end
   for _, line in ipairs(HUD_LINES) do
     local key = line.key
     local r = {}
-    r.check = win:Check(R, -72, line.label, "Show this line in the tracker.",
+    r.check = sec:Check(L, -8, line.label, "Show this line in the tracker.",
       function() return lineOn(key) end, function(v) t.lines[key] = v; hudUpdate() end)
     r.up = small("^", "Move this line up.", function() moveLine(key, -1); hudUpdate() end)
     r.down = small("v", "Move this line down.", function() moveLine(key, 1); hudUpdate() end)
@@ -2520,18 +2537,18 @@ local function showOptions()
     r.plus = small("+", "Larger text for this line.", function()
       t.sizes[key] = min(lineSize(key) + 1, HUD_SIZE_MAX); hudUpdate()
     end)
-    r.size = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.size = sec:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     r.size:SetWidth(22)
     r.size:SetJustifyH("CENTER")
     rows[key] = r
   end
   win:OnRefresh(function()
     for i, key in ipairs(lineOrder()) do
-      local r, y = rows[key], -72 - (i - 1) * 24
+      local r, y = rows[key], -20 - (i - 1) * 24
       r.check:ClearAllPoints()
-      r.check:SetPoint("TOPLEFT", R, y)
+      r.check:SetPoint("TOPLEFT", L, y)
       r.up:ClearAllPoints()
-      r.up:SetPoint("TOPLEFT", R + 168, y + 1)
+      r.up:SetPoint("TOPLEFT", L + 168, y + 1)
       r.down:ClearAllPoints()
       r.down:SetPoint("LEFT", r.up, "RIGHT", 2, 0)
       r.minus:ClearAllPoints()
@@ -2545,22 +2562,25 @@ local function showOptions()
       r.down:SetEnabled(i < #HUD_LINES)
     end
   end)
-  local resetLines = win:Button("Default lines", 120, function()
+  local resetLines = sec:Button("Default lines", 120, function()
     t.order, t.sizes, t.lines = {}, {}, {}
     hudUpdate()
   end, "All lines on, in the default order and size.")
-  resetLines:SetPoint("TOPLEFT", R, -72 - #HUD_LINES * 24 - 4)
-  win:Header(R, -246, "General")
-  win:Check(R, -270, "Minimap button", "Show the Bonanza button at the minimap. The addon menu next to the minimap has it either way.",
+  resetLines:SetPoint("TOPLEFT", L, -20 - #HUD_LINES * 24 - 2)
+
+  sec = win:Section("general", "General", 32)
+  sec:Check(L, -8, "Minimap button", "Show the Bonanza button at the minimap. The addon menu next to the minimap has it either way.",
     function() return minimapShown() end, function(v) setMinimapShown(v) end)
-  win:Check(R, -294, "Session recap in chat", "When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant.",
+  sec:Check(R, -8, "Session recap in chat", "When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant.",
     recap.on, function(v) BonanzaSettings.recap = v end)
-  local export = win:Button("Export", 100, function() SlashCmdList["BONANZA"]("") end,
-    "Opens the export for the web viewer at bencepo.github.io/leveltrail.")
-  export:SetPoint("TOPLEFT", reset, "BOTTOMLEFT", 0, -8)
-  local farm = win:Button("Farm window", 110, function() ns.FarmUI.Toggle() end,
-    "Loot, gold and XP per hour, respawns and farm spots for your level. Also /bz or right-click on the minimap button.")
-  farm:SetPoint("LEFT", export, "RIGHT", 8, 0)
+
+  sec = win:Section("style", "Appearance", 56)
+  sec:Dropdown(L, -6, "Style", 200, UI:StyleChoices(), function() return db.style or "logo" end, function(v)
+    if v == (db.style or "logo") then return end
+    db.style = v
+    UI:AskReload()
+  end, "Colours of Bonanza's windows (options and farm window). Applies after reloading the interface.")
+  sec:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
   optionsWin = win
   win:Show()
 end
@@ -2712,7 +2732,7 @@ SlashCmdList["BONANZA"] = function(msg)
     local okH, errH = pcall(hudToggle)
     if not okH then print("|cffff5555Bonanza: tracker failed:|r " .. tostring(errH)) end
     return
-  elseif msg == "options" or msg == "config" then
+  elseif msg == "options" or msg == "config" or msg == "menu" or msg == "settings" then
     local okO, errO = pcall(showOptions)
     if not okO then print("|cffff5555Bonanza: options failed:|r " .. tostring(errO)) end
     return

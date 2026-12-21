@@ -680,6 +680,8 @@ local function build()
   local UI = LibStub and LibStub("BencepoUI-1.0", true)
   if not UI then return nil end
   local cfg = Farm.db().settings
+  -- the player's style (Bonanza options > Appearance) recolours the farm window too
+  if UI.ApplyStyle then UI:ApplyStyle(THEME, BonanzaSettings and BonanzaSettings.style) end
   win = UI:CreateWindow({ title = "", hint = "", width = W, height = HEAD_H + BODY_H + TABS_H, theme = THEME,
     accent = THEME.accent, db = cfg, posKey = "farmPos",
     onShow = function() cfg.closed = nil; Share.AskOnce() end,

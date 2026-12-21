@@ -10,8 +10,22 @@
 --       width = 500, height = 400, accent = { 0.3, 0.7, 1, 1 }, db = db, posKey = "optPos" })
 --   win:Check(16, -60, "Label", "Tooltip", function() return db.x end, function(v) db.x = v end)
 --   win:Toggle()
+--
+-- Minor 7 also brings styles and sound picks shared by all Bencepo addons:
+--   UI:ApplyStyle(theme, db.style)  -- at login, before building frames: "logo" keeps the addon's own
+--                                    -- colours (theme), "slate"/"graphite" swap the greys, the accent stays
+--   sec:Dropdown(16, -6, "Style", 200, UI:StyleChoices(), get, function(v) set(v); UI:AskReload() end)
+--   sec:Dropdown(..., function() return UI:SoundChoices(extra) end, get, set)  -- game, SharedMedia, extra
+--   UI:PlaySound(pick, fallbackSoundKitName, channel)
+--
+-- Since minor 7, settings can be grouped in collapsible sections, so a long window starts short:
+--   local sec = win:Section("alerts", "Alerts", 60, true) -- key, title, content height, open by default
+--   sec:Check(16, -6, ...)                                 -- same controls, placed inside the section
+--   local tip = win:Banner(50)                              -- always visible box above the sections
+-- Sections stack below the title in the order made; a click on a heading opens or closes it and
+-- the window follows in height. Open/closed is kept in opts.db[opts.sectionKey or "uiSections"].
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 6)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 7)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -127,9 +141,10 @@ function UI:CreateWindow(opts)
 
 	local win = CreateFrame("Frame", opts.name, UIParent, "BackdropTemplate")
 	for k, f in pairs(Window) do win[k] = f end
-	win.T, win.refreshers = T, {}
+	win.T, win.refreshers, win.opts, win.sections = T, {}, opts, {}
 	-- opts.bugUrl adds a footer below the content with "More from Bencepo" and "Report a bug" buttons
 	local footer = opts.bugUrl and 32 or 0
+	win.footer = footer
 	win:SetSize(opts.width or 500, (opts.height or 400) + footer)
 	win:SetFrameStrata("DIALOG")
 	win:SetToplevel(true)
@@ -352,6 +367,7 @@ end
 
 -- The open list of a dropdown, one per window.
 local function listFrame(win)
+	win = win.win or win -- a dropdown inside a section uses its window's list
 	if win.list then return win.list end
 	local T = win.T
 	local list = CreateFrame("Frame", nil, win, "BackdropTemplate")
@@ -365,7 +381,9 @@ local function listFrame(win)
 	return list
 end
 
--- items: list of { value, text }, or a function returning one.
+local LIST_ROWS = 14
+
+-- items: list of { value, text }, or a function returning one. Longer lists scroll with the wheel.
 function Window:Dropdown(x, y, label, width, items, get, set, tip)
 	local T = self.T
 	local title = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -386,13 +404,11 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 	arrow:SetText("v")
 	local function getItems() return type(items) == "function" and items() or items end
 
-	b:SetScript("OnClick", function()
-		local list = listFrame(self)
-		if list:IsShown() and list.owner == b then list:Hide() return end
-		list.owner = b
-		list.set = set
-		local its, cur = getItems(), get()
-		for i, it in ipairs(its) do
+	-- the open list shows up to LIST_ROWS entries; the mouse wheel scrolls through longer ones
+	local function fill(list)
+		local its, cur = list.items, get()
+		local n = math.min(#its, LIST_ROWS)
+		for i = 1, n do
 			local r = list.rows[i]
 			if not r then
 				r = CreateFrame("Button", nil, list)
@@ -405,23 +421,48 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 				r.hl:Hide()
 				r.fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 				r.fs:SetPoint("LEFT", 8, 0)
+				r.fs:SetPoint("RIGHT", -8, 0)
+				r.fs:SetJustifyH("LEFT")
+				r.fs:SetWordWrap(false)
 				r:SetScript("OnEnter", function() r.hl:Show() end)
 				r:SetScript("OnLeave", function() r.hl:Hide() end)
 				r:SetScript("OnClick", function(row)
 					list:Hide()
-					changed(self, list.set, row.value)
+					changed(list.win, list.set, row.value)
 				end)
+				r:EnableMouseWheel(true)
+				r:SetScript("OnMouseWheel", function(_, delta) if list.scroll then list.scroll(delta) end end)
 				list.rows[i] = r
 			end
+			local it = its[i + list.offset]
 			r.value = it[1]
 			r.fs:SetText(it[2])
 			if it[1] == cur then r.fs:SetTextColor(T.accent[1], T.accent[2], T.accent[3]) else r.fs:SetTextColor(T.text[1], T.text[2], T.text[3]) end
 			r:Show()
 		end
-		for i = #its + 1, #list.rows do list.rows[i]:Hide() end
+		for i = n + 1, #list.rows do list.rows[i]:Hide() end
+		return n
+	end
+
+	b:SetScript("OnClick", function()
+		local list = listFrame(self)
+		if list:IsShown() and list.owner == b then list:Hide() return end
+		list.owner, list.set, list.win = b, set, self
+		list.items = getItems()
+		-- open with the current choice in view
+		local cur, at = get(), 1
+		for i, it in ipairs(list.items) do if it[1] == cur then at = i break end end
+		list.offset = math.max(math.min(at - 1, #list.items - LIST_ROWS), 0)
+		list.scroll = function(delta)
+			list.offset = math.max(math.min(list.offset - delta * 3, #list.items - LIST_ROWS), 0)
+			fill(list)
+		end
+		local n = fill(list)
+		list:EnableMouseWheel(true)
+		list:SetScript("OnMouseWheel", function(_, delta) list.scroll(delta) end)
 		list:ClearAllPoints()
 		list:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -2)
-		list:SetSize(math.max(b:GetWidth(), 160), #its * 18 + 8)
+		list:SetSize(math.max(b:GetWidth(), 160), n * 18 + 8)
 		list:Show()
 	end)
 	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
@@ -435,4 +476,199 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 		fs:SetText(text)
 	end)
 	return b
+end
+
+-- Collapsible sections (minor 7) ---------------------------------------------------------
+
+local SECTION_TOP, SECTION_HEAD, SECTION_GAP = -40, 24, 4
+
+local function sectionStore(win)
+	local o = win.opts
+	if not o.db then return nil end
+	local k = o.sectionKey or "uiSections"
+	if type(o.db[k]) ~= "table" then o.db[k] = {} end
+	return o.db[k]
+end
+
+-- Places the headings and open sections one below the other and sizes the window to fit.
+local function layoutSections(win)
+	local y = SECTION_TOP - (win.banner and (win.banner.h + SECTION_GAP) or 0)
+	local w = win:GetWidth()
+	for _, sec in ipairs(win.sections) do
+		sec.head:ClearAllPoints()
+		sec.head:SetPoint("TOPLEFT", win, "TOPLEFT", 12, y)
+		sec.head:SetWidth(w - 24)
+		y = y - SECTION_HEAD
+		sec.mark:SetText(sec.open and "-" or "+")
+		sec:SetShown(sec.open)
+		if sec.open then
+			sec:ClearAllPoints()
+			sec:SetPoint("TOPLEFT", win, "TOPLEFT", 0, y)
+			sec:SetSize(w, sec.h)
+			y = y - sec.h
+		end
+		y = y - SECTION_GAP
+	end
+	win:SetHeight(-y + 8 + (win.footer or 0))
+end
+
+-- An always visible box above the sections, for the one thing every player should see
+-- (e.g. a key binding). Same controls as a section; height is its content height.
+function Window:Banner(height)
+	local win, T = self, self.T
+	local b = CreateFrame("Frame", nil, win, "BackdropTemplate")
+	for k, f in pairs(Window) do b[k] = f end
+	b.Section, b.Banner = nil, nil
+	b.T, b.win, b.h = T, win, height
+	b.Refresh = function() win:Refresh() end
+	b.OnRefresh = function(_, fn) win:OnRefresh(fn) end
+	flat(b, T.panel, T.accent)
+	b:SetPoint("TOPLEFT", win, "TOPLEFT", 12, SECTION_TOP)
+	b:SetPoint("TOPRIGHT", win, "TOPRIGHT", -12, SECTION_TOP)
+	b:SetHeight(height)
+	win.banner = b
+	layoutSections(win)
+	return b
+end
+
+-- After changing a section's height (sec.h), e.g. once its rows are counted.
+function Window:Relayout() layoutSections(self.win or self) end
+
+function Window:Section(key, title, height, open)
+	local win, T = self, self.T
+	local store = sectionStore(win)
+	if store and store[key] ~= nil then open = store[key] end
+
+	local sec = CreateFrame("Frame", nil, win)
+	for k, f in pairs(Window) do sec[k] = f end
+	sec.Section, sec.Banner = nil, nil
+	sec.T, sec.win, sec.h, sec.open = T, win, height, open and true or false
+	sec.Refresh = function() win:Refresh() end
+	sec.OnRefresh = function(_, fn) win:OnRefresh(fn) end
+
+	local head = CreateFrame("Button", nil, win, "BackdropTemplate")
+	head:SetHeight(SECTION_HEAD - 2)
+	flat(head, T.panel, T.line)
+	local fs = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	fs:SetPoint("LEFT", 10, 0)
+	fs:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
+	fs:SetText(title)
+	local mark = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	mark:SetPoint("RIGHT", -10, 0)
+	mark:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
+	head:SetScript("OnClick", function()
+		sec.open = not sec.open
+		if store then store[key] = sec.open end
+		-- keep the top edge where it is, so the heading stays under the mouse
+		local left, top = win:GetLeft(), win:GetTop()
+		if left and top then
+			win:ClearAllPoints()
+			win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+		end
+		if win.list then win.list:Hide() end
+		layoutSections(win)
+		win:Refresh()
+	end)
+	head:SetScript("OnEnter", function() head:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
+	head:SetScript("OnLeave", function() head:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+	sec.head, sec.mark = head, mark
+
+	win.sections[#win.sections + 1] = sec
+	layoutSections(win)
+	return sec
+end
+
+-- Styles (minor 7) ---------------------------------------------------------------------
+
+-- the Bencepo logo family: warm black and dark brown (the accent stays the addon's own)
+local LOGO_BASE = { bg = { 0.067, 0.055, 0.043, 0.97 }, panel = { 0.118, 0.098, 0.071, 1 }, line = { 0.239, 0.188, 0.118, 1 },
+	well = { 0.039, 0.031, 0.027, 1 }, text = { 0.949, 0.918, 0.847, 1 }, muted = { 0.612, 0.561, 0.471, 1 } }
+
+local STYLE_PRESETS = {
+	slate = { bg = { 0.059, 0.075, 0.094, 0.97 }, panel = { 0.110, 0.137, 0.173, 1 }, line = { 0.157, 0.192, 0.235, 1 },
+		well = { 0.043, 0.055, 0.071, 1 }, text = { 0.902, 0.914, 0.933, 1 }, muted = { 0.553, 0.592, 0.647, 1 } },
+	graphite = { bg = { 0.071, 0.071, 0.071, 0.97 }, panel = { 0.125, 0.125, 0.125, 1 }, line = { 0.220, 0.220, 0.220, 1 },
+		well = { 0.047, 0.047, 0.047, 1 }, text = { 0.925, 0.925, 0.925, 1 }, muted = { 0.580, 0.580, 0.580, 1 } },
+}
+
+function UI:StyleChoices()
+	return { { "logo", "Logo" }, { "slate", "Slate (blue grey)" }, { "graphite", "Graphite (neutral)" } }
+end
+
+-- Fills theme (bg, panel, line, well, text, muted) for a style, in place: frames built afterwards
+-- use it. "logo" (or nil) keeps the theme's own colours; keys it lacks come from the logo family.
+function UI:ApplyStyle(theme, style)
+	for k, v in pairs(LOGO_BASE) do
+		if theme[k] == nil then theme[k] = { v[1], v[2], v[3], v[4] } end
+	end
+	local preset = STYLE_PRESETS[style or "logo"]
+	if not preset then return theme end
+	for k, v in pairs(preset) do
+		local t = theme[k]
+		if type(t) == "table" then
+			for i = 1, 4 do t[i] = v[i] end
+		else
+			theme[k] = { v[1], v[2], v[3], v[4] }
+		end
+	end
+	return theme
+end
+
+-- A new style needs a reload: frames keep the colours they were built with.
+StaticPopupDialogs = StaticPopupDialogs or {}
+StaticPopupDialogs["BENCEPOUI_RELOAD"] = {
+	text = "The new style applies after reloading the interface. Reload now?",
+	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+	OnAccept = function() ReloadUI() end,
+}
+function UI:AskReload() StaticPopup_Show("BENCEPOUI_RELOAD") end
+
+-- Sounds (minor 7) ---------------------------------------------------------------------
+-- A pick is "kit:NAME" (a game sound), "lsm:Name" (SharedMedia), "file:path" (a sound file of the
+-- addon) or "none".
+
+local KIT_SOUNDS = {
+	{ "RAID_WARNING", "Raid warning" }, { "READY_CHECK", "Ready check" },
+	{ "ALARM_CLOCK_WARNING_3", "Alarm clock" }, { "ALARM_CLOCK_WARNING_2", "Alarm clock (short)" },
+	{ "AUCTION_WINDOW_OPEN", "Auction house" }, { "LOOT_WINDOW_COIN_SOUND", "Coins" },
+	{ "IG_PLAYER_INVITE", "Invite" }, { "TELL_MESSAGE", "Whisper" }, { "MAP_PING", "Map ping" },
+	{ "UI_BNET_TOAST", "Battle.net toast" }, { "LEVEL_UP", "Level up" },
+}
+
+-- extra: the addon's own choices first, as { pick, text }.
+function UI:SoundChoices(extra)
+	local list = { { "none", "No sound" } }
+	for _, e in ipairs(extra or {}) do list[#list + 1] = e end
+	for _, k in ipairs(KIT_SOUNDS) do
+		if SOUNDKIT and SOUNDKIT[k[1]] then list[#list + 1] = { "kit:" .. k[1], k[2] } end
+	end
+	local LSM = LibStub("LibSharedMedia-3.0", true)
+	if LSM and LSM.List then
+		local names = {}
+		for _, name in ipairs(LSM:List("sound")) do
+			if name ~= "None" then names[#names + 1] = name end
+		end
+		table.sort(names)
+		for _, name in ipairs(names) do list[#list + 1] = { "lsm:" .. name, name } end
+	end
+	return list
+end
+
+-- Plays a pick; fallback (a SOUNDKIT name) when it is gone, e.g. a SharedMedia addon removed.
+function UI:PlaySound(pick, fallback, channel)
+	channel = channel or "Master"
+	if not pick then pick = fallback and ("kit:" .. fallback) or "none" end
+	if pick == "none" then return end
+	local kind, name = pick:match("^(%a+):(.+)$")
+	if kind == "file" then
+		if PlaySoundFile(name, channel) then return end
+	elseif kind == "lsm" then
+		local LSM = LibStub("LibSharedMedia-3.0", true)
+		local file = LSM and LSM:Fetch("sound", name, true)
+		if file then PlaySoundFile(file, channel) return end
+	elseif kind == "kit" and SOUNDKIT and SOUNDKIT[name] then
+		PlaySound(SOUNDKIT[name], channel)
+		return
+	end
+	if fallback and SOUNDKIT and SOUNDKIT[fallback] then PlaySound(SOUNDKIT[fallback], channel) end
 end

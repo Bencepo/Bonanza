@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The options window keeps Export, Farm window and Reset tracker position on top; the settings below are in sections that open and close with a click on their heading (Tracker window, Tracker lines, General, Appearance), all closed at first. The window is only as tall as the open sections.
+- Colours of the Bencepo logo family (warm black, Bonanza green). Options > Appearance > Style: Logo, Slate or Graphite, for the options and the farm window; applies after a reload.
+- /trail menu or /bz menu (also: settings) opens the options.
+
 - **Farm window:** a small card (236 px), open by default and dragged anywhere; closed with x it stays closed until `/bz` or a right-click on the minimap button. Resize it with the grip at the bottom right: the lists show as many rows as fit, the rest follows the width. In the game's Edit Mode it shows (also when closed) and snaps to the game's frames, the screen edges and the tracker when Snap is on, like the tracker.
   - **Gold and XP mode:** both are counted all the time. The mode sets the headline (gold per hour or XP per hour), the list and the colours (gold or violet). Switch with the Gold / XP buttons on top.
   - Under the headline the spot you are at (subzone, zone, mob levels) and its measured respawn (green HYPER badge).
