@@ -1,12 +1,15 @@
 -- Bonanza
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
--- The farm window (/bz, right-click on the minimap button): three tabs.
--- * Session: like MoneyLooter, the gold and items of this farming session with gold, XP and
---   kills per hour, and the loot list by value. Plus the spot you are at and its respawn.
--- * Spots: farm spots for your level, from your own measurements, other Bonanza players'
---   (sharing on) and the starting list. Hyperspawns first. A click sets a map pin.
--- * Settings: sharing, the hyperspawn limit, how items are valued, chat messages.
+-- The farm window: a small card (236 px wide), open by default, dragged anywhere.
+-- Header: the spot you are at, its zone and mob levels, the measured respawn (HYPER badge).
+-- Tabs:
+-- * Session: gold per hour large, XP per hour, kills per hour and farming time, top loot.
+-- * Spots: farm spots for your level (own, other Bonanza players', the starting list),
+--   hyperspawns first. A click sets a map pin, the tooltip has gold and XP per hour.
+-- * Loot: everything looted this session by value, pause and new session.
+-- * Options: sharing, chat line, hyperspawn limit, item values.
+-- Toggle: /bz, right-click on the minimap button. Closed stays closed until opened again.
 
 local _, ns = ...
 local Farm, Share = ns.Farm, ns.Share
@@ -16,9 +19,20 @@ local tsort = table.sort
 local FarmUI = {}
 ns.FarmUI = FarmUI
 
-local ACCENT = { 0.929, 0.737, 0.349, 1 } -- the gold of the Bonanza logo
-local W, H = 640, 430
-local ROW_H = 18
+-- Bonanza logo colours
+local THEME = {
+  bg = { 0.071, 0.063, 0.051, 0.94 },
+  panel = { 0.110, 0.098, 0.078, 1 },
+  line = { 0.227, 0.196, 0.141, 1 },
+  well = { 0.051, 0.043, 0.035, 1 },
+  text = { 0.910, 0.882, 0.827, 1 },
+  muted = { 0.604, 0.580, 0.525, 1 },
+  accent = { 0.929, 0.737, 0.349, 1 },
+}
+local GOLD, GREEN, VIOLET, MUTED = "|cffedbc59", "|cff5fd39a", "|cffa98bff", "|cff9a9486"
+local W = 236
+local HEAD_H, BODY_H, TABS_H = 42, 150, 26
+local ROW_H = 17
 local win, tabs, pages, current
 
 ---------------------------------------------------------------------------
@@ -62,195 +76,9 @@ end
 FarmUI.respawnText = respawnText
 
 ---------------------------------------------------------------------------
--- a simple scroll list: fixed rows, mouse wheel
+-- spots: own, other players, the starting list
 ---------------------------------------------------------------------------
 
-local function makeList(parent, x, y, width, rows, columns, onClick)
-  local list = CreateFrame("Frame", nil, parent)
-  list:SetPoint("TOPLEFT", x, y)
-  list:SetSize(width, rows * ROW_H + 20)
-  list.offset, list.data, list.rows = 0, {}, {}
-  -- header
-  local cx = 0
-  for _, col in ipairs(columns) do
-    local h = list:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    h:SetPoint("TOPLEFT", cx + 4, 0)
-    h:SetWidth(col.w - 8)
-    h:SetJustifyH(col.right and "RIGHT" or "LEFT")
-    h:SetText(col.title)
-    cx = cx + col.w
-  end
-  for i = 1, rows do
-    local r = CreateFrame("Button", nil, list)
-    r:SetPoint("TOPLEFT", 0, -16 - (i - 1) * ROW_H)
-    r:SetSize(width, ROW_H)
-    local bg = r:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.03 or 0)
-    r.bg = bg
-    local hl = r:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.12)
-    r.cells = {}
-    cx = 0
-    for c, col in ipairs(columns) do
-      local fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      fs:SetPoint("LEFT", cx + 4 + (col.icon and 18 or 0), 0)
-      fs:SetWidth(col.w - 8 - (col.icon and 18 or 0))
-      fs:SetJustifyH(col.right and "RIGHT" or "LEFT")
-      fs:SetWordWrap(false)
-      r.cells[c] = fs
-      if col.icon then
-        local ic = r:CreateTexture(nil, "ARTWORK")
-        ic:SetSize(15, 15)
-        ic:SetPoint("LEFT", cx + 3, 0)
-        r.icon = ic
-      end
-      cx = cx + col.w
-    end
-    r:SetScript("OnClick", function(self)
-      if self.item and onClick then onClick(self.item) end
-    end)
-    r:SetScript("OnEnter", function(self)
-      if self.item and list.tooltip and GameTooltip then
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        list.tooltip(GameTooltip, self.item)
-        GameTooltip:Show()
-      end
-    end)
-    r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    list.rows[i] = r
-  end
-  local empty = list:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-  empty:SetPoint("TOP", 0, -40)
-  empty:SetWidth(width - 40)
-  list.empty = empty
-  list:EnableMouseWheel(true)
-  list:SetScript("OnMouseWheel", function(self, delta)
-    self.offset = max(0, min(self.offset - delta * 3, max(0, #self.data - rows)))
-    self:Draw()
-  end)
-  function list:Set(data, emptyText)
-    self.data = data
-    self.offset = max(0, min(self.offset, max(0, #data - rows)))
-    self.empty:SetText(#data == 0 and (emptyText or "") or "")
-    self:Draw()
-  end
-  function list:Draw()
-    for i, r in ipairs(self.rows) do
-      local item = self.data[i + self.offset]
-      r.item = item
-      if item then
-        for c, fs in ipairs(r.cells) do fs:SetText(item.cells[c] or "") end
-        if r.icon then r.icon:SetTexture(item.icon); r.icon:SetShown(item.icon ~= nil) end
-        r.bg:SetColorTexture(item.hl and ACCENT[1] or 1, item.hl and ACCENT[2] or 1, item.hl and ACCENT[3] or 1,
-          item.hl and 0.10 or ((i % 2 == 0) and 0.03 or 0))
-        r:Show()
-      else
-        r:Hide()
-      end
-    end
-  end
-  return list
-end
-
----------------------------------------------------------------------------
--- Session tab
----------------------------------------------------------------------------
-
-local function itemInfo(id)
-  if not (C_Item and C_Item.GetItemInfo) then return nil end
-  local ok, name, _, quality, _, _, _, _, _, _, texture = pcall(C_Item.GetItemInfo, id)
-  if not ok then return nil end
-  return name, quality, texture
-end
-
-local function qualityColor(q)
-  local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q or 1]
-  if c and c.hex then return c.hex end
-  return "|cffffffff"
-end
-
-local function buildSession(page)
-  local stats = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  stats:SetPoint("TOPLEFT", 16, -8)
-  stats:SetWidth(220)
-  stats:SetJustifyH("LEFT")
-  stats:SetJustifyV("TOP")
-  stats:SetSpacing(4)
-
-  local list = makeList(page, 250, -8, 374, 15, {
-    { title = "Loot (most valuable first)", w = 214, icon = true },
-    { title = "Count", w = 50, right = true },
-    { title = "Value", w = 110, right = true },
-  })
-  list.tooltip = function(tip, item)
-    if item.id and tip.SetItemByID then tip:SetItemByID(item.id) end
-    if item.src then tip:AddLine(item.src, 0.6, 0.8, 1) end
-  end
-
-  local pause = win.Button(page, "Pause", 80, function()
-    Farm.SetPaused(not Farm.session().paused)
-  end, "Stops counting time, gold and XP for this session until you press it again.")
-  pause:SetPoint("BOTTOMLEFT", 16, 8)
-  local reset = win.Button(page, "New session", 100, function()
-    Farm.ResetSession()
-  end, "Starts a new farming session. Spots keep what they measured.")
-  reset:SetPoint("LEFT", pause, "RIGHT", 8, 0)
-
-  page.refresh = function()
-    local s = Farm.session()
-    local r = Farm.Rates(s)
-    local key, spot = Farm.CurrentSpot()
-    local lines = {
-      ("|cffaaaaaaFarming time|r  %s%s"):format(hm(s.active), s.paused and "  |cffff8040paused|r" or ""),
-      ("|cffaaaaaaCoins looted|r  %s"):format(money(r.copper)),
-      ("|cffaaaaaaItems|r  %s"):format(money(r.items)),
-      ("   |cff808080auction %s, vendor %s|r"):format(money(r.ah, true), money(r.vendor, true)),
-      ("|cffaaaaaaTotal|r  %s"):format(money(r.gold)),
-      " ",
-      ("|cffaaaaaaGold per hour|r  %s"):format(r.gph and money(r.gph) or "-"),
-      ("|cffaaaaaaXP per hour|r  %s"):format(r.xph and num(r.xph) or "-"),
-      ("|cffaaaaaaKills|r  %d%s"):format(r.kills, r.kph and ("  (%s/h)"):format(num(r.kph)) or ""),
-      " ",
-      "|cffaaaaaaHere|r  " .. (spot and Farm.SpotName(spot, key) or "-"),
-    }
-    if spot then
-      local resp, n = Farm.Respawn(spot)
-      lines[#lines + 1] = ("|cffaaaaaaRespawn|r  %s  |cff808080(%d samples)|r"):format(respawnText(resp, n), n)
-      local sr = Farm.Rates(spot)
-      if sr.gph then
-        lines[#lines + 1] = ("|cffaaaaaaThis spot|r  %s/h, %s XP/h"):format(money(sr.gph, true), num(sr.xph))
-      end
-    end
-    if r.missing > 0 then lines[#lines + 1] = ("|cff808080%d items not priced yet|r"):format(r.missing) end
-    stats:SetText(table.concat(lines, "\n"))
-    pause:SetText(s.paused and "Resume" or "Pause")
-
-    local data, best = {}, 0
-    for id, n in pairs(s.items) do
-      local v, src = Farm.ItemPrice(id)
-      local name, q, tex = itemInfo(id)
-      local total = (v or 0) * n
-      best = max(best, total)
-      data[#data + 1] = { id = id, total = total, icon = tex,
-        src = src == "ah" and "Valued at the auction price" or (src and "Valued at the vendor price" or nil),
-        cells = { qualityColor(q) .. (name or ("item " .. id)) .. "|r", tostring(n), v and money(total, true) or "?" } }
-    end
-    tsort(data, function(a, b)
-      if a.total ~= b.total then return a.total > b.total end
-      return a.id < b.id
-    end)
-    for i, d in ipairs(data) do d.hl = i <= 3 and d.total > 0 and d.total >= best * 0.25 end
-    list:Set(data, "Loot something: coins and items show up here.")
-  end
-end
-
----------------------------------------------------------------------------
--- Spots tab
----------------------------------------------------------------------------
-
-local SOURCE_TEXT = { own = "|cff7fbf3fyou|r", shared = "|cffa98bffplayers|r", list = "|cff808080list|r" }
 local STATUS_TEXT = { confirmed = "Confirmed fast by Blizzard and players.", reported = "Reported fast by players.",
   quest = "Fast while a quest there is active.", unconfirmed = "From guides, not confirmed.",
   slowed = "Blizzard slowed it since launch." }
@@ -347,98 +175,331 @@ local function setWaypoint(s)
   end
 end
 
+
+---------------------------------------------------------------------------
+-- building blocks
+---------------------------------------------------------------------------
+
+local function text(parent, template, x, y, width, justify)
+  local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
+  fs:SetPoint("TOPLEFT", x, y)
+  if width then fs:SetWidth(width) end
+  fs:SetJustifyH(justify or "LEFT")
+  fs:SetWordWrap(false)
+  return fs
+end
+
+local function rect(parent, color, a)
+  local t = parent:CreateTexture(nil, "BACKGROUND")
+  t:SetColorTexture(color[1], color[2], color[3], a or color[4] or 1)
+  return t
+end
+
+local function separator(parent, y)
+  local t = rect(parent, THEME.line)
+  t:SetPoint("TOPLEFT", 0, y)
+  t:SetPoint("TOPRIGHT", 0, y)
+  t:SetHeight(1)
+  return t
+end
+
+-- Rows of two texts (left, right), mouse wheel scrolls, a click and a tooltip per item.
+local function makeList(parent, y, rows, onClick, tooltip)
+  local list = CreateFrame("Frame", nil, parent)
+  list:SetPoint("TOPLEFT", 0, y)
+  list:SetSize(W, rows * ROW_H)
+  list.offset, list.data, list.rows = 0, {}, {}
+  for i = 1, rows do
+    local r = CreateFrame("Button", nil, list)
+    r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+    r:SetSize(W, ROW_H)
+    r.bg = r:CreateTexture(nil, "BACKGROUND")
+    r.bg:SetAllPoints()
+    local hl = r:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(THEME.accent[1], THEME.accent[2], THEME.accent[3], 0.10)
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(13, 13)
+    r.icon:SetPoint("LEFT", 10, 0)
+    r.left = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.left:SetJustifyH("LEFT")
+    r.left:SetWordWrap(false)
+    r.right = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.right:SetPoint("RIGHT", -10, 0)
+    r.right:SetJustifyH("RIGHT")
+    r:SetScript("OnClick", function(self) if self.item and onClick then onClick(self.item) end end)
+    r:SetScript("OnEnter", function(self)
+      if self.item and tooltip and GameTooltip then
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        tooltip(GameTooltip, self.item)
+        GameTooltip:Show()
+      end
+    end)
+    r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    list.rows[i] = r
+  end
+  list.empty = list:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  list.empty:SetPoint("TOP", 0, -24)
+  list.empty:SetWidth(W - 32)
+  list:EnableMouseWheel(true)
+  list:SetScript("OnMouseWheel", function(self, delta)
+    self.offset = max(0, min(self.offset - delta * 2, max(0, #self.data - rows)))
+    self:Draw()
+  end)
+  function list:Set(data, emptyText)
+    self.data = data
+    self.offset = max(0, min(self.offset, max(0, #data - rows)))
+    self.empty:SetText(#data == 0 and (emptyText or "") or "")
+    self:Draw()
+  end
+  function list:Draw()
+    for i, r in ipairs(self.rows) do
+      local item = self.data[i + self.offset]
+      r.item = item
+      if item then
+        local x = item.icon and 28 or 10
+        r.left:ClearAllPoints()
+        r.left:SetPoint("LEFT", x, 0)
+        r.left:SetWidth(W - x - (item.rightW or 60) - 14)
+        r.right:SetWidth(item.rightW or 60)
+        r.left:SetText(item.left or "")
+        r.right:SetText(item.right or "")
+        r.icon:SetTexture(item.icon)
+        r.icon:SetShown(item.icon ~= nil)
+        if item.hl then
+          r.bg:SetColorTexture(THEME.accent[1], THEME.accent[2], THEME.accent[3], 0.08)
+        else
+          r.bg:SetColorTexture(1, 1, 1, (i % 2 == 0) and 0.025 or 0)
+        end
+        r:Show()
+      else
+        r:Hide()
+      end
+    end
+  end
+  return list
+end
+
+local function itemInfo(id)
+  if not (C_Item and C_Item.GetItemInfo) then return nil end
+  local ok, name, _, quality, _, _, _, _, _, _, texture = pcall(C_Item.GetItemInfo, id)
+  if not ok then return nil end
+  return name, quality, texture
+end
+
+local function qualityColor(q)
+  local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q or 1]
+  if c and c.hex then return c.hex end
+  return "|cffffffff"
+end
+
+-- Loot of a record sorted by value: list items for makeList.
+local function lootRows(items, limit)
+  local data, best = {}, 0
+  for id, n in pairs(items or {}) do
+    local v, src = Farm.ItemPrice(id)
+    local name, q, tex = itemInfo(id)
+    local total = (v or 0) * n
+    best = max(best, total)
+    data[#data + 1] = { id = id, total = total, icon = tex, src = src, rightW = 58,
+      left = qualityColor(q) .. (name or ("item " .. id)) .. "|r" .. (n > 1 and (MUTED .. " x" .. n .. "|r") or ""),
+      right = v and money(total, true) or "?" }
+  end
+  tsort(data, function(a, b)
+    if a.total ~= b.total then return a.total > b.total end
+    return a.id < b.id
+  end)
+  for i, d in ipairs(data) do d.hl = i <= 3 and d.total > 0 and d.total >= best * 0.25 end
+  if limit then for i = #data, limit + 1, -1 do data[i] = nil end end
+  return data
+end
+
+local function lootTooltip(tip, item)
+  if item.id and tip.SetItemByID then tip:SetItemByID(item.id) end
+  if item.src == "ah" then tip:AddLine("Bonanza: valued at the auction price", 0.6, 0.8, 1)
+  elseif item.src then tip:AddLine("Bonanza: valued at the vendor price", 0.6, 0.8, 1) end
+end
+
+---------------------------------------------------------------------------
+-- header: the spot you are at
+---------------------------------------------------------------------------
+
+local head = {}
+
+local function buildHeader()
+  local icon = win:CreateTexture(nil, "ARTWORK")
+  icon:SetSize(22, 22)
+  icon:SetPoint("TOPLEFT", 10, -10)
+  icon:SetTexture("Interface\\AddOns\\Bonanza\\Icons\\minimap")
+  head.name = text(win, "GameFontHighlight", 38, -9, 120)
+  head.sub = text(win, "GameFontDisableSmall", 38, -25, 120)
+  local badge = CreateFrame("Frame", nil, win)
+  badge:SetPoint("TOPRIGHT", -36, -14)
+  badge:SetSize(60, 15)
+  badge.bg = badge:CreateTexture(nil, "BACKGROUND")
+  badge.bg:SetAllPoints()
+  badge.text = badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  badge.text:SetPoint("CENTER")
+  head.badge = badge
+  separator(win, -HEAD_H)
+end
+
+local function refreshHeader()
+  local key, spot = Farm.CurrentSpot()
+  local _, map, zone, sub = Farm.whereAmI()
+  local name = sub ~= "" and sub or zone
+  head.name:SetText(name ~= "" and name or "Bonanza")
+  local lo, hi
+  if spot then lo, hi = Farm.SpotLevels(spot) end
+  local zoneName = zone
+  if (not zoneName or zoneName == "") and map and C_Map and C_Map.GetMapInfo then
+    local info = C_Map.GetMapInfo(map)
+    zoneName = info and info.name or ""
+  end
+  head.sub:SetText((sub ~= "" and zoneName or "") .. (lo and ((sub ~= "" and " · " or "") .. "lvl " ..
+    (lo == hi and lo or (lo .. "-" .. hi))) or ""))
+  local resp, n = Farm.Respawn(spot)
+  local b = head.badge
+  if Farm.IsHyper(resp, n) then
+    b.bg:SetColorTexture(0.373, 0.827, 0.604, 1)
+    b.text:SetText(("|cff10251aHYPER %ds|r"):format(floor(resp + 0.5)))
+  elseif resp then
+    b.bg:SetColorTexture(THEME.panel[1], THEME.panel[2], THEME.panel[3], 1)
+    b.text:SetText(MUTED .. "respawn|r " .. (resp < 120 and ("%ds"):format(floor(resp + 0.5)) or ("%dm"):format(floor(resp / 60 + 0.5))))
+  else
+    b.bg:SetColorTexture(0, 0, 0, 0)
+    b.text:SetText(MUTED .. (n and n > 0 and ("measuring %d/3"):format(n) or "") .. "|r")
+  end
+  b:SetWidth(max(40, b.text:GetStringWidth() + 10))
+  head.key = key
+end
+
+---------------------------------------------------------------------------
+-- tabs
+---------------------------------------------------------------------------
+
+local function buildSession(page)
+  text(page, "GameFontDisableSmall", 12, -8):SetText("GOLD PER HOUR")
+  local gph = text(page, "GameFontNormalHuge", 12, -21, W - 24)
+  local tiles = {}
+  local tw = floor((W - 24 - 12) / 3)
+  for i, label in ipairs({ "XP/h", "Kills/h", "Time" }) do
+    local t = CreateFrame("Frame", nil, page)
+    t:SetPoint("TOPLEFT", 12 + (i - 1) * (tw + 6), -50)
+    t:SetSize(tw, 32)
+    rect(t, THEME.panel):SetAllPoints()
+    text(t, "GameFontDisableSmall", 6, -4):SetText(label)
+    tiles[i] = text(t, "GameFontHighlight", 6, -16, tw - 8)
+  end
+  separator(page, -90)
+  local list = makeList(page, -93, 3, nil, lootTooltip)
+  local total = text(page, "GameFontDisableSmall", 110, -8, W - 122, "RIGHT")
+
+  page.refresh = function()
+    local s = Farm.session()
+    local r = Farm.Rates(s)
+    gph:SetText(r.gph and money(r.gph) or (MUTED .. "kill and loot to start|r"))
+    tiles[1]:SetText(VIOLET .. (r.xph and num(r.xph) or "-") .. "|r")
+    tiles[2]:SetText(r.kph and num(r.kph) or "-")
+    tiles[3]:SetText(hm(s.active) .. (s.paused and " |cffff8040II|r" or ""))
+    list:Set(lootRows(s.items, 3), "No loot yet.")
+    total:SetText(r.gold > 0 and ("total " .. money(r.gold, true)) or "")
+  end
+end
+
 local function buildSpots(page)
-  local view = { sortBy = "respawn", all = false }
   local cfg = Farm.db().settings
-  view.sortBy = cfg.spotSort or "respawn"
-  local title = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  title:SetPoint("TOPLEFT", 16, -6)
-  local list = makeList(page, 12, -28, 616, 15, {
-    { title = "Spot", w = 250 },
-    { title = "Levels", w = 60, right = true },
-    { title = "Respawn", w = 96, right = true },
-    { title = "Gold/h", w = 74, right = true },
-    { title = "XP/h", w = 64, right = true },
-    { title = "Source", w = 72, right = true },
-  }, setWaypoint)
-  list.tooltip = function(tip, item)
+  local title = text(page, "GameFontDisableSmall", 12, -7, 140)
+  local sortBtn = CreateFrame("Button", nil, page)
+  sortBtn:SetPoint("TOPRIGHT", -10, -4)
+  sortBtn:SetSize(80, 16)
+  local sortText = sortBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  sortText:SetPoint("RIGHT")
+  sortText:SetJustifyH("RIGHT")
+  local SORTS = { respawn = { "gold", "by respawn" }, gold = { "xp", "by gold/h" }, xp = { "respawn", "by XP/h" } }
+  local list
+  local function tooltip(tip, item)
     local s = item.spot
     tip:AddLine(s.name)
-    if s.mob then tip:AddLine(s.mob, 1, 1, 1) end
-    if s.n and s.n > 0 then tip:AddLine(("Respawn from %d samples"):format(s.n), 0.8, 0.8, 0.8) end
-    if s.hours then tip:AddLine(("You farmed here %s"):format(hm(s.hours * 3600)), 0.8, 0.8, 0.8) end
+    if s.mob then tip:AddLine(s.mob, 1, 1, 1, true) end
+    if s.lo then tip:AddLine(("Level %s"):format(s.lo == s.hi and s.lo or (s.lo .. "-" .. (s.hi or s.lo))), 0.8, 0.8, 0.8) end
+    if s.resp then tip:AddLine(("Respawn %ds (%d samples)"):format(floor(s.resp + 0.5), s.n or 0), 0.8, 0.8, 0.8) end
+    if s.gph then tip:AddLine("Gold per hour " .. money(s.gph), 0.8, 0.8, 0.8) end
+    if s.xph then tip:AddLine("XP per hour " .. num(s.xph), 0.8, 0.8, 0.8) end
+    if s.hours then tip:AddLine("You farmed here " .. hm(s.hours * 3600), 0.8, 0.8, 0.8) end
     if s.players then tip:AddLine(("Measured by %d player%s"):format(s.players, s.players == 1 and "" or "s"), 0.66, 0.55, 1) end
     if s.status then tip:AddLine(STATUS_TEXT[s.status] or s.status, 0.8, 0.8, 0.8) end
     if s.note then tip:AddLine(s.note, 1, 0.82, 0, true) end
     if s.x then tip:AddLine("Click: map pin", 0.6, 0.8, 1) end
   end
-  win.Dropdown(page, 330, -2, "", 130, { { "respawn", "Fastest respawn" }, { "gold", "Gold per hour" },
-    { "xp", "XP per hour" } }, function() return view.sortBy end,
-    function(v) view.sortBy = v; cfg.spotSort = v end, "How the spots are sorted.")
-  win.Check(page, 500, -6, "All levels", "Shows every spot, not only those for your level.",
-    function() return view.all end, function(v) view.all = v end)
+  list = makeList(page, -24, 7, function(item) setWaypoint(item.spot) end, tooltip)
+  sortBtn:SetScript("OnClick", function()
+    cfg.spotSort = SORTS[cfg.spotSort or "respawn"][1]
+    page.refresh()
+  end)
 
   page.refresh = function()
+    local sortBy = SORTS[cfg.spotSort or ""] and cfg.spotSort or "respawn"
+    sortText:SetText(GOLD .. SORTS[sortBy][2] .. "|r")
     local level = UnitLevel("player") or 1
-    local rows = FarmUI.SpotsFor(level, 3, view.sortBy, view.all)
-    title:SetText(view.all and "All farm spots" or ("Farm spots for level %d"):format(level))
+    local all = cfg.spotsAll == true
+    title:SetText(all and "ALL SPOTS" or ("SPOTS FOR LEVEL %d"):format(level))
     local data = {}
-    for _, s in ipairs(rows) do
-      local lv = s.lo and (s.lo == s.hi and tostring(s.lo) or (s.lo .. "-" .. (s.hi or s.lo))) or "-"
-      local resp = respawnText(s.resp, s.n)
-      if not s.resp and s.status then
-        resp = ({ confirmed = "|cff5fd39afast|r", reported = "|cff5fd39afast?|r", quest = "|cffa98bffquest|r",
-          slowed = "|cffff8040slowed|r" })[s.status] or "|cff808080?|r"
+    for _, s in ipairs(FarmUI.SpotsFor(level, 3, sortBy, all)) do
+      local right
+      if sortBy == "gold" and s.gph then
+        right = money(s.gph, true)
+      elseif sortBy == "xp" and s.xph then
+        right = VIOLET .. num(s.xph) .. "|r"
+      elseif s.resp then
+        right = (Farm.IsHyper(s.resp, s.n) and GREEN or "") .. (s.resp < 120 and ("%ds"):format(floor(s.resp + 0.5))
+          or ("%dm"):format(floor(s.resp / 60 + 0.5))) .. "|r"
+      else
+        right = ({ confirmed = GREEN .. "fast|r", reported = GREEN .. "fast?|r", quest = VIOLET .. "quest|r",
+          slowed = "|cffff8040slowed|r" })[s.status or ""] or (MUTED .. "-|r")
       end
-      data[#data + 1] = { spot = s, hl = Farm.IsHyper(s.resp, s.n), cells = {
-        s.name, lv, resp, s.gph and money(s.gph, true) or "-", s.xph and num(s.xph) or "-",
-        SOURCE_TEXT[s.source] .. (s.players and s.source == "own" and " |cffa98bff+" .. s.players .. "|r" or ""),
-      } }
+      local name = s.name:gsub(" %(.*%)$", "")
+      local dot = s.source == "own" and "|cff7fbf3f•|r " or (s.source == "shared" and VIOLET .. "•|r " or "")
+      data[#data + 1] = { spot = s, left = dot .. name, right = right, rightW = 54, hl = Farm.IsHyper(s.resp, s.n) }
     end
-    list:Set(data, "No spots for your level yet. Farm somewhere: Bonanza measures the respawn and gold per hour.")
+    list:Set(data, "No spots for your level yet. Farm somewhere: Bonanza measures the respawn.")
   end
 end
 
----------------------------------------------------------------------------
--- Settings tab
----------------------------------------------------------------------------
-
-local function buildSettings(page)
-  win.Check(page, 16, -10, "Share spots with other Bonanza players",
-    "Sends what Bonanza measured at your spots (respawn, gold and XP per hour, levels, position) over a hidden addon "
-      .. "channel and receives theirs. Nothing about your gold, items or character.",
-    function() return Share.Enabled() end, function(v) Share.Set(v) end)
-  local online = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  online:SetPoint("TOPLEFT", 44, -36)
-  win.Check(page, 16, -60, "Chat message on a hyperspawn",
-    "Prints a line when the spot you are at turns out to be a hyperspawn.",
-    function() return Farm.Setting("announce", true) end, function(v) Farm.SetSetting("announce", v) end)
-  win.Slider(page, 16, -96, "Hyperspawn up to", 15, 120, 5, function() return Farm.Setting("hyperSec", Farm.HYPER_SEC) end,
-    function(v) Farm.SetSetting("hyperSec", v) end,
-    "A spot counts as a hyperspawn when its median respawn is at most this long (3 samples or more).", 200,
-    function(v) return v .. " s" end)
-  win.Dropdown(page, 16, -146, "Value items at", 200, { { "ah", "Auction price, else vendor" }, { "vendor", "Vendor price" } },
-    function() return Farm.Setting("valueAt", "ah") end, function(v) Farm.SetSetting("valueAt", v) end,
-    "Auction prices come from Auctionator or VendorFloor. Gear and bound items always count at the vendor price.")
-  local note = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  note:SetPoint("TOPLEFT", 16, -220)
-  note:SetWidth(600)
-  note:SetJustifyH("LEFT")
-  note:SetSpacing(3)
-  note:SetText("|cffaaaaaaHow Bonanza measures|r\n"
-    .. "Respawn: when a mob of a kind that died at the spot shows up again, the time between is one sample. "
-    .. "The mob's spawn time comes from the game where it can, else the moment its nameplate first shows (turn "
-    .. "enemy nameplates on). Farming time only counts while you kill, loot or fight, so breaks do not lower "
-    .. "gold and XP per hour. XP from quest rewards is left out.\n\n"
-    .. "|cffaaaaaaThe leveling run|r (time per level, deaths, dungeons, the export for the web viewer) is in the "
-    .. "settings window: left-click on the minimap button or /trail options.")
+local function buildLoot(page)
+  local list = makeList(page, -4, 7, nil, lootTooltip)
+  local pause = win.Button(page, "Pause", 70, function() Farm.SetPaused(not Farm.session().paused) end,
+    "Stops counting time, gold and XP until you press it again.")
+  pause:SetPoint("BOTTOMLEFT", 10, 4)
+  local reset = win.Button(page, "New session", 96, function() Farm.ResetSession() end,
+    "Starts a new farming session. Spots keep what they measured.")
+  reset:SetPoint("LEFT", pause, "RIGHT", 6, 0)
   page.refresh = function()
-    if Share.Enabled() then
-      online:SetText(("%d Bonanza player%s heard in the last 35 minutes"):format(Share.Online(),
-        Share.Online() == 1 and "" or "s"))
-    else
-      online:SetText("Off: only your own measurements and the starting list.")
-    end
+    local s = Farm.session()
+    list:Set(lootRows(s.items), "Loot something: coins and items show up here.")
+    pause:SetText(s.paused and "Resume" or "Pause")
+  end
+end
+
+local function buildOptions(page)
+  local cfg = Farm.db().settings
+  win.Check(page, 12, -8, "Share spots", "Sends what Bonanza measured at your spots (respawn, gold and XP per hour, "
+    .. "levels, position) over a hidden addon channel and receives other Bonanza players' spots. Nothing about "
+    .. "your gold, items or character.", function() return Share.Enabled() end, function(v) Share.Set(v) end)
+  local online = text(page, "GameFontDisableSmall", 130, -10, W - 140)
+  win.Check(page, 12, -30, "Chat line on a hyperspawn", "Prints a line when the spot you are at turns out to be a hyperspawn.",
+    function() return Farm.Setting("announce", true) end, function(v) Farm.SetSetting("announce", v) end)
+  win.Check(page, 12, -52, "Spots of all levels", "The Spots tab shows every spot, not only those for your level.",
+    function() return cfg.spotsAll == true end, function(v) cfg.spotsAll = v end)
+  win.Slider(page, 12, -76, "Hyperspawn up to", 15, 120, 5, function() return Farm.Setting("hyperSec", Farm.HYPER_SEC) end,
+    function(v) Farm.SetSetting("hyperSec", v) end,
+    "A spot counts as a hyperspawn when its median respawn is at most this long (3 samples or more).", 150,
+    function(v) return v .. " s" end)
+  win.Dropdown(page, 12, -108, "Value items at", 150, { { "ah", "Auction, else vendor" }, { "vendor", "Vendor price" } },
+    function() return Farm.Setting("valueAt", "ah") end, function(v) Farm.SetSetting("valueAt", v) end,
+    "Auction prices come from Auctionator or VendorFloor. Gear and bound items count at the vendor price.")
+  page.refresh = function()
+    online:SetText(Share.Enabled() and (("%d online"):format(Share.Online())) or "")
   end
 end
 
@@ -447,63 +508,77 @@ end
 ---------------------------------------------------------------------------
 
 local function selectTab(name)
+  if not pages[name] then name = "session" end
   current = name
   for n, p in pairs(pages) do p:SetShown(n == name) end
   for n, t in pairs(tabs) do
     local on = n == name
-    t.text:SetTextColor(on and ACCENT[1] or 0.7, on and ACCENT[2] or 0.7, on and ACCENT[3] or 0.7)
+    t.text:SetTextColor(on and THEME.accent[1] or 0.6, on and THEME.accent[2] or 0.58, on and THEME.accent[3] or 0.53)
     t.line:SetShown(on)
   end
   Farm.db().settings.tab = name
   if pages[name].refresh then pcall(pages[name].refresh) end
 end
 
+local function refreshAll()
+  pcall(refreshHeader)
+  if current and pages[current].refresh then pcall(pages[current].refresh) end
+end
+
 local function build()
   local UI = LibStub and LibStub("BencepoUI-1.0", true)
   if not UI then return nil end
   local cfg = Farm.db().settings
-  win = UI:CreateWindow({ name = "BonanzaFarmWindow", title = "Bonanza", subtitle = "farming",
-    width = W, height = H, accent = ACCENT, db = cfg, posKey = "farmPos", bugUrl = ns.BUG_URL,
-    hint = "drag to move", onShow = function() Share.AskOnce() end })
+  win = UI:CreateWindow({ title = "", hint = "", width = W, height = HEAD_H + BODY_H + TABS_H, theme = THEME,
+    accent = THEME.accent, db = cfg, posKey = "farmPos",
+    onShow = function() cfg.closed = nil; Share.AskOnce() end,
+    onHide = function() if not win:IsShown() then cfg.closed = true end end })
+  if not cfg.farmPos then
+    win:ClearAllPoints()
+    win:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -220, -220)
+  end
+  buildHeader()
   tabs, pages = {}, {}
-  local tx = 16
-  for _, t in ipairs({ { "session", "Session" }, { "spots", "Spots" }, { "settings", "Settings" } }) do
-    local b = CreateFrame("Button", nil, win)
-    b:SetPoint("TOPLEFT", tx, -40)
-    b:SetSize(90, 22)
-    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    b.text:SetPoint("CENTER")
-    b.text:SetText(t[2])
-    b.line = b:CreateTexture(nil, "ARTWORK")
-    b.line:SetPoint("BOTTOMLEFT", 8, 0)
-    b.line:SetPoint("BOTTOMRIGHT", -8, 0)
-    b.line:SetHeight(2)
-    b.line:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
-    b:SetScript("OnClick", function() selectTab(t[1]) end)
-    tabs[t[1]] = b
-    tx = tx + 94
+  local TABS = { { "session", "Session" }, { "spots", "Spots" }, { "loot", "Loot" }, { "options", "Options" } }
+  local tw = W / #TABS
+  separator(win, -(HEAD_H + BODY_H))
+  for i, t in ipairs(TABS) do
     local p = CreateFrame("Frame", nil, win)
-    p:SetPoint("TOPLEFT", 0, -68)
-    p:SetPoint("BOTTOMRIGHT", 0, 32)
+    p:SetPoint("TOPLEFT", 0, -HEAD_H - 1)
+    p:SetSize(W, BODY_H - 1)
     p:Hide()
-    -- a page takes the window's controls (BencepoUI methods called with the page as self)
+    -- a page takes BencepoUI's controls (its methods called with the page as self)
     p.T = win.T
     p.OnRefresh = function(_, fn) win:OnRefresh(fn) end
     p.Refresh = function() win:Refresh() end
     p:SetScript("OnHide", function(f) if f.list then f.list:Hide() end end)
     pages[t[1]] = p
+    local b = CreateFrame("Button", nil, win)
+    b:SetPoint("BOTTOMLEFT", (i - 1) * tw, 0)
+    b:SetSize(tw, TABS_H)
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.text:SetPoint("CENTER", 0, 1)
+    b.text:SetText(t[2])
+    b.line = b:CreateTexture(nil, "ARTWORK")
+    b.line:SetPoint("BOTTOMLEFT", 10, 0)
+    b.line:SetPoint("BOTTOMRIGHT", -10, 0)
+    b.line:SetHeight(2)
+    b.line:SetColorTexture(THEME.accent[1], THEME.accent[2], THEME.accent[3], 1)
+    b:SetScript("OnClick", function() selectTab(t[1]) end)
+    tabs[t[1]] = b
   end
   buildSession(pages.session)
   buildSpots(pages.spots)
-  buildSettings(pages.settings)
-  win:OnRefresh(function() if current and pages[current].refresh then pcall(pages[current].refresh) end end)
-  -- live numbers while open
+  buildLoot(pages.loot)
+  buildOptions(pages.options)
+  win:OnRefresh(refreshAll)
   local acc = 0
   win:SetScript("OnUpdate", function(_, dt)
     acc = acc + dt
     if acc < 1 then return end
     acc = 0
-    if current == "session" or current == "settings" then pcall(pages[current].refresh) end
+    pcall(refreshHeader)
+    if current == "session" or current == "options" then pcall(pages[current].refresh) end
   end)
   selectTab(cfg.tab or "session")
   return win
@@ -523,10 +598,22 @@ function FarmUI.Toggle(tab)
 end
 
 function FarmUI.Refresh()
-  if win and win:IsShown() and current and pages[current].refresh then pcall(pages[current].refresh) end
+  if win and win:IsShown() then refreshAll() end
 end
 
 Farm.onChange = FarmUI.Refresh
+
+-- Open at login unless it was closed.
+local loginFrame = CreateFrame("Frame")
+loginFrame:RegisterEvent("PLAYER_LOGIN")
+loginFrame:SetScript("OnEvent", function()
+  if Farm.db().settings.closed then return end
+  if C_Timer and C_Timer.After then
+    C_Timer.After(1, function() pcall(FarmUI.Toggle) end)
+  else
+    pcall(FarmUI.Toggle)
+  end
+end)
 
 -- A chat line the first time a spot proves to be a hyperspawn in this session.
 local announced = {}
