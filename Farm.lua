@@ -387,10 +387,30 @@ local function addKill(npcID, name, level)
 end
 Farm.addKill = addKill
 
+-- Loot is read at LOOT_READY and again at LOOT_OPENED (with auto loot the slots can be taken
+-- before LOOT_OPENED). Money counts from LOOT_READY until a moment after LOOT_CLOSED, as the
+-- coins of auto loot can arrive after the window closed. Items taken before Bonanza saw their
+-- slot come from the loot chat line instead (checked a second later, so nothing counts twice).
+local LOOT_GRACE = 1.5
+local lootUntil = 0
+local recentSlots = {} -- itemID -> count counted from slots in the last seconds (for the chat check)
+
+local function addItem(id, count)
+  local s = session()
+  if s.running then s.items[id] = (s.items[id] or 0) + count end
+  local spot = spotRec(currentSpotKey())
+  if spot then spot.items[id] = (spot.items[id] or 0) + count end
+  activity()
+end
+
+local function clock() return GetTime and GetTime() or now() end
+
 local function onLootOpened()
-  lootOpen = true
-  lootMoney = GetMoney and GetMoney() or 0
-  wipe(lootSlots)
+  if not lootOpen then
+    lootOpen = true
+    lootMoney = GetMoney and GetMoney() or 0
+    wipe(lootSlots)
+  end
   local n = GetNumLootItems and GetNumLootItems() or 0
   for slot = 1, n do
     local link = GetLootSlotLink and GetLootSlotLink(slot)
@@ -400,7 +420,7 @@ local function onLootOpened()
       if type(quantity) == "number" and quantity > 0 then count = quantity end
     end
     local id = type(link) == "string" and not isSecret(link) and tonumber(link:match("item:(%d+)"))
-    if id then lootSlots[slot] = { id = id, count = count } end
+    if id and lootSlots[slot] == nil then lootSlots[slot] = { id = id, count = count } end
     -- the corpses of this window count as kills once (also those killed by your group)
     if GetLootSourceInfo then
       local src = { pcall(GetLootSourceInfo, slot) }
@@ -419,19 +439,22 @@ end
 local function onLootSlotCleared(slot)
   local l = lootSlots[slot]
   if not l then return end
-  lootSlots[slot] = nil
-  local s = session()
-  if s.running then s.items[l.id] = (s.items[l.id] or 0) + l.count end
-  local spot = spotRec(currentSpotKey())
-  if spot then spot.items[l.id] = (spot.items[l.id] or 0) + l.count end
-  activity()
+  lootSlots[slot] = false
+  addItem(l.id, l.count)
+  recentSlots[l.id] = (recentSlots[l.id] or 0) + l.count
+  if C_Timer and C_Timer.After then
+    C_Timer.After(5, function()
+      local left = (recentSlots[l.id] or 0) - l.count
+      recentSlots[l.id] = left > 0 and left or nil
+    end)
+  end
 end
 
 local function onMoney()
-  if not lootOpen then return end
   local m = GetMoney and GetMoney() or 0
   local gained = m - lootMoney
   lootMoney = m
+  if not lootOpen and clock() > lootUntil then return end
   if gained <= 0 then return end
   local s = session()
   if s.running then s.copper = (s.copper or 0) + gained end
@@ -442,7 +465,37 @@ end
 
 local function onLootClosed()
   lootOpen = false
+  lootUntil = clock() + LOOT_GRACE
   wipe(lootSlots)
+end
+
+-- "You receive loot: %s." / "%sx%d." as patterns (quest rewards and crafted items use other lines)
+local function toPattern(fmt)
+  if type(fmt) ~= "string" then return nil end
+  fmt = fmt:gsub("([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1")
+  fmt = fmt:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
+  return "^" .. fmt .. "$"
+end
+local LOOT_MULTI = toPattern(_G["LOOT_ITEM_SELF_MULTIPLE"])
+local LOOT_SINGLE = toPattern(_G["LOOT_ITEM_SELF"])
+Farm.toPattern = toPattern
+
+-- A loot line: counts the item a second later unless its slot was counted already.
+local function onLootChat(msg)
+  if type(msg) ~= "string" or isSecret(msg) then return end
+  local link, count
+  if LOOT_MULTI then link, count = msg:match(LOOT_MULTI) end
+  if not link and LOOT_SINGLE then link = msg:match(LOOT_SINGLE) end
+  local id = link and tonumber(link:match("item:(%d+)"))
+  if not id then return end
+  count = tonumber(count) or 1
+  local function check()
+    local seen = recentSlots[id] or 0
+    local covered = min(seen, count)
+    if covered > 0 then recentSlots[id] = seen - covered > 0 and (seen - covered) or nil end
+    if count - covered > 0 then addItem(id, count - covered) end
+  end
+  if C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(check) end) else check() end
 end
 
 ---------------------------------------------------------------------------
@@ -701,14 +754,16 @@ end
 
 local ev = CreateFrame("Frame")
 Farm.frame = ev
-for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_CLOSED", "PLAYER_MONEY",
+for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLEARED", "CHAT_MSG_LOOT", "LOOT_CLOSED", "PLAYER_MONEY",
   "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_TURNED_IN", "PLAYER_REGEN_DISABLED",
   "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP" }) do
   pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, event, a1, a2)
-  if event == "LOOT_OPENED" then
+  if event == "LOOT_READY" or event == "LOOT_OPENED" then
     pcall(onLootOpened)
+  elseif event == "CHAT_MSG_LOOT" then
+    pcall(onLootChat, a1)
   elseif event == "LOOT_SLOT_CLEARED" then
     pcall(onLootSlotCleared, a1)
   elseif event == "LOOT_CLOSED" then
@@ -741,5 +796,5 @@ end)
 
 -- for the tests
 Farm.test = { onLootOpened = onLootOpened, onLootSlotCleared = onLootSlotCleared, onMoney = onMoney,
-  onLootClosed = onLootClosed, onXP = onXP, onPlateAdded = onPlateAdded, onPlateRemoved = onPlateRemoved,
+  onLootClosed = onLootClosed, onLootChat = onLootChat, onXP = onXP, onPlateAdded = onPlateAdded, onPlateRemoved = onPlateRemoved,
   deaths = deaths, setNow = function(f) now = f end, abs = abs }

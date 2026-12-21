@@ -68,6 +68,17 @@ describe("Bonanza farming", function()
 		assert.equal(250 + 3 * 13, r.gold)
 	end)
 
+	it("counts coins that arrive just after the loot window closed (auto loot)", function()
+		env.GetNumLootItems = function() return 0 end
+		env.money = 500
+		Farm.StartSession()
+		Farm.test.onLootOpened()
+		Farm.test.onLootClosed()
+		env.money = 800
+		Farm.test.onMoney()
+		assert.equal(300, Farm.session().copper)
+	end)
+
 	it("values items at the auction price when it is higher, gear at the vendor price", function()
 		env.items[2589] = { name = "Linen Cloth", sell = 13 }
 		env.items[100] = { name = "Sword", sell = 50, classID = 2 }

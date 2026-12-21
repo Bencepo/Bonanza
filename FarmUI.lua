@@ -511,7 +511,21 @@ local function buildSession(page)
   reset:SetHeight(20)
   local clock = text(page, "GameFontHighlight", 140, -46, -12, "RIGHT")
   separator(page, -68)
-  local list = makeList(page, -70, nil, nil)
+  -- the list: loot or mobs, in either mode (both are always counted)
+  local cfg = Farm.db().settings
+  local kinds = {}
+  for i, k in ipairs({ { "loot", "Loot" }, { "mobs", "Mobs" } }) do
+    local b = CreateFrame("Button", nil, page)
+    b:SetPoint("TOPLEFT", 12 + (i - 1) * 44, -71)
+    b:SetSize(40, 16)
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.text:SetPoint("LEFT")
+    b.text:SetText(k[2])
+    b:SetScript("OnClick", function() cfg.list = k[1]; page.refresh() end)
+    kinds[k[1]] = b
+  end
+  local listInfo = text(page, "GameFontDisableSmall", 100, -73, -12, "RIGHT")
+  local list = makeList(page, -89, nil, nil)
   local fill = startBtn:CreateTexture(nil, "BACKGROUND", nil, 1)
   fill:SetPoint("TOPLEFT", 1, -1)
   fill:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -543,14 +557,22 @@ local function buildSession(page)
       if fs then fs:SetTextColor(0.07, 0.06, 0.05) end
     end
     clock:SetText((on and (GREEN .. "running  |r") or (MUTED .. "stopped  |r")) .. hm(s.active))
-    if m == "xp" then
+    local kind = cfg.list == "mobs" and "mobs" or "loot"
+    for k, b in pairs(kinds) do
+      if k == kind then b.text:SetTextColor(c[1], c[2], c[3]) else b.text:SetTextColor(THEME.muted[1], THEME.muted[2], THEME.muted[3]) end
+    end
+    if kind == "mobs" then
       list.tooltipFn = mobTooltip
+      local nKinds = 0
+      for _ in pairs(s.mobs or {}) do nKinds = nKinds + 1 end
+      listInfo:SetText(nKinds > 0 and (("%d kills · %s XP"):format(s.kills or 0, num(s.xp))) or "")
       list:Set(mobRows(s.mobs), on and "Kill something: the mobs and their XP show up here."
-        or "Press Start to count XP, kills and loot.")
+        or "Press Start to count gold, XP, loot and kills.")
     else
       list.tooltipFn = lootTooltip
+      listInfo:SetText(r.gold > 0 and ("coins " .. money(r.copper, true) .. " · items " .. money(r.items, true)) or "")
       list:Set(lootRows(s.items), on and "Loot something: coins and items show up here."
-        or "Press Start to count gold, loot and XP.")
+        or "Press Start to count gold, XP, loot and kills.")
     end
   end
 end
