@@ -8,9 +8,9 @@
 -- next level and to the level cap.
 -- /trail shows everything as JSON to copy into a companion app.
 -- The game writes the file on /reload and on logout:
---   WTF\Account\<ACCOUNT>\SavedVariables\LevelTrail.lua
+--   WTF\Account\<ACCOUNT>\SavedVariables\Bonanza.lua
 -- Nothing here sends input to the game; it only reads.
-LevelTrailDB = LevelTrailDB or {}
+BonanzaDB = BonanzaDB or {}
 
 local ADDON, ns = ...
 ns = ns or {}
@@ -91,7 +91,7 @@ local function charKey()
   if realm == "" then
     if not charCache.knownRealm then
       local best
-      for _, rec in pairs(LevelTrailDB or {}) do
+      for _, rec in pairs(BonanzaDB or {}) do
         if type(rec) == "table" and rec.name == name and type(rec.realm) == "string" and rec.realm ~= ""
           and (not best or (rec.ts or 0) > (best.ts or 0)) then best = rec end
       end
@@ -201,26 +201,26 @@ end
 local function mergeEmptyRealm()
   local key, name, realm = charKey()
   if realm == "" or realm == "?" then return end
-  local loose = LevelTrailDB[name .. "-"]
-  if type(loose) ~= "table" or loose == LevelTrailDB[key] then return end
-  local main = LevelTrailDB[key]
+  local loose = BonanzaDB[name .. "-"]
+  if type(loose) ~= "table" or loose == BonanzaDB[key] then return end
+  local main = BonanzaDB[key]
   if type(main) ~= "table" then
     loose.realm = realm
-    LevelTrailDB[key] = loose
+    BonanzaDB[key] = loose
   elseif (loose.ts or 0) >= (main.ts or 0) then
     mergeRecord(loose, main)
     loose.realm = realm
-    LevelTrailDB[key] = loose
+    BonanzaDB[key] = loose
   else
     mergeRecord(main, loose)
   end
-  LevelTrailDB[name .. "-"] = nil
+  BonanzaDB[name .. "-"] = nil
 end
 
 local function store()
   local key = charKey()
-  LevelTrailDB[key] = LevelTrailDB[key] or {}
-  return LevelTrailDB[key]
+  BonanzaDB[key] = BonanzaDB[key] or {}
+  return BonanzaDB[key]
 end
 
 ---------------------------------------------------------------- online clock and level splits
@@ -1482,7 +1482,7 @@ end
 local recap = {}
 
 function recap.on()
-  return not (type(LevelTrailSettings) == "table" and LevelTrailSettings.recap == false)
+  return not (type(BonanzaSettings) == "table" and BonanzaSettings.recap == false)
 end
 
 function recap.coins(c)
@@ -1567,8 +1567,39 @@ local function onQuestTurnedInCount()
   bump("quests")
 end
 
+-- Bonanza was called LevelTrail until Dec 2026. WoW keeps saved data per addon folder, so
+-- the release ships a tiny LevelTrail folder that only loads the old data (it is an
+-- optional dependency, so it loads first). On the first login Bonanza copies it over once;
+-- from the next login on it tells the player that the LevelTrail folder can be deleted.
+local movedThisSession = false
+local function moveFromLevelTrail()
+  BonanzaSettings = type(BonanzaSettings) == "table" and BonanzaSettings or {}
+  local old = rawget(_G, "LevelTrailDB")
+  local loaded = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("LevelTrail")
+  if BonanzaSettings.movedFromLevelTrail then
+    if loaded and not movedThisSession then
+      print("|cff7fbf3fBonanza:|r your LevelTrail runs are saved in Bonanza now. You can delete the folder Interface\\AddOns\\LevelTrail.")
+    end
+    return
+  end
+  if type(old) ~= "table" then return end
+  if type(BonanzaDB) ~= "table" then BonanzaDB = {} end
+  local n = 0
+  for k, v in pairs(old) do
+    if BonanzaDB[k] == nil then BonanzaDB[k] = v; if type(v) == "table" and k ~= "_minimap" then n = n + 1 end end
+  end
+  local oldSet = rawget(_G, "LevelTrailSettings")
+  if type(oldSet) == "table" then
+    for k, v in pairs(oldSet) do if BonanzaSettings[k] == nil then BonanzaSettings[k] = v end end
+  end
+  BonanzaSettings.movedFromLevelTrail = time and time() or true
+  movedThisSession = true
+  print(("|cff7fbf3fBonanza:|r LevelTrail is now Bonanza. Your runs (%d character%s) were copied over and are saved at the next logout or /reload."):format(n, n == 1 and "" or "s"))
+end
+
 eventFrame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" then
+    pcall(moveFromLevelTrail)
     inCombat = (InCombatLockdown and InCombatLockdown()) or false
     dirty.rep = true
     pcall(mergeEmptyRealm)
@@ -1919,10 +1950,10 @@ end
 local exportFrame
 local function showExport(text, summary)
   if not exportFrame then
-    local win = CreateFrame("Frame", "LevelTrailFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    local win = CreateFrame("Frame", "BonanzaFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     exportFrame = win
     -- Esc closes the window even when the text box does not have the focus
-    tinsert(UISpecialFrames, "LevelTrailFrame")
+    tinsert(UISpecialFrames, "BonanzaFrame")
     win:SetSize(560, 360)
     win:SetPoint("CENTER")
     win:SetFrameStrata("DIALOG")
@@ -1951,7 +1982,7 @@ local function showExport(text, summary)
     bug:SetText("Report a bug")
     bug:SetScript("OnClick", showBugReport)
     win.info:SetPoint("RIGHT", bug, "LEFT", -8, 0)
-    local scroll = CreateFrame("ScrollFrame", "LevelTrailScroll", win, "UIPanelScrollFrameTemplate")
+    local scroll = CreateFrame("ScrollFrame", "BonanzaScroll", win, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 14, -64)
     scroll:SetPoint("BOTTOMRIGHT", -34, 14)
     local edit = CreateFrame("EditBox", nil, scroll)
@@ -1999,10 +2030,10 @@ local HUD_SIZE_MIN, HUD_SIZE_MAX, HUD_SIZE_DEFAULT = 8, 20, 10 -- font size per 
 
 local hudCfg, normalizedOrder
 hudSettings = function()
-  if hudCfg and LevelTrailSettings and LevelTrailSettings.tracker == hudCfg then return hudCfg end
-  LevelTrailSettings = type(LevelTrailSettings) == "table" and LevelTrailSettings or {}
-  local t = type(LevelTrailSettings.tracker) == "table" and LevelTrailSettings.tracker or {}
-  LevelTrailSettings.tracker = t
+  if hudCfg and BonanzaSettings and BonanzaSettings.tracker == hudCfg then return hudCfg end
+  BonanzaSettings = type(BonanzaSettings) == "table" and BonanzaSettings or {}
+  local t = type(BonanzaSettings.tracker) == "table" and BonanzaSettings.tracker or {}
+  BonanzaSettings.tracker = t
   for k, v in pairs(HUD_DEFAULTS) do
     if t[k] == nil then t[k] = type(v) == "table" and {} or v end
   end
@@ -2312,7 +2343,7 @@ end
 
 local function hudCreate()
   if hud then return hud end
-  local win = CreateFrame("Frame", "LevelTrailTracker", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  local win = CreateFrame("Frame", "BonanzaTracker", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
   win:SetSize(230, 80)
   win:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -220, -200)
   win:SetFrameStrata("MEDIUM")
@@ -2405,8 +2436,8 @@ local function showOptions()
     return
   end
   local t = hudSettings()
-  local db = LevelTrailSettings
-  local win = UI:CreateWindow({ name = "LevelTrailOptions", title = "Bonanza",
+  local db = BonanzaSettings
+  local win = UI:CreateWindow({ name = "BonanzaOptions", title = "Bonanza",
     width = 540, height = 410, accent = { 0.498, 0.749, 0.247, 1 }, db = db, posKey = "optPos",
     bugUrl = BUG_URL })
   local L, R = 16, 236
@@ -2489,8 +2520,8 @@ local function showOptions()
   win:Check(R, -270, "Minimap button", "Show the Bonanza button at the minimap. The addon menu next to the minimap has it either way.",
     function() return minimapShown() end, function(v) setMinimapShown(v) end)
   win:Check(R, -294, "Session recap in chat", "When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant.",
-    recap.on, function(v) LevelTrailSettings.recap = v end)
-  local export = win:Button("Export", 100, function() SlashCmdList["LEVELTRAIL"]("") end,
+    recap.on, function(v) BonanzaSettings.recap = v end)
+  local export = win:Button("Export", 100, function() SlashCmdList["BONANZA"]("") end,
     "Opens the export for the web viewer at bencepo.github.io/leveltrail.")
   export:SetPoint("TOPLEFT", reset, "BOTTOMLEFT", 0, -8)
   optionsWin = win
@@ -2545,7 +2576,7 @@ local function minimapClick(button)
     local okH, errH = pcall(hudToggle)
     if not okH then print("|cffff5555Bonanza: tracker failed:|r " .. tostring(errH)) end
   elseif button == "RightButton" then
-    SlashCmdList["LEVELTRAIL"]("")
+    SlashCmdList["BONANZA"]("")
   else
     local okO, errO = pcall(showOptions)
     if not okO then print("|cffff5555Bonanza: options failed:|r " .. tostring(errO)) end
@@ -2566,15 +2597,15 @@ local function minimapTooltip(tip)
 end
 
 -- Account-wide settings live in their own saved variable, apart from the characters
--- in LevelTrailDB (which only holds "Name-Realm" entries).
+-- in BonanzaDB (which only holds "Name-Realm" entries).
 local function minimapSettings()
-  LevelTrailSettings = type(LevelTrailSettings) == "table" and LevelTrailSettings or {}
-  if type(LevelTrailDB._minimap) == "table" then
-    LevelTrailSettings.minimap = LevelTrailSettings.minimap or LevelTrailDB._minimap
-    LevelTrailDB._minimap = nil
+  BonanzaSettings = type(BonanzaSettings) == "table" and BonanzaSettings or {}
+  if type(BonanzaDB._minimap) == "table" then
+    BonanzaSettings.minimap = BonanzaSettings.minimap or BonanzaDB._minimap
+    BonanzaDB._minimap = nil
   end
-  LevelTrailSettings.minimap = LevelTrailSettings.minimap or {}
-  return LevelTrailSettings.minimap
+  BonanzaSettings.minimap = BonanzaSettings.minimap or {}
+  return BonanzaSettings.minimap
 end
 
 minimapShown = function() return not minimapSettings().hide end
@@ -2590,14 +2621,14 @@ onLoginUI = function()
   pcall(hookEditMode)
   local st = store().hud
   if st and st.shown then pcall(hudShow, true) end
-  local ok, b = pcall(MinimapIcon, "Bonanza", "Interface\\AddOns\\LevelTrail\\Icons\\minimap",
+  local ok, b = pcall(MinimapIcon, "Bonanza", "Interface\\AddOns\\Bonanza\\Icons\\minimap",
     minimapSettings(), minimapClick, minimapTooltip)
   if ok then minimapButton = b else print("|cffff5555Bonanza: minimap button failed:|r " .. tostring(b)) end
 end
 
 -- Entry in the game's addon menu (the compartment next to the minimap), if the client has one.
 -- Depending on the client the second argument is the button name or a table with it.
-function LevelTrail_OnCompartmentClick(_, input)
+function Bonanza_OnCompartmentClick(_, input)
   local button = type(input) == "table" and input.buttonName or input
   minimapClick(button)
 end
@@ -2615,7 +2646,7 @@ local function sortByRecordTs(a, b) return (a.rec.ts or 0) < (b.rec.ts or 0) end
 local function otherRecords()
   local key, name = charKey()
   local list = {}
-  for k, rec in pairs(LevelTrailDB or {}) do
+  for k, rec in pairs(BonanzaDB or {}) do
     if k ~= key and type(rec) == "table" and rec.name == name then list[#list + 1] = { key = k, rec = rec } end
   end
   tsort(list, sortByRecordTs)
@@ -2634,11 +2665,11 @@ local function exportRecord(rec, summary)
   return okS
 end
 
-SLASH_LEVELTRAIL1 = "/trail"
-SLASH_LEVELTRAIL2 = "/lt"
-SLASH_LEVELTRAIL3 = "/bonanza"
-SLASH_LEVELTRAIL4 = "/bz"
-SlashCmdList["LEVELTRAIL"] = function(msg)
+SLASH_BONANZA1 = "/trail"
+SLASH_BONANZA2 = "/lt"
+SLASH_BONANZA3 = "/bonanza"
+SLASH_BONANZA4 = "/bz"
+SlashCmdList["BONANZA"] = function(msg)
   msg = (msg or ""):lower():match("^%s*(.-)%s*$")
   if msg == "hud" then
     local okH, errH = pcall(hudToggle)

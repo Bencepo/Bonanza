@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: LevelTrail (old data for Bonanza)
+## Notes: LevelTrail is now Bonanza. This folder only loads your old LevelTrail runs so Bonanza can copy them. Once Bonanza says so, you can delete it.
+## Author: Bencepo
+## Version: @project-version@
+## X-License: All Rights Reserved
+## SavedVariables: LevelTrailDB, LevelTrailSettings
+
+LevelTrail.lua

@@ -1,4 +1,4 @@
--- luacheck configuration for LevelTrail (WoW Forever, Lua 5.1)
+-- luacheck configuration for Bonanza (WoW Forever, Lua 5.1)
 std = "lua51"
 max_line_length = false
 codes = true
@@ -8,12 +8,14 @@ codes = true
 ignore = { "113", "212/self" }
 
 globals = {
-	"LevelTrailDB",
-	"LevelTrailSettings",
-	"SLASH_LEVELTRAIL1",
-	"SLASH_LEVELTRAIL2",
+	"BonanzaDB",
+	"BonanzaSettings",
+	"SLASH_BONANZA1",
+	"SLASH_BONANZA2",
+	"SLASH_BONANZA3",
+	"SLASH_BONANZA4",
 	"SlashCmdList",
-	"LevelTrail_OnCompartmentClick",
+	"Bonanza_OnCompartmentClick",
 }
 
 exclude_files = { ".release/**", "Libs/**" }

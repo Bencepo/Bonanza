@@ -51,7 +51,7 @@ The code was written with the help of an AI assistant (Claude). Bencepo designed
 
 ## Development
 
-- The addon folder stays `LevelTrail` (`.pkgmeta` package-as), so saved data and settings carry over: WoW keeps SavedVariables per addon folder.
+- Renamed from LevelTrail: the release ships a small `LevelTrail` folder next to `Bonanza` that only loads the old saved data; Bonanza copies it once at login.
 
 - Web viewer: `web/index.html`, published from `Bencepo/bencepo.github.io` (folder `leveltrail/`). Copy it there after changes.
 - Tests: `busted` (`tests/`). Roadmap: [ROADMAP.md](ROADMAP.md).

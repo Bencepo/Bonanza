@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- LevelTrail is now **Bonanza**. Same addon, same data: your saved runs and settings stay, `/trail` still works, and `/bonanza` or `/bz` open the export too. New name and logo because Bonanza is growing into a farming companion: farm spots and hyperspawns by level, live respawn rates and gold and XP per hour per spot are next.
+- LevelTrail is now **Bonanza**: new name, new logo, its own addon folder. Your runs and settings come along: at the first login Bonanza copies them over and tells you in chat. From the next login on it reminds you that the old LevelTrail folder can be deleted. `/trail` still works, `/bonanza` and `/bz` open the export too. Why the new name: Bonanza is growing into a farming companion. Farm spots and hyperspawns by level, live respawn rates and gold and XP per hour per spot are next.
 
 ## 1.6.0
 

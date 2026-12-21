@@ -4,10 +4,11 @@ Bonanza (formerly LevelTrail, renamed Dec 2026): records a character's leveling 
 
 ## Layout
 
-- Display name is Bonanza; the addon folder, `.toc`/`.lua` file names, SavedVariables (`LevelTrailDB`, `LevelTrailSettings`), frame names and the `/trail` command stay LevelTrail on purpose: WoW keeps SavedVariables per addon folder, so renaming the folder would lose every user's data. `/bonanza` and `/bz` are aliases.
+- Renamed from LevelTrail (Dec 2026). Addon folder, `Bonanza.toc`/`Bonanza.lua`, SavedVariables `BonanzaDB`/`BonanzaSettings`. `/trail` and `/lt` still work, `/bonanza` and `/bz` too.
+- `LevelTrail/` is a transition folder shipped next to Bonanza (`.pkgmeta` move-folders): it only declares the old SavedVariables (`LevelTrailDB`, `LevelTrailSettings`). Bonanza lists it as an optional dependency and copies the data once at login (`moveFromLevelTrail`, flag `BonanzaSettings.movedFromLevelTrail`), then tells the player the folder can be deleted. Remove it from the repo and `.pkgmeta` a few months after the rename.
 - Planned (ROADMAP): farm spots and hyperspawns by level, measured respawn rates shared over a hidden addon channel, gold/XP per hour per spot (AH values from VendorFloor).
 
-- `LevelTrail.lua`: everything in game (snapshot, level splits, XP sources, sessions, deaths, gold, zones, dungeon runs, library books, tracker window, export window, minimap button).
+- `Bonanza.lua`: everything in game (snapshot, level splits, XP sources, sessions, deaths, gold, zones, dungeon runs, library books, tracker window, export window, minimap button).
 - `web/index.html`: the viewer; copy it to the site repo (`bencepo.github.io/leveltrail/`) on changes.
 - `tests/`: busted specs with a WoW mock. `ROADMAP.md`: what is done and what is next.
 - `Icons/minimap.tga`: in-game icon from the Bencepo logo family. `media/logo.png`: logo for CurseForge, Wago and the website (not packaged).
@@ -16,7 +17,7 @@ Bonanza (formerly LevelTrail, renamed Dec 2026): records a character's leveling 
 
 ## How it works
 
-- Data goes to `LevelTrailDB` (data version `VERSION`); the game writes it on /reload and logout. `/trail` shows the export as JSON to paste into the web viewer. Nothing sends input to the game.
+- Data goes to `BonanzaDB` (data version `VERSION`); the game writes it on /reload and logout. `/trail` shows the export as JSON to paste into the web viewer. Nothing sends input to the game.
 - Chat payloads can be secret values in restricted contexts: never touch them (`isSecret`).
 - Library book quest IDs come from Questie's Forever data.
 - Ben's own character page on the viewer shows his current gear.

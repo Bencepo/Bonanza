@@ -7,14 +7,14 @@
 ## X-License: All Rights Reserved
 ## X-Curse-Project-ID: 1798692
 ## X-Wago-ID: n6VYm8Nd
-## SavedVariables: LevelTrailDB, LevelTrailSettings
-## IconTexture: Interface\AddOns\LevelTrail\Icons\minimap
-## AddonCompartmentFunc: LevelTrail_OnCompartmentClick
-## OptionalDeps: VendorFloor
+## SavedVariables: BonanzaDB, BonanzaSettings
+## IconTexture: Interface\AddOns\Bonanza\Icons\minimap
+## AddonCompartmentFunc: Bonanza_OnCompartmentClick
+## OptionalDeps: VendorFloor, LevelTrail
 
 Libs\LibStub\LibStub.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
 Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
 Libs\BencepoUI\BencepoUI.lua
-LevelTrail.lua
+Bonanza.lua

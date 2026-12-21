@@ -1,16 +1,16 @@
 local wow = require("tests.helpers.wow")
 
-describe("LevelTrail", function()
+describe("Bonanza", function()
 	local ns, env, T
 
 	before_each(function()
-		ns, env = wow.Load("LevelTrail", { "LevelTrail.lua" }, function(e)
-			e.LevelTrailDB = {}
+		ns, env = wow.Load("Bonanza", { "Bonanza.lua" }, function(e)
+			e.BonanzaDB = {}
 		end)
 		T = ns.test
 	end)
 
-	local function char() return env.LevelTrailDB["Tester-Realm"] end
+	local function char() return env.BonanzaDB["Tester-Realm"] end
 
 	describe("loading", function()
 		it("reads the version from the TOC and falls back to dev", function()
@@ -487,13 +487,13 @@ describe("LevelTrail", function()
 		end)
 
 		it("is silent when switched off", function()
-			env.LevelTrailSettings = { recap = false }
+			env.BonanzaSettings = { recap = false }
 			play()
 			T.recap.logout()
 			env.now = env.now + 3600
 			T.recap.login()
 			assert.equal(0, #printed)
-			env.LevelTrailSettings = {}
+			env.BonanzaSettings = {}
 			assert.is_true(T.recap.on())
 		end)
 
