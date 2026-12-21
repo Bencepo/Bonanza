@@ -2810,6 +2810,11 @@ SlashCmdList["BONANZAFARM"] = function(msg)
   elseif m == "share" then
     ns.Share.Set(not ns.Share.Enabled())
     print("|cff7fbf3fBonanza:|r spot sharing " .. (ns.Share.Enabled() and "on." or "off."))
+  elseif m == "debug" then
+    local cfg = Farm.db().settings
+    cfg.debug = not cfg.debug or nil
+    if cfg.debug then Farm.db().log = {} end
+    print("|cff7fbf3fBonanza:|r diagnosis log " .. (cfg.debug and "on: loot, money and XP events are written down until /bz debug again (saved at /reload or logout)." or "off."))
   elseif m == "export" then
     SlashCmdList["BONANZA"]("")
   elseif m == "help" then

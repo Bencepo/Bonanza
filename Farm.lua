@@ -21,7 +21,7 @@
 -- Data: BonanzaFarm (account): spots, other players' spots, settings, sessions per character.
 
 local _, ns = ...
-local floor, max, min, abs = math.floor, math.max, math.min, math.abs
+local floor, max, min = math.floor, math.max, math.min
 local tsort, tremove = table.sort, table.remove
 
 local Farm = {}
@@ -70,6 +70,26 @@ local function isSecret(v)
 end
 
 local function now() return time() end
+
+-- Diagnosis log (/bz debug): loot, money and XP events with what Bonanza made of them, kept in
+-- BonanzaFarm.log (last LOG_MAX lines) for a look after /reload. Errors of the event handlers
+-- are always kept there, debug on or off.
+local LOG_MAX = 300
+local function log(always, fmt, ...)
+  local d = BonanzaFarm
+  if type(d) ~= "table" or not (always or (type(d.settings) == "table" and d.settings.debug)) then return end
+  d.log = type(d.log) == "table" and d.log or {}
+  local ok, line = pcall(string.format, fmt, ...)
+  d.log[#d.log + 1] = date("%H:%M:%S ") .. (ok and line or fmt)
+  while #d.log > LOG_MAX do table.remove(d.log, 1) end
+end
+Farm.log = log
+
+-- Text for the log: secret values are never read, only named.
+local function show(v)
+  if issecretvalue ~= nil and issecretvalue(v) then return "<secret>" end
+  return tostring(v)
+end
 
 local function charKey()
   local name = UnitName("player") or "?"
@@ -350,7 +370,17 @@ local function rememberGUID(guid)
   return true
 end
 
-local lastKill -- { npcID, time }: XP right after a kill goes to that mob
+-- XP per mob: the kill and its XP arrive within moments, in either order. XP goes to the last
+-- kill that has none yet (up to XP_PAIR seconds back), else it waits that long for the next kill.
+local XP_PAIR = 3
+local lastKill   -- { npcID, time, paid }
+local pendingXP  -- { amount, time }
+
+local function creditXP(npcID, amount)
+  local m = session().mobs[npcID]
+  if m then m.xp = (m.xp or 0) + amount end
+end
+
 local function addKill(npcID, name, level)
   local s = session()
   if s.running then
@@ -362,7 +392,14 @@ local function addKill(npcID, name, level)
       if type(name) == "string" and not isSecret(name) then m.name = name end
     end
   end
-  lastKill = npcID and { npcID, now() } or lastKill
+  if npcID then
+    lastKill = { npcID, now() }
+    if pendingXP and now() - pendingXP[2] <= XP_PAIR and s.running then
+      creditXP(npcID, pendingXP[1])
+      lastKill[3] = true
+    end
+    pendingXP = nil
+  end
   local spot = spotRec(currentSpotKey())
   if spot then
     spot.kills = (spot.kills or 0) + 1
@@ -395,8 +432,9 @@ local LOOT_GRACE = 1.5
 local lootUntil = 0
 local recentSlots = {} -- itemID -> count counted from slots in the last seconds (for the chat check)
 
-local function addItem(id, count)
+local function addItem(id, count, how)
   local s = session()
+  log(false, "item %d x%d from %s, session %s", id, count, how or "slot", s.running and "running" or "stopped")
   if s.running then s.items[id] = (s.items[id] or 0) + count end
   local spot = spotRec(currentSpotKey())
   if spot then spot.items[id] = (spot.items[id] or 0) + count end
@@ -405,7 +443,9 @@ end
 
 local function clock() return GetTime and GetTime() or now() end
 
-local function onLootOpened()
+local function onLootOpened(event)
+  log(false, "%s: open=%s, %s slots, money %s", event or "LOOT_OPENED", tostring(lootOpen),
+    show(GetNumLootItems and GetNumLootItems()), show(GetMoney and GetMoney()))
   if not lootOpen then
     lootOpen = true
     lootMoney = GetMoney and GetMoney() or 0
@@ -420,6 +460,7 @@ local function onLootOpened()
       if type(quantity) == "number" and quantity > 0 then count = quantity end
     end
     local id = type(link) == "string" and not isSecret(link) and tonumber(link:match("item:(%d+)"))
+    log(false, "  slot %d: link %s, count %s", slot, show(link), show(count))
     if id and lootSlots[slot] == nil then lootSlots[slot] = { id = id, count = count } end
     -- the corpses of this window count as kills once (also those killed by your group)
     if GetLootSourceInfo then
@@ -438,6 +479,7 @@ end
 
 local function onLootSlotCleared(slot)
   local l = lootSlots[slot]
+  log(false, "slot %s cleared: %s", show(slot), l and ("item " .. l.id) or "not known")
   if not l then return end
   lootSlots[slot] = false
   addItem(l.id, l.count)
@@ -452,6 +494,8 @@ end
 
 local function onMoney()
   local m = GetMoney and GetMoney() or 0
+  log(false, "money %s (was %s), loot open %s, after close %s", show(m), show(lootMoney), tostring(lootOpen),
+    tostring(clock() <= lootUntil))
   local gained = m - lootMoney
   lootMoney = m
   if not lootOpen and clock() > lootUntil then return end
@@ -482,6 +526,7 @@ Farm.toPattern = toPattern
 
 -- A loot line: counts the item a second later unless its slot was counted already.
 local function onLootChat(msg)
+  log(false, "loot line %s", show(msg))
   if type(msg) ~= "string" or isSecret(msg) then return end
   local link, count
   if LOOT_MULTI then link, count = msg:match(LOOT_MULTI) end
@@ -493,7 +538,7 @@ local function onLootChat(msg)
     local seen = recentSlots[id] or 0
     local covered = min(seen, count)
     if covered > 0 then recentSlots[id] = seen - covered > 0 and (seen - covered) or nil end
-    if count - covered > 0 then addItem(id, count - covered) end
+    if count - covered > 0 then addItem(id, count - covered, "loot line") end
   end
   if C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(check) end) else check() end
 end
@@ -527,8 +572,13 @@ local function onXP()
   local s = session()
   if s.running then
     s.xp = (s.xp or 0) + gained
-    local m = lastKill and now() - lastKill[2] <= 3 and s.mobs[lastKill[1]]
-    if m then m.xp = (m.xp or 0) + gained end
+    if lastKill and not lastKill[3] and now() - lastKill[2] <= XP_PAIR then
+      creditXP(lastKill[1], gained)
+      lastKill[3] = true
+    else
+      pendingXP = { gained, now() }
+    end
+    log(false, "xp +%d", gained)
   end
   local spot = spotRec(currentSpotKey())
   if spot then spot.xp = (spot.xp or 0) + gained end
@@ -759,23 +809,29 @@ for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLE
   "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP" }) do
   pcall(ev.RegisterEvent, ev, e)
 end
+-- runs a handler; an error goes to the log instead of stopping the event
+local function run(name, f, ...)
+  local ok, err = pcall(f, ...)
+  if not ok then log(true, "error in %s: %s", name, tostring(err)) end
+end
+
 ev:SetScript("OnEvent", function(_, event, a1, a2)
   if event == "LOOT_READY" or event == "LOOT_OPENED" then
-    pcall(onLootOpened)
+    run(event, onLootOpened, event)
   elseif event == "CHAT_MSG_LOOT" then
-    pcall(onLootChat, a1)
+    run(event, onLootChat, a1)
   elseif event == "LOOT_SLOT_CLEARED" then
-    pcall(onLootSlotCleared, a1)
+    run(event, onLootSlotCleared, a1)
   elseif event == "LOOT_CLOSED" then
     onLootClosed()
   elseif event == "PLAYER_MONEY" then
-    pcall(onMoney)
+    run(event, onMoney)
   elseif event == "NAME_PLATE_UNIT_ADDED" then
-    pcall(onPlateAdded, a1)
+    run(event, onPlateAdded, a1)
   elseif event == "NAME_PLATE_UNIT_REMOVED" then
-    pcall(onPlateRemoved, a1)
+    run(event, onPlateRemoved, a1)
   elseif event == "PLAYER_XP_UPDATE" or event == "PLAYER_LEVEL_UP" then
-    pcall(onXP)
+    run(event, onXP)
   elseif event == "QUEST_TURNED_IN" then
     local xp = tonumber(a2)
     if xp and xp > 0 then questXP = questXP + xp end
@@ -797,4 +853,4 @@ end)
 -- for the tests
 Farm.test = { onLootOpened = onLootOpened, onLootSlotCleared = onLootSlotCleared, onMoney = onMoney,
   onLootClosed = onLootClosed, onLootChat = onLootChat, onXP = onXP, onPlateAdded = onPlateAdded, onPlateRemoved = onPlateRemoved,
-  deaths = deaths, setNow = function(f) now = f end, abs = abs }
+  deaths = deaths, setNow = function(f) now = f end }

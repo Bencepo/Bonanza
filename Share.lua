@@ -126,8 +126,7 @@ function Share.Decode(text)
   }
   if d.lo == 0 then d.lo = nil end
   if d.hi == 0 then d.hi = nil end
-  local key
-  if name:match("^~%d+,%d+$") then key = map .. "|" .. name else key = map .. "|" .. name end
+  local key = map .. "|" .. name
   d.sub = name:match("^~") and "" or name
   d.map = map
   return key, d

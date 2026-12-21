@@ -9,6 +9,8 @@
   - **Spots:** farm spots for your level (plus and minus 3): spots you farmed with their measured respawn, gold and XP per hour, spots other Bonanza players measured, and a starting list of 48 known hyperspawns and farm spots. Sort by respawn, gold or XP per hour. Click for a map pin, details in the tooltip. Spots measure all the time, session running or not.
   - **Options:** spot sharing, a chat line when a spot turns out to be a hyperspawn, spots of all levels, the hyperspawn limit (45 s by default), how items are valued.
 - Loot is also counted with fast auto loot: slots are read at LOOT_READY, coins count until a moment after the loot window closes, and items taken before their slot was seen come from the loot chat line.
+- `/bz debug`: a diagnosis log of loot, money and XP events, saved with the addon data (for bug reports). Errors of the farm event handlers are always logged there.
+- XP per mob also when the XP arrives a moment before the kill is seen.
 - **Respawn measurement:** Bonanza watches enemy nameplates. When a mob of a kind that died at the spot shows up again, the time between is one respawn sample (spawn time from the game where possible). A median of 45 s or less from 3 samples marks a hyperspawn. Turn enemy nameplates on for this.
 - **Spot sharing (opt-in, asked the first time the farm window opens):** Bonanza players exchange their measured spots over a hidden addon channel: respawn, gold and XP per hour, mob levels, position. Nothing about your gold, items or character.
 - Tracker window: two new lines, "Farming: gold and XP per hour" and "Farming: respawn at this spot".

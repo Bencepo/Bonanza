@@ -79,6 +79,25 @@ describe("Bonanza farming", function()
 		assert.equal(300, Farm.session().copper)
 	end)
 
+	it("gives a kill's XP to its mob, whether the XP comes before or after the kill", function()
+		env.xp = 0
+		env.UnitXP = function() return env.xp end
+		env.UnitXPMax = function() return 1000 end
+		env.UnitLevel = function() return 10 end
+		Farm.StartSession()
+		Farm.test.onXP() -- the starting point
+		Farm.addKill(1, "Boar")
+		env.xp = 50
+		Farm.test.onXP()
+		env.xp = 80
+		Farm.test.onXP()
+		Farm.addKill(2, "Wolf")
+		local mobs = Farm.session().mobs
+		assert.equal(50, mobs[1].xp)
+		assert.equal(30, mobs[2].xp)
+		assert.equal(80, Farm.session().xp)
+	end)
+
 	it("values items at the auction price when it is higher, gear at the vendor price", function()
 		env.items[2589] = { name = "Linen Cloth", sell = 13 }
 		env.items[100] = { name = "Sword", sell = 50, classID = 2 }
