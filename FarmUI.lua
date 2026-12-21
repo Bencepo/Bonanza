@@ -35,6 +35,8 @@ local GOLD, GREEN, VIOLET, MUTED = "|cffedbc59", "|cff5fd39a", "|cffa98bff", "|c
 local W = 236
 local HEAD_H, BODY_H, TABS_H = 50, 226, 24
 local ROW_H = 17
+local MAX_ROWS = 40
+local MIN_W, MIN_H, MAX_W, MAX_H = 210, 230, 520, 820
 local win, pages, current
 
 ---------------------------------------------------------------------------
@@ -182,10 +184,11 @@ end
 -- building blocks
 ---------------------------------------------------------------------------
 
+-- width < 0: the text reaches to that distance from the parent's right edge (follows resizing)
 local function text(parent, template, x, y, width, justify)
   local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
   fs:SetPoint("TOPLEFT", x, y)
-  if width then fs:SetWidth(width) end
+  if width and width < 0 then fs:SetPoint("TOPRIGHT", width, y) elseif width then fs:SetWidth(width) end
   fs:SetJustifyH(justify or "LEFT")
   fs:SetWordWrap(false)
   return fs
@@ -205,16 +208,20 @@ local function separator(parent, y)
   return t
 end
 
--- Rows of two texts (left, right), mouse wheel scrolls, a click and a tooltip per item.
-local function makeList(parent, y, rows, onClick, tooltip)
+-- Rows of two texts (left, right): as many as the height allows, mouse wheel scrolls, a click
+-- and a tooltip per item. Fills its parent below y.
+local function makeList(parent, y, onClick, tooltip)
   local list = CreateFrame("Frame", nil, parent)
   list:SetPoint("TOPLEFT", 0, y)
-  list:SetSize(W, rows * ROW_H)
+  list:SetPoint("BOTTOMRIGHT", 0, 2)
   list.offset, list.data, list.rows = 0, {}, {}
-  for i = 1, rows do
-    local r = CreateFrame("Button", nil, list)
+  local function row(i)
+    local r = list.rows[i]
+    if r then return r end
+    r = CreateFrame("Button", nil, list)
     r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    r:SetSize(W, ROW_H)
+    r:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW_H)
+    r:SetHeight(ROW_H)
     r.bg = r:CreateTexture(nil, "BACKGROUND")
     r.bg:SetAllPoints()
     local hl = r:CreateTexture(nil, "HIGHLIGHT")
@@ -223,12 +230,12 @@ local function makeList(parent, y, rows, onClick, tooltip)
     r.icon = r:CreateTexture(nil, "ARTWORK")
     r.icon:SetSize(13, 13)
     r.icon:SetPoint("LEFT", 10, 0)
-    r.left = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    r.left:SetJustifyH("LEFT")
-    r.left:SetWordWrap(false)
     r.right = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     r.right:SetPoint("RIGHT", -10, 0)
     r.right:SetJustifyH("RIGHT")
+    r.left = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.left:SetJustifyH("LEFT")
+    r.left:SetWordWrap(false)
     r:SetScript("OnClick", function(self) if self.item and onClick then onClick(self.item) end end)
     r:SetScript("OnEnter", function(self)
       local tip = list.tooltipFn or tooltip
@@ -240,30 +247,38 @@ local function makeList(parent, y, rows, onClick, tooltip)
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     list.rows[i] = r
+    return r
   end
   list.empty = list:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  list.empty:SetPoint("TOP", 0, -24)
-  list.empty:SetWidth(W - 32)
+  list.empty:SetPoint("TOPLEFT", 16, -24)
+  list.empty:SetPoint("TOPRIGHT", -16, -24)
+  function list:Visible()
+    local h = self:GetHeight()
+    return min(MAX_ROWS, max(1, floor((tonumber(h) or 0) / ROW_H)))
+  end
   list:EnableMouseWheel(true)
   list:SetScript("OnMouseWheel", function(self, delta)
-    self.offset = max(0, min(self.offset - delta * 2, max(0, #self.data - rows)))
+    self.offset = max(0, min(self.offset - delta * 2, max(0, #self.data - self:Visible())))
     self:Draw()
   end)
+  list:SetScript("OnSizeChanged", function(self) self:Draw() end)
   function list:Set(data, emptyText)
     self.data = data
-    self.offset = max(0, min(self.offset, max(0, #data - rows)))
+    self.offset = max(0, min(self.offset, max(0, #data - self:Visible())))
     self.empty:SetText(#data == 0 and (emptyText or "") or "")
     self:Draw()
   end
   function list:Draw()
-    for i, r in ipairs(self.rows) do
+    local n = self:Visible()
+    for i = 1, n do
+      local r = row(i)
       local item = self.data[i + self.offset]
       r.item = item
       if item then
         local x = item.icon and 28 or 10
         r.left:ClearAllPoints()
         r.left:SetPoint("LEFT", x, 0)
-        r.left:SetWidth(W - x - (item.rightW or 60) - 14)
+        r.left:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
         r.right:SetWidth(item.rightW or 60)
         r.left:SetText(item.left or "")
         r.right:SetText(item.right or "")
@@ -279,6 +294,7 @@ local function makeList(parent, y, rows, onClick, tooltip)
         r:Hide()
       end
     end
+    for i = n + 1, #self.rows do self.rows[i]:Hide() end
   end
   return list
 end
@@ -338,6 +354,7 @@ local function mode()
 end
 
 local paint = {} -- functions that recolour parts of the window for the mode
+local layouts = {} -- functions that place parts of the window for its width
 
 ---------------------------------------------------------------------------
 -- header: per hour as the headline, the spot as the caption
@@ -381,8 +398,8 @@ local function buildHeader()
     local c = MODES[m].color
     top:SetColorTexture(c[1], c[2], c[3], 1)
   end
-  head.title = text(win, "GameFontNormalHuge", 12, -9, 150)
-  head.caption = text(win, "GameFontDisableSmall", 12, -33, 150)
+  head.title = text(win, "GameFontNormalHuge", 12, -9, -92)
+  head.caption = text(win, "GameFontDisableSmall", 12, -33, -84)
   local xp = pill(win, "XP", "xp")
   xp:SetPoint("TOPRIGHT", -36, -11)
   local gold = pill(win, "Gold", "gold")
@@ -466,15 +483,22 @@ end
 
 local function buildSession(page)
   local tiles = {}
-  local tw = floor((W - 24 - 12) / 3)
   for i = 1, 3 do
     local t = CreateFrame("Frame", nil, page)
-    t:SetPoint("TOPLEFT", 12 + (i - 1) * (tw + 6), -6)
-    t:SetSize(tw, 30)
+    t:SetHeight(30)
     rect(t, THEME.panel):SetAllPoints()
-    t.label = text(t, "GameFontDisableSmall", 6, -3, tw - 8)
-    t.value = text(t, "GameFontHighlight", 6, -15, tw - 8)
+    t.label = text(t, "GameFontDisableSmall", 6, -3, -2)
+    t.value = text(t, "GameFontHighlight", 6, -15, -2)
     tiles[i] = t
+  end
+  -- three tiles across the width
+  layouts[#layouts + 1] = function(w)
+    local tw = floor((w - 24 - 12) / 3)
+    for i, t in ipairs(tiles) do
+      t:ClearAllPoints()
+      t:SetPoint("TOPLEFT", 12 + (i - 1) * (tw + 6), -6)
+      t:SetWidth(tw)
+    end
   end
   local startBtn = win.Button(page, "Start", 70, function()
     if Farm.Running() then Farm.StopSession() else Farm.StartSession() end
@@ -485,9 +509,9 @@ local function buildSession(page)
     "Empties the session. Spots keep what they measured.")
   reset:SetPoint("LEFT", startBtn, "RIGHT", 6, 0)
   reset:SetHeight(20)
-  local clock = text(page, "GameFontHighlight", 140, -46, W - 152, "RIGHT")
+  local clock = text(page, "GameFontHighlight", 140, -46, -12, "RIGHT")
   separator(page, -68)
-  local list = makeList(page, -70, 9, nil, nil)
+  local list = makeList(page, -70, nil, nil)
   local fill = startBtn:CreateTexture(nil, "BACKGROUND", nil, 1)
   fill:SetPoint("TOPLEFT", 1, -1)
   fill:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -533,7 +557,7 @@ end
 
 local function buildSpots(page)
   local cfg = Farm.db().settings
-  local title = text(page, "GameFontDisableSmall", 12, -7, 140)
+  local title = text(page, "GameFontDisableSmall", 12, -7, -96)
   local sortBtn = CreateFrame("Button", nil, page)
   sortBtn:SetPoint("TOPRIGHT", -10, -4)
   sortBtn:SetSize(80, 16)
@@ -556,7 +580,7 @@ local function buildSpots(page)
     if s.note then tip:AddLine(s.note, 1, 0.82, 0, true) end
     if s.x then tip:AddLine("Click: map pin", 0.6, 0.8, 1) end
   end
-  list = makeList(page, -24, 11, function(item) setWaypoint(item.spot) end, tooltip)
+  list = makeList(page, -24, function(item) setWaypoint(item.spot) end, tooltip)
   sortBtn:SetScript("OnClick", function()
     cfg.spotSort = SORTS[cfg.spotSort or "respawn"][1]
     page.refresh()
@@ -595,7 +619,7 @@ local function buildOptions(page)
   win.Check(page, 12, -8, "Share spots", "Sends what Bonanza measured at your spots (respawn, gold and XP per hour, "
     .. "levels, position) over a hidden addon channel and receives other Bonanza players' spots. Nothing about "
     .. "your gold, items or character.", function() return Share.Enabled() end, function(v) Share.Set(v) end)
-  local online = text(page, "GameFontDisableSmall", 130, -10, W - 140)
+  local online = text(page, "GameFontDisableSmall", 130, -10, -10)
   win.Check(page, 12, -30, "Chat line on a hyperspawn", "Prints a line when the spot you are at turns out to be a hyperspawn.",
     function() return Farm.Setting("announce", true) end, function(v) Farm.SetSetting("announce", v) end)
   win.Check(page, 12, -52, "Spots of all levels", "The Spots tab shows every spot, not only those for your level.",
@@ -642,15 +666,22 @@ local function build()
     win:ClearAllPoints()
     win:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -220, -200)
   end
+  local size = cfg.farmSize
+  if type(size) == "table" and tonumber(size[1]) and tonumber(size[2]) then
+    win:SetSize(max(MIN_W, min(MAX_W, size[1])), max(MIN_H, min(MAX_H, size[2])))
+  end
   buildHeader()
   pages = {}
   local TABS = { { "session", "Session" }, { "spots", "Spots" }, { "options", "Options" } }
-  local tw = W / #TABS
-  separator(win, -(HEAD_H + BODY_H))
-  for i, t in ipairs(TABS) do
+  local tabLine = rect(win, THEME.line)
+  tabLine:SetPoint("BOTTOMLEFT", 0, TABS_H)
+  tabLine:SetPoint("BOTTOMRIGHT", 0, TABS_H)
+  tabLine:SetHeight(1)
+  local tabButtons = {}
+  for _, t in ipairs(TABS) do
     local p = CreateFrame("Frame", nil, win)
     p:SetPoint("TOPLEFT", 0, -HEAD_H - 1)
-    p:SetSize(W, BODY_H - 1)
+    p:SetPoint("BOTTOMRIGHT", 0, TABS_H + 1)
     p:Hide()
     -- a page takes BencepoUI's controls (its methods called with the page as self)
     p.T = win.T
@@ -659,8 +690,8 @@ local function build()
     p:SetScript("OnHide", function(f) if f.list then f.list:Hide() end end)
     pages[t[1]] = p
     local b = CreateFrame("Button", nil, win)
-    b:SetPoint("BOTTOMLEFT", (i - 1) * tw, 0)
-    b:SetSize(tw, TABS_H)
+    b:SetHeight(TABS_H)
+    tabButtons[#tabButtons + 1] = b
     b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.text:SetPoint("CENTER", 0, 1)
     b.text:SetText(t[2])
@@ -677,10 +708,84 @@ local function build()
       if on then b.text:SetTextColor(c[1], c[2], c[3]) else b.text:SetTextColor(THEME.muted[1], THEME.muted[2], THEME.muted[3]) end
     end
   end
+  layouts[#layouts + 1] = function(w)
+    local tw = w / #tabButtons
+    for i, b in ipairs(tabButtons) do
+      b:ClearAllPoints()
+      b:SetPoint("BOTTOMLEFT", (i - 1) * tw, 0)
+      b:SetWidth(tw)
+    end
+  end
   buildSession(pages.session)
   buildSpots(pages.spots)
   buildOptions(pages.options)
   win:OnRefresh(refreshAll)
+
+  -- resizing: drag the grip at the bottom right; the content follows the size
+  win:SetResizable(true)
+  if win.SetResizeBounds then
+    win:SetResizeBounds(MIN_W, MIN_H, MAX_W, MAX_H)
+  elseif win.SetMinResize then
+    win:SetMinResize(MIN_W, MIN_H)
+    win:SetMaxResize(MAX_W, MAX_H)
+  end
+  local function relayout()
+    local w = win:GetWidth()
+    w = tonumber(w) or W
+    for _, f in ipairs(layouts) do pcall(f, w) end
+  end
+  local function savePlace()
+    cfg.farmPos = { "TOPLEFT", "BOTTOMLEFT", win:GetLeft(), win:GetTop() }
+    local w, h = win:GetWidth(), win:GetHeight()
+    cfg.farmSize = { floor((tonumber(w) or W) + 0.5), floor((tonumber(h) or 300) + 0.5) }
+  end
+  local grip = CreateFrame("Button", nil, win)
+  grip:SetSize(14, 14)
+  grip:SetPoint("BOTTOMRIGHT", -2, 2)
+  grip:SetFrameLevel((win:GetFrameLevel() or 1) + 10)
+  grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  grip:SetScript("OnMouseDown", function() win:StartSizing("BOTTOMRIGHT") end)
+  grip:SetScript("OnMouseUp", function()
+    win:StopMovingOrSizing()
+    savePlace()
+    relayout()
+    refreshAll()
+  end)
+  win:SetScript("OnSizeChanged", function() relayout() end)
+
+  -- moving: in the game's Edit Mode with Snap on, it snaps like the game's frames
+  win:SetScript("OnDragStop", function(f)
+    f:StopMovingOrSizing()
+    local EM = ns.EditMode
+    if EM and EM.active() and EM.snapOn() then
+      local dx, dy = EM.snap(f)
+      if dx ~= 0 or dy ~= 0 then
+        local l, t = f:GetLeft(), f:GetTop()
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l + dx, t + dy)
+      end
+    end
+    savePlace()
+  end)
+  ns.snapFrames = ns.snapFrames or {}
+  table.insert(ns.snapFrames, win)
+
+  -- Edit Mode look: blue like the game's frames, with the name above
+  local edit = win:CreateTexture(nil, "OVERLAY", nil, 7)
+  edit:SetAllPoints()
+  edit:SetColorTexture(0.25, 0.55, 1, 0.25)
+  edit:Hide()
+  local editLabel = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  editLabel:SetPoint("BOTTOM", win, "TOP", 0, 4)
+  editLabel:SetText("Bonanza farm window")
+  editLabel:Hide()
+  win.editLook = function(on)
+    edit:SetShown(on)
+    editLabel:SetShown(on)
+  end
+  relayout()
   local acc = 0
   win:SetScript("OnUpdate", function(_, dt)
     acc = acc + dt
@@ -703,6 +808,24 @@ function FarmUI.Toggle(tab)
     selectTab(tab)
   else
     win:Toggle()
+  end
+end
+
+-- The game's Edit Mode: the window shows there (also when closed) and snaps.
+local editShown = false
+function FarmUI.SetEditMode(on)
+  if on then
+    if not win and not build() then return end
+    editShown = not win:IsShown()
+    if editShown then win:Show() end
+    win.editLook(true)
+  elseif win then
+    win.editLook(false)
+    if editShown then
+      editShown = false
+      win:Hide()
+      Farm.db().settings.closed = true
+    end
   end
 end
 

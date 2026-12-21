@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Farm window:** a small card (236 px), open by default and dragged anywhere; closed with x it stays closed until `/bz` or a right-click on the minimap button.
+- **Farm window:** a small card (236 px), open by default and dragged anywhere; closed with x it stays closed until `/bz` or a right-click on the minimap button. Resize it with the grip at the bottom right: the lists show as many rows as fit, the rest follows the width. In the game's Edit Mode it shows (also when closed) and snaps to the game's frames, the screen edges and the tracker when Snap is on, like the tracker.
   - **Gold and XP mode:** both are counted all the time. The mode sets the headline (gold per hour or XP per hour), the list and the colours (gold or violet). Switch with the Gold / XP buttons on top.
   - Under the headline the spot you are at (subzone, zone, mob levels) and its measured respawn (green HYPER badge).
   - **Session:** started and stopped by hand (Start / Stop, Reset). Three values (gold mode: XP per hour, kills per hour, total; XP mode: gold per hour, kills per hour, time to the next level), then a long list: the loot by value (gold mode) or the mobs by XP with kills (XP mode). Farming time only counts while you kill, loot or fight. XP from quest rewards is left out. Items are valued at the auction price from Auctionator or VendorFloor when it is higher than the vendor price; gear and bound items at the vendor price.

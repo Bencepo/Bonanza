@@ -2303,31 +2303,35 @@ do
     return nil
   end
 
-  local function snapToElements(l, r, b, t)
-    local hudScale = hud:GetEffectiveScale()
+  -- other frames of this addon the tracker and the farm window snap to (each other)
+  ns.snapFrames = ns.snapFrames or {}
+
+  local function snapToElements(frame, l, r, b, t)
+    local hudScale = frame:GetEffectiveScale()
     local k = UIParent:GetEffectiveScale() / hudScale
     local range = SNAP_RANGE * k
     local W, H = UIParent:GetWidth() * k, UIParent:GetHeight() * k
     wipe(snapXs); wipe(snapYs)
     snapXs[1], snapXs[2], snapXs[3] = 0, W / 2, W
     snapYs[1], snapYs[2], snapYs[3] = 0, H / 2, H
-    local frames = EditModeManagerFrame and EditModeManagerFrame.registeredSystemFrames
-    if type(frames) == "table" then
-      for _, other in ipairs(frames) do
-        if other ~= hud then
-          local fl, fr, fb, ft = rectIn(other, hudScale)
-          if fl then
-            -- a frame counts for one axis only when it is near on the other one
-            if fb - range <= t and b <= ft + range then
-              snapXs[#snapXs + 1], snapXs[#snapXs + 2], snapXs[#snapXs + 3] = fl, fr, (fl + fr) / 2
-            end
-            if fl - range <= r and l <= fr + range then
-              snapYs[#snapYs + 1], snapYs[#snapYs + 2], snapYs[#snapYs + 3] = fb, ft, (fb + ft) / 2
-            end
-          end
+    local function add(other)
+      if other == frame then return end
+      local fl, fr, fb, ft = rectIn(other, hudScale)
+      if fl then
+        -- a frame counts for one axis only when it is near on the other one
+        if fb - range <= t and b <= ft + range then
+          snapXs[#snapXs + 1], snapXs[#snapXs + 2], snapXs[#snapXs + 3] = fl, fr, (fl + fr) / 2
+        end
+        if fl - range <= r and l <= fr + range then
+          snapYs[#snapYs + 1], snapYs[#snapYs + 2], snapYs[#snapYs + 3] = fb, ft, (fb + ft) / 2
         end
       end
     end
+    local frames = EditModeManagerFrame and EditModeManagerFrame.registeredSystemFrames
+    if type(frames) == "table" then
+      for _, other in ipairs(frames) do add(other) end
+    end
+    for _, other in ipairs(ns.snapFrames) do add(other) end
     snapEdges[1], snapEdges[2], snapEdges[3] = l, r, (l + r) / 2
     local dx = snapOffset(snapEdges, snapXs, range)
     snapEdges[1], snapEdges[2], snapEdges[3] = b, t, (b + t) / 2
@@ -2343,7 +2347,7 @@ do
     if not (l and r and b and t) then return end
     local dx, dy, edge = 0, 0, nil
     if editMode and editModeSnapOn() then
-      local ok, x, y, e = pcall(snapToElements, l, r, b, t)
+      local ok, x, y, e = pcall(snapToElements, hud, l, r, b, t)
       if ok then dx, dy, edge = x, y, e end
     end
     if not edge then
@@ -2354,6 +2358,19 @@ do
     hud:SetPoint(edge, UIParent, "BOTTOMLEFT", (l + r) / 2 + dx, (edge == "BOTTOM" and b or t) + dy)
     hudSavePosition()
   end
+
+  -- for the farm window (FarmUI.lua): Edit Mode open, its Snap setting, the snap shift
+  ns.EditMode = {
+    active = function() return editMode end,
+    snapOn = editModeSnapOn,
+    snap = function(frame)
+      local l, r, b, t = frame:GetLeft(), frame:GetRight(), frame:GetBottom(), frame:GetTop()
+      if not (l and r and b and t) then return 0, 0 end
+      local ok, x, y = pcall(snapToElements, frame, l, r, b, t)
+      if ok then return x, y end
+      return 0, 0
+    end,
+  }
 end
 
 local function hudCreate()
@@ -2383,6 +2400,8 @@ local function hudCreate()
   win.editLabel:SetPoint("BOTTOM", win, "TOP", 0, 4)
   win.editLabel:SetText("Bonanza")
   win.editLabel:Hide()
+  ns.snapFrames = ns.snapFrames or {}
+  tinsert(ns.snapFrames, win)
   -- the tracker's font; each line sets only its own size
   if GameFontHighlightSmall and GameFontHighlightSmall.GetFont then
     local path, _, flags = GameFontHighlightSmall:GetFont()
@@ -2558,6 +2577,7 @@ local function setEditMode(on)
   if on then hudCreate() end
   hudApplyLook()
   hudRefreshShown()
+  if ns.FarmUI and ns.FarmUI.SetEditMode then pcall(ns.FarmUI.SetEditMode, on) end
 end
 local function hookEditMode()
   if EventRegistry and EventRegistry.RegisterCallback then
