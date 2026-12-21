@@ -173,8 +173,11 @@ Farm.spotRec = spotRec
 -- the farming session (per character, survives /reload)
 ---------------------------------------------------------------------------
 
-local function newSession()
-  return { start = now(), active = 0, copper = 0, xp = 0, kills = 0, items = {}, spots = {}, last = 0 }
+-- A session counts only while it runs: started and stopped by hand (Start / Stop).
+-- Spots measure all the time, running session or not.
+local function newSession(running)
+  return { start = running and now() or nil, running = running or nil, active = 0, copper = 0, xp = 0, kills = 0,
+    items = {}, mobs = {}, spots = {}, last = 0 }
 end
 
 local function session()
@@ -186,19 +189,35 @@ local function session()
     all[key] = s
   end
   s.items = type(s.items) == "table" and s.items or {}
+  s.mobs = type(s.mobs) == "table" and s.mobs or {}
   s.spots = type(s.spots) == "table" and s.spots or {}
+  if s.paused ~= nil then s.paused = nil end -- sessions of the first test build ran on their own
   return s
 end
 Farm.session = session
 
-function Farm.ResetSession()
-  db().sessions[charKey()] = newSession()
-  if Farm.onChange then pcall(Farm.onChange) end
+local function running() return session().running == true end
+Farm.Running = running
+
+local function changed() if Farm.onChange then pcall(Farm.onChange) end end
+
+-- Starts or resumes the session.
+function Farm.StartSession()
+  local s = session()
+  s.running = true
+  s.start = s.start or now()
+  changed()
 end
 
-function Farm.SetPaused(paused)
-  session().paused = paused and true or nil
-  if Farm.onChange then pcall(Farm.onChange) end
+function Farm.StopSession()
+  session().running = nil
+  changed()
+end
+
+-- A new, empty session; it runs at once when the old one was running.
+function Farm.ResetSession()
+  db().sessions[charKey()] = newSession(running())
+  changed()
 end
 
 local lastActivity = 0
@@ -217,13 +236,14 @@ function Farm.Tick()
   lastTick = t
   if dt <= 0 or dt > 5 then return end
   local s = session()
-  if s.paused then return end
   if t - lastActivity > IDLE_GAP then return end
   if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
   if UnitOnTaxi and UnitOnTaxi("player") then return end
-  s.active = (s.active or 0) + dt
   local key = currentSpotKey()
-  s.spots[key] = (s.spots[key] or 0) + dt
+  if s.running then
+    s.active = (s.active or 0) + dt
+    s.spots[key] = (s.spots[key] or 0) + dt
+  end
   local spot = spotRec(key)
   if spot then
     spot.active = (spot.active or 0) + dt
@@ -330,9 +350,19 @@ local function rememberGUID(guid)
   return true
 end
 
+local lastKill -- { npcID, time }: XP right after a kill goes to that mob
 local function addKill(npcID, name, level)
   local s = session()
-  s.kills = (s.kills or 0) + 1
+  if s.running then
+    s.kills = (s.kills or 0) + 1
+    if npcID then
+      local m = s.mobs[npcID] or { kills = 0, xp = 0 }
+      s.mobs[npcID] = m
+      m.kills = (m.kills or 0) + 1
+      if type(name) == "string" and not isSecret(name) then m.name = name end
+    end
+  end
+  lastKill = npcID and { npcID, now() } or lastKill
   local spot = spotRec(currentSpotKey())
   if spot then
     spot.kills = (spot.kills or 0) + 1
@@ -391,7 +421,7 @@ local function onLootSlotCleared(slot)
   if not l then return end
   lootSlots[slot] = nil
   local s = session()
-  s.items[l.id] = (s.items[l.id] or 0) + l.count
+  if s.running then s.items[l.id] = (s.items[l.id] or 0) + l.count end
   local spot = spotRec(currentSpotKey())
   if spot then spot.items[l.id] = (spot.items[l.id] or 0) + l.count end
   activity()
@@ -404,7 +434,7 @@ local function onMoney()
   lootMoney = m
   if gained <= 0 then return end
   local s = session()
-  s.copper = (s.copper or 0) + gained
+  if s.running then s.copper = (s.copper or 0) + gained end
   local spot = spotRec(currentSpotKey())
   if spot then spot.copper = (spot.copper or 0) + gained end
   activity()
@@ -442,8 +472,11 @@ local function onXP()
     if gained <= 0 then return end
   end
   local s = session()
-  if s.paused then return end
-  s.xp = (s.xp or 0) + gained
+  if s.running then
+    s.xp = (s.xp or 0) + gained
+    local m = lastKill and now() - lastKill[2] <= 3 and s.mobs[lastKill[1]]
+    if m then m.xp = (m.xp or 0) + gained end
+  end
   local spot = spotRec(currentSpotKey())
   if spot then spot.xp = (spot.xp or 0) + gained end
   activity()

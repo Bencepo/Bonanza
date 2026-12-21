@@ -47,6 +47,7 @@ describe("Bonanza farming", function()
 		env.GetLootSlotInfo = function() return nil, "Linen Cloth", 3 end
 		env.GetLootSourceInfo = function() return guid(3197, env.now - 300), 3 end
 		env.money = 1000
+		Farm.StartSession()
 		Farm.test.onLootOpened()
 		env.money = 1250
 		Farm.test.onMoney()
@@ -80,7 +81,28 @@ describe("Bonanza farming", function()
 		assert.equal(13, (Farm.ItemPrice(2589)))
 	end)
 
+	it("counts nothing for the session before Start, the spot all the same", function()
+		env.items[2589] = { name = "Linen Cloth", sell = 13 }
+		env.GetNumLootItems = function() return 1 end
+		env.GetLootSlotLink = function() return "|Hitem:2589::|h[Linen Cloth]|h" end
+		env.GetLootSlotInfo = function() return nil, "Linen Cloth", 2 end
+		env.GetLootSourceInfo = function() return guid(3197, env.now - 300), 2 end
+		Farm.test.onLootOpened()
+		Farm.test.onLootSlotCleared(1)
+		assert.is_nil(Farm.session().items[2589])
+		assert.equal(0, Farm.session().kills)
+		local _, spot = Farm.CurrentSpot()
+		assert.equal(2, spot.items[2589])
+		Farm.StartSession()
+		assert.is_true(Farm.Running())
+		Farm.ResetSession()
+		assert.is_true(Farm.Running()) -- a reset of a running session keeps it running
+		Farm.StopSession()
+		assert.is_false(Farm.Running())
+	end)
+
 	it("counts farming time only while something happens", function()
+		Farm.StartSession()
 		Farm.activity()
 		for _ = 1, 10 do env.now = env.now + 1; Farm.Tick() end
 		assert.equal(9, Farm.session().active) -- the first tick only starts the clock
@@ -88,7 +110,7 @@ describe("Bonanza farming", function()
 		Farm.Tick()
 		for _ = 1, 5 do env.now = env.now + 1; Farm.Tick() end
 		assert.equal(9, Farm.session().active)
-		Farm.SetPaused(true)
+		Farm.StopSession()
 		Farm.activity()
 		for _ = 1, 5 do env.now = env.now + 1; Farm.Tick() end
 		assert.equal(9, Farm.session().active)
@@ -122,6 +144,7 @@ describe("Bonanza farming", function()
 		env.UnitGUID = function(u) return units[u].guid end
 		env.UnitIsDead = function(u) return units[u].dead end
 		units.nameplate1 = { guid = guid(3197, env.now - 500), dead = false }
+		Farm.StartSession()
 		Farm.test.onPlateAdded("nameplate1")
 		units.nameplate1.dead = true
 		Farm.test.onPlateRemoved("nameplate1")

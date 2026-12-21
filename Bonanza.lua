@@ -2781,17 +2781,19 @@ SlashCmdList["BONANZAFARM"] = function(msg)
   elseif m == "reset" or m == "new" then
     Farm.ResetSession()
     print("|cff7fbf3fBonanza:|r new farming session started.")
-  elseif m == "pause" then
-    local paused = not Farm.session().paused
-    Farm.SetPaused(paused)
-    print("|cff7fbf3fBonanza:|r farming session " .. (paused and "paused." or "running."))
+  elseif m == "start" then
+    Farm.StartSession()
+    print("|cff7fbf3fBonanza:|r farming session running.")
+  elseif m == "stop" or m == "pause" then
+    Farm.StopSession()
+    print("|cff7fbf3fBonanza:|r farming session stopped. /bz start goes on.")
   elseif m == "share" then
     ns.Share.Set(not ns.Share.Enabled())
     print("|cff7fbf3fBonanza:|r spot sharing " .. (ns.Share.Enabled() and "on." or "off."))
   elseif m == "export" then
     SlashCmdList["BONANZA"]("")
   elseif m == "help" then
-    print("|cff7fbf3f" .. TITLE .. "|r /bz: farm window, /bz spots: spots for your level, /bz reset: new farming session, /bz pause, /bz share: spot sharing on/off, /bz export: export for the web viewer. Leveling: /trail help")
+    print("|cff7fbf3f" .. TITLE .. "|r /bz: farm window, /bz spots: spots for your level, /bz start, /bz stop, /bz reset: new farming session, /bz share: spot sharing on/off, /bz export: export for the web viewer. Leveling: /trail help")
   else
     SlashCmdList["BONANZA"](msg)
   end
