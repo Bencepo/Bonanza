@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LevelTrail – your WoW Forever leveling run, analysed</title>
-<meta name="description" content="Paste your LevelTrail export and see your WoW Forever leveling run: time per level, XP sources, deaths, gold, library books and alts. Runs in your browser, nothing is uploaded.">
-<meta property="og:title" content="LevelTrail – your leveling run, analysed">
+<title>Bonanza – your WoW Forever leveling run, analysed</title>
+<meta name="description" content="Paste your Bonanza export and see your WoW Forever leveling run: time per level, XP sources, deaths, gold, library books and alts. Runs in your browser, nothing is uploaded.">
+<meta property="og:title" content="Bonanza – your leveling run, analysed">
 <meta property="og:description" content="Time per level, XP sources, deaths, gold and alts for WoW Forever. Free, private, no account.">
 <link rel="icon" type="image/png" href="../assets/icons/leveltrail-64.png">
 <meta property="og:image" content="https://bencepo.github.io/assets/icons/leveltrail-256.png">
 <meta name="theme-color" content="#0b0a09">
-<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/site.css?v=d9d7bed5">
 <style>
 .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 0 0}
 .toolbar .chips{flex:1}
@@ -34,8 +34,8 @@
 </head>
 <body>
 <!--@header--><header class="top"><div class="wrap">
-  <a class="brand" href="../"><img src="../assets/icons/procflare-64.png" alt=""><span class="bt">Bencepo<b>·</b>Addons</span></a>
-  <nav class="nav"><a href="../leveltrail/" class=on><img src="../assets/icons/leveltrail-64.png" alt=""><span>LevelTrail</span></a><a href="../vendorfloor/"><img src="../assets/icons/vendorfloor-64.png" alt=""><span>VendorFloor</span></a><a href="../procflare/"><img src="../assets/icons/procflare-64.png" alt=""><span>ProcFlare</span></a><a href="../swingcast/"><img src="../assets/icons/swingcast-64.png" alt=""><span>SwingCast</span></a><a href="../stattrim/"><img src="../assets/icons/stattrim-64.png" alt=""><span>StatTrim</span></a></nav>
+  <a class="brand" href="../"><img src="../assets/icons/bencepo-64.png" alt=""><span class="bt">Bencepo<b>·</b>Addons</span></a>
+  <nav class="nav"><a href="../leveltrail/" class=on><img src="../assets/icons/leveltrail-64.png" alt=""><span>Bonanza</span></a><a href="../vendorfloor/"><img src="../assets/icons/vendorfloor-64.png" alt=""><span>VendorFloor</span></a><a href="../procflare/"><img src="../assets/icons/procflare-64.png" alt=""><span>ProcFlare</span></a><a href="../swingcast/"><img src="../assets/icons/swingcast-64.png" alt=""><span>SwingCast</span></a><a href="../stattrim/"><img src="../assets/icons/stattrim-64.png" alt=""><span>StatTrim</span></a><a href="../transmogsweep/"><img src="../assets/icons/transmogsweep-64.png" alt=""><span>TransmogSweep</span></a><a href="../trinketdock/"><img src="../assets/icons/trinketdock-64.png" alt=""><span>TrinketDock</span></a><a href="../spikespotter/"><img src="../assets/icons/spikespotter-64.png" alt=""><span>SpikeSpotter</span></a><a href="../profcd/"><img src="../assets/icons/profcd-64.png" alt=""><span>ProfCD</span></a></nav>
   <div class="spacer"></div>
   <a class="btn sm" href="../#import">Import export</a>
 </div></header><!--/@header-->
@@ -44,16 +44,16 @@
 <main class="wrap">
   <div id="intro">
   <section class="hero addonhero">
-    <img class="heroicon" src="../assets/icons/leveltrail-256.png" alt="LevelTrail">
+    <img class="heroicon" src="../assets/icons/leveltrail-256.png" alt="Bonanza">
     <div>
-      <div class="eyebrow">LevelTrail · <!--@version-->v1.4.0-beta<!--/@version--> · WoW Forever</div>
+      <div class="eyebrow">Bonanza · <!--@version-->v1.6.0<!--/@version--> · WoW Forever</div>
       <h1><span class="goldtext">Your leveling run,</span><br>split by split.</h1>
       <p class="lead">Time on every level, where your XP came from, every death, your gold curve, dungeons, gear, library books and all your alts. Paste one export and see it. Nothing is uploaded: your data stays in this browser.</p>
-      <div class="ctas"><a class="btn primary" href="#importBox">Paste my export</a><button id="demoBtn2">Try a demo character</button><a class="btn ghost" href="https://www.curseforge.com/wow/addons/leveltrail" target="_blank" rel="noopener">Download the addon</a></div>
+      <div class="ctas"><a class="btn primary" href="#importBox">Paste my export</a><button id="demoBtn2">Try a demo character</button><a class="btn ghost" href="https://www.curseforge.com/wow/addons/bonanza" target="_blank" rel="noopener">Download the addon</a></div>
     </div>
   </section>
   <div class="steps">
-    <div class="step"><b>Install the addon</b><span>Get <a href="https://www.curseforge.com/wow/addons/leveltrail" target="_blank" rel="noopener">LevelTrail</a> for WoW Forever. It records from the moment you log in.</span></div>
+    <div class="step"><b>Install the addon</b><span>Get <a href="https://www.curseforge.com/wow/addons/bonanza" target="_blank" rel="noopener">Bonanza</a> (formerly LevelTrail) for WoW Forever. It records from the moment you log in.</span></div>
     <div class="step"><b>Copy your export</b><span>In game type <code>/trail</code>, then press Ctrl+C in the window.</span></div>
     <div class="step"><b>Paste it here</b><span>Ctrl+V below. Each character is kept separately, so alts can be compared.</span></div>
   </div>
@@ -87,25 +87,25 @@
     </section>
     <section class="section">
       <div class="split">
-        <div class="panel reveal"><h2>Privacy</h2><p class="small" style="margin:0">The page reads your export in your browser and keeps it in this browser's storage, nowhere else. Delete it any time with the link at the bottom. LevelTrail itself only writes to its own SavedVariables file.</p></div>
-        <div class="panel reveal"><h2>Changelog</h2><!--@changelog--><div class="changelog"><div class="cl"><b>1.4.0-beta</b><ul><li>New &quot;Report a bug&quot; button in the export window (and <code>/trail bug</code>): shows the link to the bug report page, ready to copy with Ctrl+C.</li><li>XP: the first XP after a break or a fresh install is no longer lost, and a jump over several levels counts the full XP of the levels in between.</li><li>Play sessions: online time keeps a session going even without XP (crafting, auction house, travel); a session that ended is saved with its last numbers; kills, quests and loot after a break go to the new session; sessions are recorded at the level cap too. <code>/trail session</code> says when no session is running.</li><li>Logging out after XP-only play now saves the latest XP, level and session.</li><li>Dungeon visits: kills and deaths count even before the first session of a login; a visit ends when you come back to life outside, and time outside the instance no longer counts.</li><li>Zone times: the minute before a loading screen goes to the zone you left.</li><li>Loot value: items the game had not loaded yet are valued as soon as their data arrives.</li><li>Bank: the first bank bag is read again, and a scan right after closing the bank no longer wipes the saved bank contents.</li><li>Reputation: factions under collapsed headers and headers with their own standing are listed; your collapsed headers stay collapsed.</li><li>Spell ranks are read on non-English clients; recipes &quot;in range&quot; are the ones that still give skill; recipes of linked or other players&#x27; professions are no longer saved as yours.</li><li>Deaths are counted per level for the web viewer, so the deathless streak and its badge use every death.</li><li>Esc closes the export window even without clicking into the text; a clear message when the character is not loaded yet; <code>/trail minimap</code> says so when there is no minimap button.</li><li>Minimap settings moved to their own saved variable (<code>LevelTrailSettings</code>).</li><li>Web viewer: safer import (only numbers where numbers belong), times no longer show &quot;60 min&quot;, the level cap comes from the export, &quot;Hide character name&quot; stays on, a notice when the browser does not keep the import, and better screen reader support.</li></ul></div><div class="cl"><b>1.3.6-beta</b><ul><li>Brighter icon that stays readable on the round minimap button.</li></ul></div><div class="cl"><b>1.3.5-beta</b><ul><li>New icon: glowing footsteps climbing to a star, for the minimap button and the addon list.</li></ul></div><div class="cl"><b>1.3.4-beta</b><ul><li>/trail hud, /trail minimap, /trail session and /trail help no longer rebuild the whole character snapshot first.</li><li>Bank and recipe scans wait a second after the last change instead of running on every single item move or craft.</li></ul></div><div class="cl"><b>1.3.3-beta</b><ul><li>Less work while farming: the character snapshot (bags, quests, talents, reputation, spells) is rebuilt at most once a minute instead of after every loot or money change; right away on level-up, zone change, export and logout.</li><li>Removed fallbacks for old clients and the spare minimap button that was only used without LibDBIcon.</li><li>Code check with LuaLS and the WoW API annotations runs with every change.</li></ul></div></div><details><summary>6 older versions</summary><div class="changelog" style="margin-top:12px"><div class="cl"><b>1.3.2-beta</b><ul><li>Now also on Wago Addons.</li><li>Automated tests (busted) for chat parsing, pace and formatting run with every change.</li></ul></div><div class="cl"><b>1.3.1-beta</b><ul><li>Own minimap and addon list icon.</li><li>Removed everything left from the former name BencepoExport: the data takeover, the <code>/bx</code> command, the optional dependency and the <code>legacy/</code> and <code>migration/</code> folders. Use <code>/trail</code> or <code>/lt</code>.</li><li>Exports no longer carry the <code>bencepoExport</code> marker; the web viewer only reads LevelTrail exports.</li></ul></div><div class="cl"><b>1.3.0-beta</b><ul><li>Best zone per level: online time and XP per zone and level (<code>char.zoneLevels</code>).</li><li>Session recap: kills, quests, deaths and vendor value of the loot per play session; <code>/trail session</code> shows the running session in chat.</li><li>Dungeon runs: every visit to a dungeon or raid with time, XP, gold, kills, deaths and loot (<code>char.dungeons</code>, last 50).</li><li>Travel time: time on flights and corpse runs, in total and per level (<code>char.travel</code>).</li><li>Quest numbers (<code>char.questStats</code>: completed, quest log, quests per level) and talent trees with points (<code>char.talentTrees</code>).</li><li>Web viewer: level times compared with your other characters, best zone for your level, rested XP, travel time, quests, talents (unspent points), gear (weakest slots), professions (at the cap), reputation, death analysis, last session recap, dungeons.</li></ul></div><div class="cl"><b>1.2.0-beta</b><ul><li>Minimap button (LibDBIcon, so minimap button collectors can take it): left-click opens the export for the web page, right-click turns the tracker window on or off, drag to move. <code>/trail minimap</code> hides or shows it. LevelTrail also appears in the game&#x27;s addon menu next to the minimap.</li></ul></div><div class="cl"><b>1.1.0-beta</b><ul><li>Tracker window (<code>/trail hud</code>): level progress, time on the level, session and average XP per hour, time to the next level and to 60. Movable, remembers position and visibility per character.</li><li>Pace: XP per hour from the last five full levels (or the session), time to the next level and the level cap, in the export (<code>char.pace</code>) and in <code>/trail chat</code>.</li><li>Zones: online time, XP and deaths per zone (<code>char.zones</code>).</li><li><code>/trail help</code> lists the commands.</li><li>Web viewer: XP per hour, time to 60 from the addon, zones table.</li><li>VendorFloor: if Bencepo&#x27;s auction house addon VendorFloor is installed, its profit is part of the export (account-wide totals, profit per day, and per play session). The web viewer shows it next to the gold curve. Without VendorFloor nothing changes.</li><li>Play sessions in the web viewer show gold per hour.</li></ul></div><div class="cl"><b>1.0.0-beta</b><ul><li>First public version: level splits, XP sources, deaths, gold per day, repairs, play sessions, library books (WoW Forever) and a copyable export (<code>/trail</code>) for the LevelTrail web viewer at https://bencepo.github.io/leveltrail/</li></ul></div></div></details><!--/@changelog--></div>
+        <div class="panel reveal"><h2>Privacy</h2><p class="small" style="margin:0">The page reads your export in your browser and keeps it in this browser's storage, nowhere else. Delete it any time with the link at the bottom. Bonanza itself only writes to its own SavedVariables file.</p></div>
+        <div class="panel reveal"><h2>Changelog</h2><!--@changelog--><div class="changelog"><div class="cl"><b>1.6.0</b><ul><li>Fixed: gear the game had not loaded yet right after login was saved without name and item level, so the viewer showed &quot;?&quot; for those slots until you changed gear. LevelTrail now reads such items again on the next snapshot (reload, logout or any update).</li><li>Session recap in chat: when the logout or quit countdown starts, LevelTrail prints a short recap of the play session (time, levels, XP and XP per hour, gold, deaths, kills, quests and dungeons). After an instant logout (inn or city) it is shown once at the next login as &quot;Last session&quot;. Switch &quot;Session recap in chat&quot; in the settings, on by default.</li><li>Web viewer: compare two or three of your characters side by side: level, tracked time, played time to the current level, time on the levels all of them tracked, average and fastest level, XP per hour, deaths, gold and XP sources, plus a chart of the time per level of each character on one axis.</li><li>Web viewer: the share image shows your pace (XP per hour) and your top three zones; &quot;Copy as text&quot; includes them too.</li></ul></div><div class="cl"><b>1.5.8</b><ul><li>Code cleanup, no change in behaviour.</li><li>Settings window: &quot;More from Bencepo&quot; button in the footer links to all Bencepo addons (BencepoUI 6).</li></ul></div><div class="cl"><b>1.5.7</b><ul><li>Much lighter in combat and while leveling: periodic snapshots wait until combat ends and only rescan subsystems (bags, gear, spells, professions, talents, quests, reputation) when they actually changed. Reputation headers are no longer expanded or collapsed in combat or while the Reputation window is open.</li><li>Lower idle and event overhead: the tracker HUD only updates fonts and layout when text or settings change and skips mouseover polling at full opacity; bag, bank, durability and item-info events are only registered while needed.</li><li>Fixed: legacy reputation fallback no longer drops header flags; <code>/trail hud</code> and Shift-click on the minimap can now hide the tracker while it is hidden in combat; Classic talent points are counted in <code>/trail</code> summaries; large gold totals in the JSON export no longer overflow 32-bit integers; <code>/reload</code> in combat tracks combat state accurately.</li><li>Shared settings window updated to BencepoUI 5 (fewer allocations when opening dropdowns and link popups).</li></ul></div><div class="cl"><b>1.5.6</b><ul><li>The shared settings window (BencepoUI 4): the hint in its title row (&quot;drag to move …&quot;) no longer runs into the title and version; it is shortened or left out when there is no room.</li></ul></div><div class="cl"><b>1.5.5</b><ul><li>Text alignment for the tracker window: left, centre or right (settings).</li><li>Window opacity: the whole tracker, text included, can be made transparent; with the mouse over it, it is fully visible again.</li><li>Each tracker line can be moved up or down and has its own text size (settings, Lines). &quot;Default lines&quot; puts all lines back.</li><li>The tracker window can be placed in the game&#x27;s Edit Mode: it shows there (blue, with its name) even when hidden or locked, snaps to the screen centre and, with Edit Mode&#x27;s &quot;Snap&quot; on, to its grid. It is held at one edge, so switching lines on or off or changing their size grows and shrinks it from the other side: the edge it snapped to, otherwise the edge nearer the screen border (lower half of the screen: its bottom edge).</li><li>The minimap button opens the settings with a left-click, like the other Bencepo addons. Right-click opens the export for the web viewer, shift-click turns the tracker window on or off.</li><li>The settings window has a &quot;Minimap button&quot; switch and an &quot;Export&quot; button; hiding the minimap button no longer needs a chat command.</li><li>&quot;Report a bug&quot; uses the same link popup as the other Bencepo addons.</li><li>English only: the German description in the addon list is removed.</li><li>The shared settings window (BencepoUI) is now one version for all Bencepo addons.</li><li>Code cleanup, no change in what is recorded or exported.</li></ul></div></div><details><summary>16 older versions</summary><div class="changelog" style="margin-top:12px"><div class="cl"><b>1.5.4</b><ul><li>Fixed: recipes are no longer saved a second time under an empty profession name when the game does not report the name (profession window closed or still loading). Such entries are removed at login.</li></ul></div><div class="cl"><b>1.5.3</b><ul><li>Fixed: when the game reports an empty realm name, LevelTrail no longer starts a second record for your character. It keeps writing to the existing one, and a record saved under the empty realm is merged into it at login, so the export has your whole history again.</li><li><code>/trail old</code> exports an older record of this character, if one is left.</li><li>Web viewer: imports of the same character are merged again, even when the realm name differs between exports, and no history is lost.</li></ul></div><div class="cl"><b>1.5.2</b><ul><li>New icon in the addon list and on the minimap button, part of the new Bencepo logo family.</li></ul></div><div class="cl"><b>1.5.1</b><ul><li>Fixed a Lua error (&quot;attempt to index local &#x27;msg&#x27; (a secret string value)&quot;) when the game hands protected chat messages to the addon, e.g. on zone discovery. Such messages are now skipped.</li></ul></div><div class="cl"><b>1.5.0</b><ul><li>Tracker options in their own window (<code>/trail options</code>, or shift-click the minimap button): lock the position so clicks go through, hide in combat, size, background opacity and which lines to show. The window can stay open while you play, every change shows at once.</li><li>LevelTrail leaves beta: 1.5.0 is the first stable release.</li></ul></div><div class="cl"><b>1.4.0-beta</b><ul><li>New &quot;Report a bug&quot; button in the export window (and <code>/trail bug</code>): shows the link to the bug report page, ready to copy with Ctrl+C.</li><li>XP: the first XP after a break or a fresh install is no longer lost, and a jump over several levels counts the full XP of the levels in between.</li><li>Play sessions: online time keeps a session going even without XP (crafting, auction house, travel); a session that ended is saved with its last numbers; kills, quests and loot after a break go to the new session; sessions are recorded at the level cap too. <code>/trail session</code> says when no session is running.</li><li>Logging out after XP-only play now saves the latest XP, level and session.</li><li>Dungeon visits: kills and deaths count even before the first session of a login; a visit ends when you come back to life outside, and time outside the instance no longer counts.</li><li>Zone times: the minute before a loading screen goes to the zone you left.</li><li>Loot value: items the game had not loaded yet are valued as soon as their data arrives.</li><li>Bank: the first bank bag is read again, and a scan right after closing the bank no longer wipes the saved bank contents.</li><li>Reputation: factions under collapsed headers and headers with their own standing are listed; your collapsed headers stay collapsed.</li><li>Spell ranks are read on non-English clients; recipes &quot;in range&quot; are the ones that still give skill; recipes of linked or other players&#x27; professions are no longer saved as yours.</li><li>Deaths are counted per level for the web viewer, so the deathless streak and its badge use every death.</li><li>Esc closes the export window even without clicking into the text; a clear message when the character is not loaded yet; <code>/trail minimap</code> says so when there is no minimap button.</li><li>Minimap settings moved to their own saved variable (<code>LevelTrailSettings</code>).</li><li>Web viewer: safer import (only numbers where numbers belong), times no longer show &quot;60 min&quot;, the level cap comes from the export, &quot;Hide character name&quot; stays on, a notice when the browser does not keep the import, and better screen reader support.</li></ul></div><div class="cl"><b>1.3.6-beta</b><ul><li>Brighter icon that stays readable on the round minimap button.</li></ul></div><div class="cl"><b>1.3.5-beta</b><ul><li>New icon: glowing footsteps climbing to a star, for the minimap button and the addon list.</li></ul></div><div class="cl"><b>1.3.4-beta</b><ul><li>/trail hud, /trail minimap, /trail session and /trail help no longer rebuild the whole character snapshot first.</li><li>Bank and recipe scans wait a second after the last change instead of running on every single item move or craft.</li></ul></div><div class="cl"><b>1.3.3-beta</b><ul><li>Less work while farming: the character snapshot (bags, quests, talents, reputation, spells) is rebuilt at most once a minute instead of after every loot or money change; right away on level-up, zone change, export and logout.</li><li>Removed fallbacks for old clients and the spare minimap button that was only used without LibDBIcon.</li><li>Code check with LuaLS and the WoW API annotations runs with every change.</li></ul></div><div class="cl"><b>1.3.2-beta</b><ul><li>Now also on Wago Addons.</li><li>Automated tests (busted) for chat parsing, pace and formatting run with every change.</li></ul></div><div class="cl"><b>1.3.1-beta</b><ul><li>Own minimap and addon list icon.</li><li>Removed everything left from the former name BencepoExport: the data takeover, the <code>/bx</code> command, the optional dependency and the <code>legacy/</code> and <code>migration/</code> folders. Use <code>/trail</code> or <code>/lt</code>.</li><li>Exports no longer carry the <code>bencepoExport</code> marker; the web viewer only reads LevelTrail exports.</li></ul></div><div class="cl"><b>1.3.0-beta</b><ul><li>Best zone per level: online time and XP per zone and level (<code>char.zoneLevels</code>).</li><li>Session recap: kills, quests, deaths and vendor value of the loot per play session; <code>/trail session</code> shows the running session in chat.</li><li>Dungeon runs: every visit to a dungeon or raid with time, XP, gold, kills, deaths and loot (<code>char.dungeons</code>, last 50).</li><li>Travel time: time on flights and corpse runs, in total and per level (<code>char.travel</code>).</li><li>Quest numbers (<code>char.questStats</code>: completed, quest log, quests per level) and talent trees with points (<code>char.talentTrees</code>).</li><li>Web viewer: level times compared with your other characters, best zone for your level, rested XP, travel time, quests, talents (unspent points), gear (weakest slots), professions (at the cap), reputation, death analysis, last session recap, dungeons.</li></ul></div><div class="cl"><b>1.2.0-beta</b><ul><li>Minimap button (LibDBIcon, so minimap button collectors can take it): left-click opens the export for the web page, right-click turns the tracker window on or off, drag to move. <code>/trail minimap</code> hides or shows it. LevelTrail also appears in the game&#x27;s addon menu next to the minimap.</li></ul></div><div class="cl"><b>1.1.0-beta</b><ul><li>Tracker window (<code>/trail hud</code>): level progress, time on the level, session and average XP per hour, time to the next level and to 60. Movable, remembers position and visibility per character.</li><li>Pace: XP per hour from the last five full levels (or the session), time to the next level and the level cap, in the export (<code>char.pace</code>) and in <code>/trail chat</code>.</li><li>Zones: online time, XP and deaths per zone (<code>char.zones</code>).</li><li><code>/trail help</code> lists the commands.</li><li>Web viewer: XP per hour, time to 60 from the addon, zones table.</li><li>VendorFloor: if Bencepo&#x27;s auction house addon VendorFloor is installed, its profit is part of the export (account-wide totals, profit per day, and per play session). The web viewer shows it next to the gold curve. Without VendorFloor nothing changes.</li><li>Play sessions in the web viewer show gold per hour.</li></ul></div><div class="cl"><b>1.0.0-beta</b><ul><li>First public version: level splits, XP sources, deaths, gold per day, repairs, play sessions, library books (WoW Forever) and a copyable export (<code>/trail</code>) for the LevelTrail web viewer at https://bencepo.github.io/leveltrail/</li></ul></div></div></details><!--/@changelog--></div>
       </div>
     </section>
-    <section class="section"><div class="eyebrow">Goes well with</div><h2 class="goldtext">More from Bencepo</h2><!--@goes--><div class="addons"><div class="acard reveal" style="--glow:rgba(240,190,90,.32)">
+    <section class="section"><div class="eyebrow">Goes well with</div><h2 class="goldtext">More from Bencepo</h2><!--@goes--><div class="addons"><div class="acard reveal" style="--glow:rgba(224,112,60,.32)">
+  <div class="head"><img src="../assets/icons/vendorfloor-128.png" alt=""><div><h3>VendorFloor</h3><div class="small">Auction house sniper</div></div></div>
+  
+  <div class="meta"><span class="tag">v1.7.0</span></div>
+  <div class="links"><a class="btn gold sm" href="../vendorfloor/">Open the page</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/vendorfloor" target="_blank" rel="noopener">CurseForge</a><a class="btn sm ghost" href="https://addons.wago.io/addons/vendorfloor" target="_blank" rel="noopener">Wago</a></div>
+</div><div class="acard reveal" style="--glow:rgba(240,190,90,.32)">
   <div class="head"><img src="../assets/icons/procflare-128.png" alt=""><div><h3>ProcFlare</h3><div class="small">Never miss a proc</div></div></div>
   
-  <div class="meta"><span class="tag">v0.3.0</span></div>
+  <div class="meta"><span class="tag">v1.2.2</span></div>
   <div class="links"><a class="btn gold sm" href="../procflare/">Details & demo</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/procflare" target="_blank" rel="noopener">CurseForge</a><a class="btn sm ghost" href="https://addons.wago.io/addons/procflare" target="_blank" rel="noopener">Wago</a></div>
 </div><div class="acard reveal" style="--glow:rgba(90,120,230,.32)">
   <div class="head"><img src="../assets/icons/swingcast-128.png" alt=""><div><h3>SwingCast</h3><div class="small">Cast bar plus swing timer</div></div></div>
   
-  <div class="meta"><span class="tag">v0.5.1</span></div>
+  <div class="meta"><span class="tag">v1.1.6</span></div>
   <div class="links"><a class="btn gold sm" href="../swingcast/">Details & demo</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/swingcast" target="_blank" rel="noopener">CurseForge</a><a class="btn sm ghost" href="https://addons.wago.io/addons/swingcast" target="_blank" rel="noopener">Wago</a></div>
-</div><div class="acard reveal" style="--glow:rgba(110,160,240,.28)">
-  <div class="head"><img src="../assets/icons/stattrim-128.png" alt=""><div><h3>StatTrim</h3><div class="small">A tidy character window</div></div></div>
-  
-  <div class="meta"><span class="tag">v1.0.3</span></div>
-  <div class="links"><a class="btn gold sm" href="../stattrim/">Details & demo</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/stattrim" target="_blank" rel="noopener">CurseForge</a><a class="btn sm ghost" href="https://addons.wago.io/addons/stattrim" target="_blank" rel="noopener">Wago</a></div>
 </div></div><!--/@goes--></section>
     <!--@community--><section class="section" id="community">
   <div class="eyebrow">Community</div>
@@ -113,10 +113,10 @@
   <p class="lead">Every addon is tested in game before it ships, but Forever changes often. Tell me what breaks and what you miss.</p>
   <div class="grid3">
     <div class="panel reveal"><h2>Report a bug</h2><p class="small">Open an issue on GitHub (the form asks for everything needed) or leave a comment on CurseForge: what you did, what happened, and the error text from BugSack if there is one.</p>
-      <div class="row" style="margin-bottom:8px"><a class="btn sm gold" href="https://github.com/Bencepo/LevelTrail/issues/new/choose" target="_blank" rel="noopener">LevelTrail</a><a class="btn sm gold" href="https://github.com/Bencepo/VendorFloor/issues/new/choose" target="_blank" rel="noopener">VendorFloor</a><a class="btn sm gold" href="https://github.com/Bencepo/ProcFlare/issues/new/choose" target="_blank" rel="noopener">ProcFlare</a><a class="btn sm gold" href="https://github.com/Bencepo/SwingCast/issues/new/choose" target="_blank" rel="noopener">SwingCast</a><a class="btn sm gold" href="https://github.com/Bencepo/StatTrim/issues/new/choose" target="_blank" rel="noopener">StatTrim</a></div>
-      <div class="row"><a class="btn sm" href="https://www.curseforge.com/wow/addons/leveltrail#comments" target="_blank" rel="noopener">LevelTrail</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/vendorfloor#comments" target="_blank" rel="noopener">VendorFloor</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/procflare#comments" target="_blank" rel="noopener">ProcFlare</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/swingcast#comments" target="_blank" rel="noopener">SwingCast</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/stattrim#comments" target="_blank" rel="noopener">StatTrim</a></div></div>
-    <div class="panel reveal"><h2>Share your run</h2><p class="small">LevelTrail turns your export into a share image for Discord or Reddit, VendorFloor does the same for your flips. Names can be hidden.</p>
-      <div class="row"><a class="btn sm gold" href="../leveltrail/#demo">LevelTrail demo</a><a class="btn sm gold" href="../vendorfloor/#demo">VendorFloor demo</a></div></div>
+      <div class="row" style="margin-bottom:8px"><a class="btn sm gold" href="https://github.com/Bencepo/Bonanza/issues/new/choose" target="_blank" rel="noopener">Bonanza</a><a class="btn sm gold" href="https://github.com/Bencepo/VendorFloor/issues/new/choose" target="_blank" rel="noopener">VendorFloor</a><a class="btn sm gold" href="https://github.com/Bencepo/ProcFlare/issues/new/choose" target="_blank" rel="noopener">ProcFlare</a><a class="btn sm gold" href="https://github.com/Bencepo/SwingCast/issues/new/choose" target="_blank" rel="noopener">SwingCast</a><a class="btn sm gold" href="https://github.com/Bencepo/StatTrim/issues/new/choose" target="_blank" rel="noopener">StatTrim</a><a class="btn sm gold" href="https://github.com/Bencepo/TransmogSweep/issues/new/choose" target="_blank" rel="noopener">TransmogSweep</a><a class="btn sm gold" href="https://github.com/Bencepo/TrinketDock/issues/new/choose" target="_blank" rel="noopener">TrinketDock</a><a class="btn sm gold" href="https://github.com/Bencepo/SpikeSpotter/issues/new/choose" target="_blank" rel="noopener">SpikeSpotter</a><a class="btn sm gold" href="https://github.com/Bencepo/ProfCD/issues/new/choose" target="_blank" rel="noopener">ProfCD</a></div>
+      <div class="row"><a class="btn sm" href="https://www.curseforge.com/wow/addons/bonanza#comments" target="_blank" rel="noopener">Bonanza</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/vendorfloor#comments" target="_blank" rel="noopener">VendorFloor</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/procflare#comments" target="_blank" rel="noopener">ProcFlare</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/swingcast#comments" target="_blank" rel="noopener">SwingCast</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/stattrim#comments" target="_blank" rel="noopener">StatTrim</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/transmogsweep#comments" target="_blank" rel="noopener">TransmogSweep</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/trinketdock#comments" target="_blank" rel="noopener">TrinketDock</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/spikespotter#comments" target="_blank" rel="noopener">SpikeSpotter</a><a class="btn sm" href="https://www.curseforge.com/wow/addons/profcd#comments" target="_blank" rel="noopener">ProfCD</a></div></div>
+    <div class="panel reveal"><h2>Share your run</h2><p class="small">Bonanza turns your export into a share image for Discord or Reddit, VendorFloor does the same for your flips. Names can be hidden.</p>
+      <div class="row"><a class="btn sm gold" href="../leveltrail/#demo">Bonanza demo</a><a class="btn sm gold" href="../vendorfloor/#demo">VendorFloor demo</a></div></div>
     <div class="panel reveal"><h2>Suggest a feature</h2><p class="small">Ideas that make leveling faster or the UI calmer have the best chance. Comments on CurseForge reach me directly.</p>
       <div class="row"><a class="btn sm" href="https://www.curseforge.com/members/bencepo/projects" target="_blank" rel="noopener">All projects on CurseForge</a></div></div>
   </div>
@@ -132,14 +132,14 @@
   <div class="cols">
     <div><h4>Bencepo · Addons</h4><p style="margin:0 0 10px">Small, fast addons for World of Warcraft: Forever. Built by a player who tests every change in game. The pages run in your browser: your exports never leave it.</p>
       <a href="../#community">Feedback, bugs and ideas</a><a href="https://ko-fi.com/bencepo" target="_blank" rel="noopener">Support on Ko-fi</a></div>
-    <div><h4>Addons</h4><a href="../leveltrail/">LevelTrail</a><a href="../vendorfloor/">VendorFloor</a><a href="../procflare/">ProcFlare</a><a href="../swingcast/">SwingCast</a><a href="../stattrim/">StatTrim</a></div>
-    <div><h4>Download</h4><a href="https://www.curseforge.com/wow/addons/leveltrail" target="_blank" rel="noopener">LevelTrail on CurseForge</a><a href="https://www.curseforge.com/wow/addons/vendorfloor" target="_blank" rel="noopener">VendorFloor on CurseForge</a><a href="https://www.curseforge.com/wow/addons/procflare" target="_blank" rel="noopener">ProcFlare on CurseForge</a><a href="https://www.curseforge.com/wow/addons/swingcast" target="_blank" rel="noopener">SwingCast on CurseForge</a><a href="https://www.curseforge.com/wow/addons/stattrim" target="_blank" rel="noopener">StatTrim on CurseForge</a></div>
+    <div><h4>Addons</h4><a href="../leveltrail/">Bonanza</a><a href="../vendorfloor/">VendorFloor</a><a href="../procflare/">ProcFlare</a><a href="../swingcast/">SwingCast</a><a href="../stattrim/">StatTrim</a><a href="../transmogsweep/">TransmogSweep</a><a href="../trinketdock/">TrinketDock</a><a href="../spikespotter/">SpikeSpotter</a><a href="../profcd/">ProfCD</a></div>
+    <div><h4>Download</h4><a href="https://www.curseforge.com/wow/addons/bonanza" target="_blank" rel="noopener">Bonanza on CurseForge</a><a href="https://www.curseforge.com/wow/addons/vendorfloor" target="_blank" rel="noopener">VendorFloor on CurseForge</a><a href="https://www.curseforge.com/wow/addons/procflare" target="_blank" rel="noopener">ProcFlare on CurseForge</a><a href="https://www.curseforge.com/wow/addons/swingcast" target="_blank" rel="noopener">SwingCast on CurseForge</a><a href="https://www.curseforge.com/wow/addons/stattrim" target="_blank" rel="noopener">StatTrim on CurseForge</a><a href="https://www.curseforge.com/wow/addons/transmogsweep" target="_blank" rel="noopener">TransmogSweep on CurseForge</a><a href="https://www.curseforge.com/wow/addons/trinketdock" target="_blank" rel="noopener">TrinketDock on CurseForge</a><a href="https://www.curseforge.com/wow/addons/spikespotter" target="_blank" rel="noopener">SpikeSpotter on CurseForge</a><a href="https://www.curseforge.com/wow/addons/profcd" target="_blank" rel="noopener">ProfCD on CurseForge</a></div>
   </div>
-  <div class="legal">By Bencepo. Not affiliated with Blizzard Entertainment. World of Warcraft is a trademark of Blizzard Entertainment, Inc. Headings use Cinzel (SIL Open Font License).</div>
+  <div class="legal"><a href="../privacy/" style="display:inline">Privacy</a> · <a href="../impressum/" style="display:inline">Impressum</a><br>By Bencepo. Not affiliated with Blizzard Entertainment. World of Warcraft is a trademark of Blizzard Entertainment, Inc. Headings use Cinzel (SIL Open Font License).</div>
 </div></footer><!--/@footer-->
-<div class="wrap small" id="clearWrap" style="margin:-30px auto 30px"><button type="button" class="linkbtn" id="clearAll">Delete all LevelTrail data stored on this site</button></div>
+<div class="wrap small" id="clearWrap" style="margin:-30px auto 30px"><button type="button" class="linkbtn" id="clearAll">Delete all Bonanza data stored on this site</button></div>
 
-<script src="../assets/site.js"></script>
+<script src="../assets/site.js?v=d9d7bed5"></script>
 <script>
 "use strict";
 const KEY = "leveltrail.chars.v1";
@@ -229,10 +229,10 @@ function parseExport(text) {
   text = String(text || "").trim();
   if (!text) throw new Error("Paste the text from /trail first.");
   const start = text.indexOf("{"), end = text.lastIndexOf("}");
-  if (start < 0 || end < start) throw new Error("That does not look like a LevelTrail export. In game type /trail and press Ctrl+C in the window.");
+  if (start < 0 || end < start) throw new Error("That does not look like a Bonanza export. In game type /trail and press Ctrl+C in the window.");
   let d;
   try { d = JSON.parse(text.slice(start, end + 1)); } catch (e) { throw new Error("The text is incomplete or changed. Copy it again with Ctrl+C in the /trail window."); }
-  if (!d || !d.levelTrail || !d.char || typeof d.char !== "object") throw new Error("That is not a LevelTrail export.");
+  if (!d || !d.levelTrail || !d.char || typeof d.char !== "object") throw new Error("That is not a Bonanza export.");
   if (N(d.char.level) == null) throw new Error("That export has no valid character level. Copy it again with /trail.");
   return d;
 }
@@ -372,18 +372,9 @@ function stats(c) {
   return { p, top, n5: last5.length, splits, full, recorded, avg5, fastest, slowest, onLevel, eta, xs, deaths, deathCount, deathsByLevel: byLevel, deathsComplete };
 }
 
-// XP by source: [label, XP, colour], "Other" being the rest of the total.
-function xpSources(xs) {
-  const src = [["Quests", +xs.quest || 0, "var(--quest)"], ["Kills", +xs.kill || 0, "var(--kill)"], ["Exploration", +xs.explore || 0, "var(--explore)"]];
-  src.push(["Other", Math.max(0, (+xs.total || 0) - src.reduce((a, s) => a + s[1], 0)), "var(--other)"]);
-  return src;
-}
-const paceRate = S => S.p && (+S.p.xpPerHour || +S.p.sessionXpPerHour) || null;
-const charsByLevel = () => Object.keys(chars).sort((a, b) => (chars[b].level || 0) - (chars[a].level || 0));
-
 /* ---------- rendering ---------- */
 function renderChips() {
-  const ids = charsByLevel();
+  const ids = Object.keys(chars).sort((a, b) => (chars[b].level || 0) - (chars[a].level || 0));
   $("chars").innerHTML = ids.map(id => {
     const c = chars[id];
     return `<button class="chip ${id === current ? "on" : ""}" data-id="${esc(id)}" style="${id === current ? "" : `color:${CLASS_COLOR[c.class] || "inherit"}`}">${esc(c.name)} ${esc(c.level)}</button>`;
@@ -427,7 +418,6 @@ function goldChart(days) {
 }
 
 function render() {
-  const cands = compareCands();
   renderChips();
   const c = current && (demoMode && current === "demo" ? DEMO : chars[current]);
   $("intro").classList.toggle("hidden", !!c);
@@ -439,7 +429,8 @@ function render() {
   const xpPct = c.xpMax ? Math.min(100, (+c.xp || 0) / c.xpMax * 100) : 0;
   const restPct = c.xpMax ? Math.min(100 - xpPct, (+c.rested || 0) / c.xpMax * 100) : 0;
   const xs = S.xs;
-  const src = xs ? xpSources(xs) : [];
+  const src = xs ? [["Quests", +xs.quest || 0, "var(--quest)"], ["Kills", +xs.kill || 0, "var(--kill)"], ["Exploration", +xs.explore || 0, "var(--explore)"]] : [];
+  if (xs) src.push(["Other", Math.max(0, (+xs.total || 0) - src.reduce((a, s) => a + s[1], 0)), "var(--other)"]);
   const srcSum = src.reduce((a, s) => a + s[1], 0);
   const byLevel = xs && xs.byLevel ? Object.keys(xs.byLevel).map(Number).filter(isFinite).sort((a, b) => b - a) : [];
   const deadliest = Object.entries(S.deathsByLevel).sort((a, b) => b[1] - a[1])[0];
@@ -470,15 +461,15 @@ function render() {
   <div class="small" style="margin-top:4px">${c.level >= S.top ? "Max level" : `${xpPct.toFixed(0)} % into level ${esc(c.level)}${c.rested ? `, ${num(c.rested)} rested XP` : ""}`}</div>
 
   <div class="kpis">
-    <div class="kpi" title="Online time since LevelTrail was installed"><div class="l">Tracked time</div><div class="v">${dur(c.online, true)}</div></div>
+    <div class="kpi" title="Online time since Bonanza was installed"><div class="l">Tracked time</div><div class="v">${dur(c.online, true)}</div></div>
     <div class="kpi"><div class="l">Avg. last ${S.n5 > 1 ? S.n5 + " levels" : "level"}</div><div class="v">${S.avg5 ? dur(S.avg5, true) : "–"}</div></div>
     <div class="kpi" title="${S.p && S.p.secToNext != null ? `Next level in ${dur(S.p.secToNext)}` : ""}"><div class="l">${c.level >= S.top ? "Levels recorded" : `Est. to level ${esc(S.top)}`}</div><div class="v">${c.level >= S.top ? S.full.length : S.eta != null ? dur(S.eta, true) : "–"}</div></div>
-    <div class="kpi" title="${S.p && S.p.xpPerHour ? `From the last ${esc(S.p.levelsUsed || 0)} full levels${S.p.sessionXpPerHour ? `; this session ${num(S.p.sessionXpPerHour)} XP/h` : ""}` : "Shown once a full level is recorded"}"><div class="l">XP per hour</div><div class="v">${paceRate(S) ? num(paceRate(S)) : "–"}</div></div>
+    <div class="kpi" title="${S.p && S.p.xpPerHour ? `From the last ${esc(S.p.levelsUsed || 0)} full levels${S.p.sessionXpPerHour ? `; this session ${num(S.p.sessionXpPerHour)} XP/h` : ""}` : "Shown once a full level is recorded"}"><div class="l">XP per hour</div><div class="v">${S.p && (S.p.xpPerHour || S.p.sessionXpPerHour) ? num(S.p.xpPerHour || S.p.sessionXpPerHour) : "–"}</div></div>
     <div class="kpi"><div class="l">Deaths</div><div class="v">${num(S.deathCount)}</div></div>
     <div class="kpi"><div class="l">Gold</div><div class="v">${gold(c.copper, true)}</div></div>
   </div>
 
-  <nav class="sectabs" id="sectabs"><a href="#s-records">Records</a><a href="#s-leveling">Leveling</a><a href="#s-combat">XP &amp; deaths</a><a href="#s-character">Character</a><a href="#s-world">Dungeons &amp; zones</a><a href="#s-economy">Gold &amp; sessions</a>${others.length > 1 ? `<a href="#s-alts">Alts</a>` : ""}${cands.length > 1 ? `<a href="#s-compare">Compare</a>` : ""}<a href="#s-share">Share</a></nav>
+  <nav class="sectabs" id="sectabs"><a href="#s-records">Records</a><a href="#s-leveling">Leveling</a><a href="#s-combat">XP &amp; deaths</a><a href="#s-character">Character</a><a href="#s-world">Dungeons &amp; zones</a><a href="#s-economy">Gold &amp; sessions</a>${others.length > 1 ? `<a href="#s-alts">Alts</a>` : ""}${compareCands().length > 1 ? `<a href="#s-compare">Compare</a>` : ""}<a href="#s-share">Share</a></nav>
 
   <h2 class="secttl" id="s-records">Records &amp; achievements</h2>
   ${recordsBlock(c, S)}
@@ -576,7 +567,7 @@ function render() {
     <h2>Zones <span class="small">online time, XP and deaths per zone</span></h2>
     ${zoneRows.length ? `<div class="tblwrap" style="max-height:300px"><table><thead><tr><th>Zone</th><th class="num">Time</th><th class="num">XP</th><th class="num">XP per hour</th><th class="num">Deaths</th></tr></thead><tbody>
       ${zoneRows.map(z => `<tr><td>${esc(z.zone)}</td><td class="num">${dur(z.time)}</td><td class="num">${num(z.xp)}</td><td class="num">${z.time >= 600 && z.xp ? num(Math.round(z.xp / z.time * 3600)) : "–"}</td><td class="num">${num(z.deaths)}</td></tr>`).join("")}
-    </tbody></table></div>` : `<div class="empty">No zone data yet. Update LevelTrail, play a bit and export again.</div>`}
+    </tbody></table></div>` : `<div class="empty">No zone data yet. Update Bonanza, play a bit and export again.</div>`}
   </section>
 
   <h2 class="secttl" id="s-economy">Gold &amp; sessions</h2>
@@ -610,10 +601,10 @@ function render() {
     ${others.map(o => { const s = stats(o); return `<tr><td><button type="button" class="linkbtn" data-open="${esc(charId(o))}" style="color:${CLASS_COLOR[o.class] || "inherit"}">${esc(o.name)}</button> <span class="small">${esc(className(o.class))}</span></td><td class="num">${esc(o.level)}</td><td class="num">${dur(o.online, true)}</td><td class="num">${s.avg5 ? dur(s.avg5, true) : "–"}</td><td class="num">${num(s.deathCount)}</td><td class="num">${gold(o.copper, true)}</td></tr>`; }).join("")}
   </tbody></table></div></section>` : ""}
 
-  ${cands.length > 1 ? `<h2 class="secttl" id="s-compare">Compare characters</h2>
+  ${compareCands().length > 1 ? `<h2 class="secttl" id="s-compare">Compare characters</h2>
   <section class="card">
     <h2>Side by side <span class="small">pick two or three characters</span></h2>
-    ${compareBlock(cands)}
+    ${compareBlock()}
   </section>` : ""}
 
   <h2 class="secttl" id="s-share">Share</h2>
@@ -722,7 +713,7 @@ function levelCompare(c, S) {
 // Best zone per 5-level bracket from XP per hour (at least 15 minutes in the zone).
 function bestZones(c) {
   const rows = arr(c.zoneLevels).filter(r => r && r.zone && r.level);
-  if (!rows.length) return `<div class="empty">No zone data yet. Update LevelTrail, play a while and export again.</div>`;
+  if (!rows.length) return `<div class="empty">No zone data yet. Update Bonanza, play a while and export again.</div>`;
   const brackets = {};
   rows.forEach(r => {
     const b = Math.floor((r.level - 1) / 5) * 5 + 1;
@@ -752,7 +743,7 @@ function restedBlock(c) {
 
 function travelBlock(c) {
   const t = c.travel;
-  if (!t) return `<div class="empty">No flights or corpse runs recorded yet. Update LevelTrail, play a while and export again.</div>`;
+  if (!t) return `<div class="empty">No flights or corpse runs recorded yet. Update Bonanza, play a while and export again.</div>`;
   const total = (+t.flight || 0) + (+t.ghost || 0);
   const share = c.online ? pct(total, c.online) : 0;
   const byL = t.byLevel ? Object.keys(t.byLevel).map(Number).filter(isFinite).sort((a, b) => b - a).slice(0, 8) : [];
@@ -767,7 +758,7 @@ function questBlock(c, S) {
   const max = Math.max(1, ...by.map(l => +q.byLevel[l] || +q.byLevel[String(l)] || 0));
   const qxp = S.xs ? +S.xs.quest || 0 : 0;
   return `<div class="mini"><div><div class="l">Quests completed</div><div class="v">${num(q.completed)}</div></div><div><div class="l">Quest log</div><div class="v">${num(q.log)}<span class="small"> / 20</span></div><div class="small">${num(q.logComplete)} ready to turn in</div></div><div><div class="l">XP per quest</div><div class="v">${by.length && qxp ? num(Math.round(qxp / by.reduce((a, l) => a + (+q.byLevel[l] || +q.byLevel[String(l)] || 0), 0))) : "–"}</div></div></div>
-    ${by.length ? `<div class="bars">${by.slice(-10).reverse().map(l => { const n = +q.byLevel[l] || +q.byLevel[String(l)] || 0; return barRow(`Level ${l}`, n, max, `${n} quests`); }).join("")}</div>` : `<p class="small">No quests per level yet. Update LevelTrail, turn in a few quests and export again.</p>`}`;
+    ${by.length ? `<div class="bars">${by.slice(-10).reverse().map(l => { const n = +q.byLevel[l] || +q.byLevel[String(l)] || 0; return barRow(`Level ${l}`, n, max, `${n} quests`); }).join("")}</div>` : `<p class="small">No quests per level yet. Update Bonanza, turn in a few quests and export again.</p>`}`;
 }
 
 function profBlock(c) {
@@ -800,7 +791,7 @@ function talentBlock(c) {
   const spent = trees.reduce((a, t) => a + (+t.points || 0), 0) || list.reduce((a, t) => a + (+t.rank || 0), 0);
   const expected = Math.max(0, (+c.level || 0) - 9);
   const unspent = c.unspent != null ? +c.unspent : Math.max(0, expected - spent);
-  if (!trees.length && !list.length) return `<div class="empty">${c.level < 10 ? "Talents start at level 10." : "Update LevelTrail to see your talents."}</div>`;
+  if (!trees.length && !list.length) return `<div class="empty">${c.level < 10 ? "Talents start at level 10." : "Update Bonanza to see your talents."}</div>`;
   const max = Math.max(1, ...trees.map(t => +t.points || 0));
   return `${unspent > 0 ? `<p class="warn" style="margin:0 0 10px"><b>${unspent} talent point${unspent === 1 ? "" : "s"} not spent.</b> Press N in game.</p>` : `<p class="small good" style="margin:0 0 10px">All ${spent} talent points spent.</p>`}
     ${trees.length ? `<div class="bars">${trees.map(t => barRow(esc(t.name || "Tree"), +t.points || 0, max, `${num(t.points)} points`)).join("")}</div>` : ""}
@@ -847,7 +838,7 @@ function sessionRecap(c) {
 function dungeonBlock(c) {
   const d = arr(c.dungeons);
   const run = c.dungeonRun;
-  if (!d.length) return `<div class="empty">${run ? `Running: ${esc(run.name)} since ${esc(run.date)}. ` : ""}No finished dungeon visit yet. Update LevelTrail if you have, visits are recorded from then on.</div>`;
+  if (!d.length) return `<div class="empty">${run ? `Running: ${esc(run.name)} since ${esc(run.date)}. ` : ""}No finished dungeon visit yet. Update Bonanza if you have, visits are recorded from then on.</div>`;
   const qRate = (c.pace && +c.pace.xpPerHour) || (arr(c.zones).length ? (() => { const t = arr(c.zones).reduce((a, z) => a + (+z.time || 0), 0), x = arr(c.zones).reduce((a, z) => a + (+z.xp || 0), 0); return xph(x, t); })() : null);
   const by = {};
   d.forEach(r => { const b = by[r.name] = by[r.name] || { n: 0, min: 0, xp: 0, copper: 0, loot: 0, deaths: 0 }; b.n++; b.min += +r.minutes || 0; b.xp += +r.xp || 0; b.copper += +r.copper || 0; b.loot += +r.loot || 0; b.deaths += +r.deaths || 0; });
@@ -882,12 +873,12 @@ const CMP_COL = ["#c08a2a", "#4a86e0", "#2aa880"];
 const CMP_SHAPE = ["circle", "square", "triangle"];
 function compareCands() {
   if (demoMode && current === "demo") return [{ id: "demo", c: DEMO }, { id: "demo-alt", c: DEMO_ALT }];
-  return charsByLevel().map(id => ({ id, c: chars[id] }));
+  return Object.keys(chars).sort((a, b) => (chars[b].level || 0) - (chars[a].level || 0)).map(id => ({ id, c: chars[id] }));
 }
 // The picked characters: slot 1 starts with the character on screen, slot 2 with the next one;
 // slot 3 is optional ("" = none). Picks are kept while the same character is on screen.
-function comparePicks(cands = compareCands()) {
-  const ids = cands.map(x => x.id);
+function comparePicks() {
+  const cands = compareCands(), ids = cands.map(x => x.id);
   if (compareFor !== current || !compareIds) {
     compareFor = current;
     const first = ids.includes(current) ? current : ids[0];
@@ -898,21 +889,23 @@ function comparePicks(cands = compareCands()) {
   return compareIds.map((id, slot) => ({ id, slot })).filter(x => x.id && !seen.has(x.id) && seen.add(x.id))
     .map(x => ({ ...x, c: cands.find(y => y.id === x.id).c }));
 }
-function cmpMarker(shape, x, y, col, title, withRing = true) {
+function cmpMarker(shape, x, y, col, title) {
   const t = title ? `<title>${esc(title)}</title>` : "";
-  const ring = withRing ? `stroke="#14110d" stroke-width="2"` : "";
+  const ring = `stroke="#14110d" stroke-width="2"`;
   if (shape === "square") return `<rect x="${x - 4.5}" y="${y - 4.5}" width="9" height="9" rx="1.5" fill="${col}" ${ring}>${t}</rect>`;
   if (shape === "triangle") return `<polygon points="${x},${y - 5.5} ${x + 5.5},${y + 4.5} ${x - 5.5},${y + 4.5}" fill="${col}" ${ring}>${t}</polygon>`;
   return `<circle cx="${x}" cy="${y}" r="4.5" fill="${col}" ${ring}>${t}</circle>`;
 }
 function cmpKey(slot) {
-  return `<svg class="cmpkey" viewBox="0 0 12 12" aria-hidden="true">${cmpMarker(CMP_SHAPE[slot], 6, 6, CMP_COL[slot], "", false)}</svg>`;
+  const sh = CMP_SHAPE[slot];
+  const inner = sh === "square" ? `<rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="${CMP_COL[slot]}"/>` : sh === "triangle" ? `<polygon points="6,0.5 11.5,10.5 0.5,10.5" fill="${CMP_COL[slot]}"/>` : `<circle cx="6" cy="6" r="5" fill="${CMP_COL[slot]}"/>`;
+  return `<svg class="cmpkey" viewBox="0 0 12 12" aria-hidden="true">${inner}</svg>`;
 }
+const fullSplits = c => arr(c.splits).filter(s => s && s.level != null && s.dur != null && !s.partial);
 // Time per level of every picked character on one axis: a line per character, gaps where a
 // level was not fully tracked. Native tooltips per point and per level column.
-// pts: per pick, level -> duration of its fully tracked levels.
-function compareChart(picks, pts) {
-  const series = picks.map((p, i) => ({ ...p, pts: pts[i] })).filter(p => p.pts.size);
+function compareChart(picks) {
+  const series = picks.map(p => ({ ...p, pts: new Map(fullSplits(p.c).map(s => [+s.level, +s.dur])) })).filter(p => p.pts.size);
   if (!series.length) return `<div class="empty">No fully tracked level yet for these characters.</div>`;
   const levels = [...new Set(series.flatMap(p => [...p.pts.keys()]))].sort((a, b) => a - b);
   const lo = levels[0], hi = levels[levels.length - 1];
@@ -940,19 +933,21 @@ function compareChart(picks, pts) {
   return `${legend}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label)}">${g}</svg>
     <details><summary>Per level</summary><div class="tblwrap" style="max-height:300px"><table><thead><tr><th>Level</th>${series.map(p => `<th class="num">${esc(p.c.name || "?")}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
-function xpSplit(xs) {
+function xpSplit(c) {
+  const xs = c.xpSources;
   if (!xs) return null;
-  const src = xpSources(xs).filter(s => s[1] > 0);
+  const src = [["Quests", +xs.quest || 0, "var(--quest)"], ["Kills", +xs.kill || 0, "var(--kill)"], ["Exploration", +xs.explore || 0, "var(--explore)"]];
+  src.push(["Other", Math.max(0, (+xs.total || 0) - src.reduce((a, s) => a + s[1], 0)), "var(--other)"]);
   const sum = src.reduce((a, s) => a + s[1], 0);
   if (!sum) return null;
-  return `<div class="cmpsrc" aria-hidden="true">${src.map(s => `<span style="width:${s[1] / sum * 100}%;background:${s[2]}"></span>`).join("")}</div><span class="small">${src.map(s => `${s[0]} ${pct(s[1], sum)} %`).join(" · ")}</span>`;
+  return `<div class="cmpsrc" aria-hidden="true">${src.filter(s => s[1] > 0).map(s => `<span style="width:${s[1] / sum * 100}%;background:${s[2]}"></span>`).join("")}</div><span class="small">${src.filter(s => s[1] > 0).map(s => `${s[0]} ${pct(s[1], sum)} %`).join(" · ")}</span>`;
 }
-function compareBody(cands) {
-  const picks = comparePicks(cands);
+function compareBody() {
+  const picks = comparePicks();
   if (picks.length < 2) return `<div class="empty">Pick two different characters.</div>`;
   const S = picks.map(p => stats(p.c));
   // levels every picked character has fully tracked: the fair comparison
-  const sets = S.map(s => new Map(s.full.map(x => [+x.level, +x.dur])));
+  const sets = picks.map(p => new Map(fullSplits(p.c).map(s => [+s.level, +s.dur])));
   const common = [...sets[0].keys()].filter(L => sets.every(m => m.has(L))).sort((a, b) => a - b);
   const sumCommon = m => common.reduce((a, L) => a + m.get(L), 0);
   const best = (vals, low) => { const ok = vals.filter(v => v != null); if (ok.length < 2) return null; return low ? Math.min(...ok) : Math.max(...ok); };
@@ -961,28 +956,29 @@ function compareBody(cands) {
   const lastSplit = s => s.splits.length ? s.splits[s.splits.length - 1] : null;
   const played = S.map(s => { const l = lastSplit(s); return l && l.online != null ? +l.online : null; });
   const avg = S.map(s => s.full.length ? s.recorded / s.full.length : null);
-  const xphr = S.map(paceRate);
+  const xphr = S.map(s => s.p && (s.p.xpPerHour || s.p.sessionXpPerHour) ? +(s.p.xpPerHour || s.p.sessionXpPerHour) : null);
   const head = `<tr><th scope="col"><span class="sr-only">Value</span></th>${picks.map(p => `<th scope="col" class="num">${cmpKey(p.slot)}<span style="color:${CLASS_COLOR[p.c.class] || "inherit"}">${esc(p.c.name || "?")}</span><div class="small" style="font-weight:400">${esc(className(p.c.class))}</div></th>`).join("")}</tr>`;
   const rows = [
     row("Level", picks.map(p => +p.c.level || 0), v => esc(v)),
     row("Tracked time", picks.map(p => p.c.online != null ? +p.c.online : null), v => dur(v, true)),
-    `<tr><th scope="row">Played to current level <span class="small">at the last ding, since LevelTrail was installed</span></th>${picks.map((p, i) => `<td class="num">${played[i] != null ? dur(played[i], true) : "–"}${p.c.firstLevel > 1 ? ` <span class="small">from level ${esc(p.c.firstLevel)}</span>` : ""}</td>`).join("")}</tr>`,
+    `<tr><th scope="row">Played to current level <span class="small">at the last ding, since Bonanza was installed</span></th>${picks.map((p, i) => `<td class="num">${played[i] != null ? dur(played[i], true) : "–"}${p.c.firstLevel > 1 ? ` <span class="small">from level ${esc(p.c.firstLevel)}</span>` : ""}</td>`).join("")}</tr>`,
     common.length ? row(`Levels ${common[0]}–${common[common.length - 1]}`, sets.map(sumCommon), v => dur(v, true), true, `${common.length} level${common.length === 1 ? "" : "s"} all of them tracked`) : "",
     row("Avg. time per level", avg, v => dur(v, true), true, "fully tracked levels"),
     row("Fastest level", S.map(s => s.fastest ? +s.fastest.dur : null), v => dur(v, true), true),
     row("XP per hour", xphr, v => num(v), false),
     row("Deaths", S.map(s => +s.deathCount || 0), v => num(v), true),
     row("Gold", picks.map(p => p.c.copper != null ? +p.c.copper : null), v => gold(v, true)),
-    `<tr><th scope="row">XP sources</th>${S.map(s => `<td>${xpSplit(s.xs) || "–"}</td>`).join("")}</tr>`,
+    `<tr><th scope="row">XP sources</th>${picks.map(p => `<td>${xpSplit(p.c) || "–"}</td>`).join("")}</tr>`,
   ].join("");
   return `<div class="tblwrap"><table class="cmptbl"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
-    <h3 style="margin:18px 0 6px;font-size:15px">Time per level</h3>${compareChart(picks, sets)}`;
+    <h3 style="margin:18px 0 6px;font-size:15px">Time per level</h3>${compareChart(picks)}`;
 }
-function compareBlock(cands) {
-  comparePicks(cands);
+function compareBlock() {
+  const cands = compareCands();
+  comparePicks();
   const opts = (slot) => (slot === 2 ? `<option value="">none</option>` : "") + cands.map(x => `<option value="${esc(x.id)}"${compareIds[slot] === x.id ? " selected" : ""}>${esc(x.c.name || "?")} ${esc(x.c.level)}</option>`).join("");
   const sel = [0, 1, 2].slice(0, cands.length > 2 ? 3 : 2).map(i => `<label>${cmpKey(i)}<span>${["First", "Second", "Third"][i]}</span><select data-cmp="${i}">${opts(i)}</select></label>`).join("");
-  return `<div class="cmpsel">${sel}</div><div id="cmpBody">${compareBody(cands)}</div>`;
+  return `<div class="cmpsel">${sel}</div><div id="cmpBody">${compareBody()}</div>`;
 }
 
 /* ---------- share card ---------- */
@@ -1044,9 +1040,9 @@ function drawCard(c, S) {
     ctx.fillStyle = "#8d97a5"; ctx.font = `400 22px ${F}`; ctx.fillText("Splits appear after the next level-up.", cx, cy + 80);
   }
   ctx.fillStyle = "#e0b45a"; ctx.font = `700 22px ${F}`; ctx.textAlign = "right";
-  ctx.fillText("LevelTrail · bencepo.github.io", W - 60, H - 44); ctx.textAlign = "left";
+  ctx.fillText("Bonanza · bencepo.github.io", W - 60, H - 44); ctx.textAlign = "left";
   if (LOGO.complete && LOGO.naturalWidth) ctx.drawImage(LOGO, W - 140, 44, 84, 84);
-  cv.setAttribute("aria-label", "Share image: " + shareText(c, S, tz).replace(/\n/g, ". "));
+  cv.setAttribute("aria-label", "Share image: " + shareText(c, S).replace(/\n/g, ". "));
 }
 // Longest text that fits into maxW at the current canvas font, cut with an ellipsis.
 function fitText(ctx, text, maxW) {
@@ -1055,22 +1051,23 @@ function fitText(ctx, text, maxW) {
   while (text.length > 1 && ctx.measureText(text + "…").width > maxW) text = text.slice(0, -1);
   return text + "…";
 }
+const paceRate = S => S.p && (+S.p.xpPerHour || +S.p.sessionXpPerHour) || null;
 // Zones with the most online time, with XP per hour where there is enough time to rate them.
 function topZones(c, n) {
   return arr(c.zones).filter(z => z && z.zone && +z.time > 0).sort((a, b) => (+b.time || 0) - (+a.time || 0)).slice(0, n)
     .map(z => ({ zone: String(z.zone), time: +z.time, rate: xph(+z.xp || 0, +z.time) }));
 }
-function shareText(c, S, tz = topZones(c, 3)) {
+function shareText(c, S) {
   const name = hideName ? `Level ${c.level} ${className(c.class)}` : `${c.name}, level ${c.level} ${raceName(c.race)} ${className(c.class)}`;
   const lines = [`${name} (WoW Forever)`, `Tracked time: ${dur(c.online)}`];
   if (S.avg5) lines.push(`Last ${S.n5} level${S.n5 > 1 ? "s" : ""}: ${dur(S.avg5)} each on average`);
   if (S.fastest) lines.push(`Fastest level: ${S.fastest.level} in ${dur(S.fastest.dur)}`);
-  const rate = paceRate(S);
-  if (rate) lines.push(`Pace: ${num(rate)} XP per hour`);
+  if (paceRate(S)) lines.push(`Pace: ${num(paceRate(S))} XP per hour`);
+  const tz = topZones(c, 3);
   if (tz.length) lines.push(`Top zones: ${tz.map(z => `${z.zone} (${dur(z.time, true)})`).join(", ")}`);
   lines.push(`Deaths: ${num(S.deathCount)}`);
   if (c.libraryBooks) lines.push(`Library books: ${c.libraryBooks.count}/${c.libraryBooks.total}`);
-  lines.push(`Tracked with LevelTrail: ${location.origin + location.pathname}`);
+  lines.push(`Tracked with Bonanza: ${location.origin + location.pathname}`);
   return lines.join("\n");
 }
 
@@ -1151,7 +1148,7 @@ $("view").addEventListener("click", async ev => {
   if (t.id === "delChar") { delete chars[current]; save(chars); current = Object.keys(chars)[0] || null; render(); return; }
   if (!c) return;
   if (t.id === "dlCard") {
-    const a = document.createElement("a"); a.download = `leveltrail-${(hideName ? "run" : c.name || "run").toLowerCase()}-${c.level}.png`;
+    const a = document.createElement("a"); a.download = `bonanza-${(hideName ? "run" : c.name || "run").toLowerCase()}-${c.level}.png`;
     a.href = $("card").toDataURL("image/png"); a.click(); $("shareMsg").textContent = "Saved.";
   } else if (t.id === "copyCard") {
     const out = $("shareMsg");
