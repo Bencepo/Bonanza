@@ -4,7 +4,7 @@ describe("Bonanza", function()
 	local ns, env, T
 
 	before_each(function()
-		ns, env = wow.Load("Bonanza", { "Bonanza.lua" }, function(e)
+		ns, env = wow.Load("Bonanza", { "SpotsData.lua", "Farm.lua", "Share.lua", "FarmUI.lua", "Bonanza.lua" }, function(e)
 			e.BonanzaDB = {}
 		end)
 		T = ns.test
@@ -28,7 +28,7 @@ describe("Bonanza", function()
 			local order = T.lineOrder()
 			assert.equal("pace", order[1])
 			assert.equal("level", order[2])
-			assert.equal(6, #order)
+			assert.equal(8, #order)
 		end)
 		it("moves a line and stops at the ends", function()
 			T.hudSettings().order = {}
@@ -36,9 +36,9 @@ describe("Bonanza", function()
 			assert.equal("onLevel", T.lineOrder()[1])
 			T.moveLine("onLevel", -1)
 			assert.equal("onLevel", T.lineOrder()[1])
-			local last = T.lineOrder()[6]
+			local last = T.lineOrder()[8]
 			T.moveLine(last, 1)
-			assert.equal(last, T.lineOrder()[6])
+			assert.equal(last, T.lineOrder()[8])
 		end)
 		it("snaps the nearest edge within range and says which one", function()
 			-- edges: bottom 100, top 180; a frame top at 95 is 5 below the bottom edge

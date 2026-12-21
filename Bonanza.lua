@@ -16,6 +16,7 @@ local ADDON, ns = ...
 ns = ns or {}
 local VERSION = 9 -- data version
 local BUG_URL = "https://github.com/Bencepo/Bonanza/issues/new/choose"
+ns.BUG_URL = BUG_URL
 local GetMetadata = C_AddOns.GetAddOnMetadata
 
 -- Item and money functions live in C_Item / C_CurrencyInfo on current clients. The old
@@ -2020,6 +2021,8 @@ local HUD_LINES = {
   { key = "pace", label = "Pace (XP per hour)" },
   { key = "next", label = "Time to the next level" },
   { key = "cap", label = "Time to the level cap" },
+  { key = "farm", label = "Farming: gold and XP per hour" },
+  { key = "spot", label = "Farming: respawn at this spot" },
 }
 local HUD_KNOWN = {}
 for _, l in ipairs(HUD_LINES) do HUD_KNOWN[l.key] = true end
@@ -2119,6 +2122,18 @@ do
       elseif all or lineOn("next") then
         hudByKey.next = "Time to level: after the first full level"
       end
+    end
+    local Farm = ns.Farm
+    if Farm and (all or lineOn("farm")) then
+      local okF, r = pcall(Farm.Rates, Farm.session())
+      if okF and r and r.gph then
+        hudByKey.farm = ("Farming: %s/h, %s XP/h"):format(ns.FarmUI.money(r.gph, true), ns.FarmUI.num(r.xph))
+      end
+    end
+    if Farm and (all or lineOn("spot")) then
+      local _, spot = Farm.CurrentSpot()
+      local resp, nS = Farm.Respawn(spot)
+      if resp then hudByKey.spot = "Respawn here: " .. ns.FarmUI.respawnText(resp, nS) end
     end
     local n = 0
     for _, key in ipairs(lineOrder()) do
@@ -2524,6 +2539,9 @@ local function showOptions()
   local export = win:Button("Export", 100, function() SlashCmdList["BONANZA"]("") end,
     "Opens the export for the web viewer at bencepo.github.io/leveltrail.")
   export:SetPoint("TOPLEFT", reset, "BOTTOMLEFT", 0, -8)
+  local farm = win:Button("Farm window", 110, function() ns.FarmUI.Toggle() end,
+    "Loot, gold and XP per hour, respawns and farm spots for your level. Also /bz or right-click on the minimap button.")
+  farm:SetPoint("LEFT", export, "RIGHT", 8, 0)
   optionsWin = win
   win:Show()
 end
@@ -2570,13 +2588,14 @@ end
 
 local minimapButton
 
--- Left-click: settings, like every Bencepo addon. Right-click: export. Shift-click: tracker on/off.
+-- Left-click: settings, like every Bencepo addon. Right-click: farm window. Shift-click: tracker on/off.
 local function minimapClick(button)
   if IsShiftKeyDown and IsShiftKeyDown() then
     local okH, errH = pcall(hudToggle)
     if not okH then print("|cffff5555Bonanza: tracker failed:|r " .. tostring(errH)) end
   elseif button == "RightButton" then
-    SlashCmdList["BONANZA"]("")
+    local okF, errF = pcall(ns.FarmUI.Toggle)
+    if not okF then print("|cffff5555Bonanza: farm window failed:|r " .. tostring(errF)) end
   else
     local okO, errO = pcall(showOptions)
     if not okO then print("|cffff5555Bonanza: options failed:|r " .. tostring(errO)) end
@@ -2591,7 +2610,7 @@ local function minimapTooltip(tip)
   end
   tip:AddLine(" ")
   tip:AddLine("Left-click: settings", 0.6, 0.8, 1)
-  tip:AddLine("Right-click: export for bencepo.github.io/leveltrail", 0.6, 0.8, 1)
+  tip:AddLine("Right-click: farm window (loot, gold per hour, spots)", 0.6, 0.8, 1)
   tip:AddLine("Shift-click: tracker window on/off", 0.6, 0.8, 1)
   tip:AddLine("Drag: move. Hide it in the settings.", 0.6, 0.8, 1)
 end
@@ -2667,8 +2686,6 @@ end
 
 SLASH_BONANZA1 = "/trail"
 SLASH_BONANZA2 = "/lt"
-SLASH_BONANZA3 = "/bonanza"
-SLASH_BONANZA4 = "/bz"
 SlashCmdList["BONANZA"] = function(msg)
   msg = (msg or ""):lower():match("^%s*(.-)%s*$")
   if msg == "hud" then
@@ -2714,7 +2731,7 @@ SlashCmdList["BONANZA"] = function(msg)
       ", " .. tostring(o.rec.date) .. ". Paste it into the web viewer: it is added to this character's history.")
     return
   elseif msg == "help" then
-    print("|cff7fbf3f" .. TITLE .. "|r /trail: export window, /trail chat: summary in chat, /trail session: this session so far, /trail hud: tracker window on/off, /trail options: tracker options, /trail minimap: minimap button on/off, /trail bug: report a bug, /trail old: export an older record of this character")
+    print("|cff7fbf3f" .. TITLE .. "|r /trail: export window, /trail chat: summary in chat, /trail session: this session so far, /trail hud: tracker window on/off, /trail options: tracker options, /trail minimap: minimap button on/off, /trail bug: report a bug, /trail old: export an older record of this character. Farming: /bz help")
     return
   end
   -- export and chat summary: refresh the parts that only load with their window open, then everything
@@ -2748,6 +2765,35 @@ SlashCmdList["BONANZA"] = function(msg)
   local others = otherRecords()
   if #others > 0 then
     print("|cff7fbf3fBonanza:|r " .. #others .. " older record(s) of this character found. Type /trail old to export them for the web viewer.")
+  end
+end
+
+-- /bonanza and /bz: the farm window; its own words, everything else goes to /trail.
+SLASH_BONANZAFARM1 = "/bonanza"
+SLASH_BONANZAFARM2 = "/bz"
+SlashCmdList["BONANZAFARM"] = function(msg)
+  local m = (msg or ""):lower():match("^%s*(.-)%s*$")
+  local FarmUI, Farm = ns.FarmUI, ns.Farm
+  if m == "" or m == "farm" or m == "loot" then
+    FarmUI.Toggle()
+  elseif m == "spots" then
+    FarmUI.Toggle("spots")
+  elseif m == "reset" or m == "new" then
+    Farm.ResetSession()
+    print("|cff7fbf3fBonanza:|r new farming session started.")
+  elseif m == "pause" then
+    local paused = not Farm.session().paused
+    Farm.SetPaused(paused)
+    print("|cff7fbf3fBonanza:|r farming session " .. (paused and "paused." or "running."))
+  elseif m == "share" then
+    ns.Share.Set(not ns.Share.Enabled())
+    print("|cff7fbf3fBonanza:|r spot sharing " .. (ns.Share.Enabled() and "on." or "off."))
+  elseif m == "export" then
+    SlashCmdList["BONANZA"]("")
+  elseif m == "help" then
+    print("|cff7fbf3f" .. TITLE .. "|r /bz: farm window, /bz spots: spots for your level, /bz reset: new farming session, /bz pause, /bz share: spot sharing on/off, /bz export: export for the web viewer. Leveling: /trail help")
+  else
+    SlashCmdList["BONANZA"](msg)
   end
 end
 

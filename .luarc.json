@@ -38,6 +38,12 @@
     "NUM_TOTAL_EQUIPPED_BAG_SLOTS",
     "SlashCmdList",
     "UISpecialFrames",
+    "ITEM_QUALITY_COLORS",
+    "UiMapPoint",
+    "StaticPopupDialogs",
+    "StaticPopup_Show",
+    "YES",
+    "NO",
     "UnitCharacterPoints",
     "VendorFloor_Ledger"
   ]

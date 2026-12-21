@@ -1,0 +1,198 @@
+local wow = require("tests.helpers.wow")
+
+describe("Bonanza farming", function()
+	local ns, env, Farm, Share, FarmUI
+
+	before_each(function()
+		ns, env = wow.Load("Bonanza", { "SpotsData.lua", "Farm.lua", "Share.lua", "FarmUI.lua", "Bonanza.lua" }, function(e)
+			e.BonanzaDB = {}
+			e.mapID = 1411
+			e.sub = "Skull Rock"
+			e.C_Map = {
+				GetBestMapForUnit = function() return e.mapID end,
+				GetPlayerMapPosition = function() return { GetXY = function() return 0.55, 0.10 end } end,
+				GetMapInfo = function(id) return { name = "Map " .. id } end,
+			}
+			e.GetSubZoneText = function() return e.sub end
+			e.GetZoneText = function() return "Durotar" end
+			e.GetServerTime = function() return e.now end
+			e.strsplit = function(sep, s)
+				local out = {}
+				for part in (s .. sep):gmatch("(.-)" .. sep:gsub("%-", "%%-")) do out[#out + 1] = part end
+				return (table.unpack or unpack)(out)
+			end
+		end)
+		Farm, Share, FarmUI = ns.Farm, ns.Share, ns.FarmUI
+		Farm.test.setNow(function() return env.now end)
+	end)
+
+	local function guid(npc, spawnTime)
+		-- low 23 bits of the spawn UID hold the spawn time
+		local low = spawnTime % 8388608
+		return ("Creature-0-5250-0-12-%d-00%08X"):format(npc, low)
+	end
+
+	it("reads the spawn time from a creature GUID", function()
+		local npc, layer, spawn = Farm.parseGUID(guid(3197, env.now - 40))
+		assert.equal(3197, npc)
+		assert.equal("12", layer)
+		assert.equal(env.now - 40, Farm.spawnTime(spawn, env.now))
+		assert.is_nil(Farm.parseGUID("Player-1-0000ABCD"))
+	end)
+
+	it("counts loot, coins and kills of a loot window for the session and the spot", function()
+		env.items[2589] = { name = "Linen Cloth", sell = 13 }
+		env.GetNumLootItems = function() return 1 end
+		env.GetLootSlotLink = function() return "|Hitem:2589::|h[Linen Cloth]|h" end
+		env.GetLootSlotInfo = function() return nil, "Linen Cloth", 3 end
+		env.GetLootSourceInfo = function() return guid(3197, env.now - 300), 3 end
+		env.money = 1000
+		Farm.test.onLootOpened()
+		env.money = 1250
+		Farm.test.onMoney()
+		Farm.test.onLootSlotCleared(1)
+		Farm.test.onLootClosed()
+		local s = Farm.session()
+		assert.equal(250, s.copper)
+		assert.equal(3, s.items[2589])
+		assert.equal(1, s.kills)
+		local key, spot = Farm.CurrentSpot()
+		assert.equal("1411|Skull Rock", key)
+		assert.equal(250, spot.copper)
+		assert.equal(3, spot.items[2589])
+		-- the same corpse looted again is no second kill
+		Farm.test.onLootOpened()
+		assert.equal(1, Farm.session().kills)
+		local r = Farm.Rates(s)
+		assert.equal(250 + 3 * 13, r.gold)
+	end)
+
+	it("values items at the auction price when it is higher, gear at the vendor price", function()
+		env.items[2589] = { name = "Linen Cloth", sell = 13 }
+		env.items[100] = { name = "Sword", sell = 50, classID = 2 }
+		env.VendorFloorDB = { prices = { ["2589:5:0:0"] = { [20000] = 100, [20001] = 120, [20002] = 140 },
+			["100:20:0:0"] = { [20000] = 9999 } } }
+		local v, src = Farm.ItemPrice(2589)
+		assert.equal(120, v)
+		assert.equal("ah", src)
+		assert.equal(50, (Farm.ItemPrice(100)))
+		Farm.SetSetting("valueAt", "vendor")
+		assert.equal(13, (Farm.ItemPrice(2589)))
+	end)
+
+	it("counts farming time only while something happens", function()
+		Farm.activity()
+		for _ = 1, 10 do env.now = env.now + 1; Farm.Tick() end
+		assert.equal(9, Farm.session().active) -- the first tick only starts the clock
+		env.now = env.now + 200
+		Farm.Tick()
+		for _ = 1, 5 do env.now = env.now + 1; Farm.Tick() end
+		assert.equal(9, Farm.session().active)
+		Farm.SetPaused(true)
+		Farm.activity()
+		for _ = 1, 5 do env.now = env.now + 1; Farm.Tick() end
+		assert.equal(9, Farm.session().active)
+	end)
+
+	it("measures respawns from deaths and new spawns and flags a hyperspawn", function()
+		local key = Farm.CurrentSpot()
+		for i = 1, 3 do
+			local died = env.now
+			Farm.test.deaths[key] = Farm.test.deaths[key] or {}
+			Farm.test.deaths[key][3197] = { died }
+			env.now = env.now + 30
+			Farm.pairRespawn(key, 3197, died + 20 + i, "12", true)
+		end
+		local spot = Farm.db().spots[key]
+		local resp, n = Farm.Respawn(spot)
+		assert.equal(22, resp)
+		assert.equal(3, n)
+		assert.is_true(Farm.IsHyper(resp, n))
+		Farm.SetSetting("hyperSec", 15)
+		assert.is_false(Farm.IsHyper(resp, n))
+	end)
+
+	it("pairs a death seen on a nameplate with the next mob of that kind", function()
+		env.UnitCanAttack = function() return true end
+		env.UnitIsPlayer = function() return false end
+		env.UnitCreatureType = function() return "Humanoid" end
+		env.UnitIsTapDenied = function() return false end
+		env.UnitLevel = function() return 10 end
+		local units = {}
+		env.UnitGUID = function(u) return units[u].guid end
+		env.UnitIsDead = function(u) return units[u].dead end
+		units.nameplate1 = { guid = guid(3197, env.now - 500), dead = false }
+		Farm.test.onPlateAdded("nameplate1")
+		units.nameplate1.dead = true
+		Farm.test.onPlateRemoved("nameplate1")
+		assert.equal(1, Farm.session().kills)
+		env.now = env.now + 25
+		units.nameplate2 = { guid = guid(3197, env.now - 5), dead = false }
+		Farm.test.onPlateAdded("nameplate2")
+		local resp, n = Farm.Respawn(Farm.db().spots["1411|Skull Rock"])
+		assert.equal(20, resp)
+		assert.equal(1, n)
+	end)
+
+	it("sends a spot and reads it back", function()
+		local spot = Farm.spotRec("1411|Skull Rock")
+		spot.active, spot.copper, spot.xp, spot.x, spot.y = 1800, 50000, 20000, 55.2, 10.4
+		spot.mobs[3197] = { name = "Burning Blade Fanatic", kills = 40, min = 9, max = 11 }
+		spot.samples = { { 20 }, { 25 }, { 30 } }
+		local msg = Share.Encode("1411|Skull Rock", spot)
+		assert.truthy(msg)
+		assert.truthy(#msg <= 250)
+		local key, d = Share.Decode(msg)
+		assert.equal("1411|Skull Rock", key)
+		assert.equal(25, d.resp)
+		assert.equal(3, d.n)
+		assert.equal(100000, d.gph)
+		assert.equal(40000, d.xph)
+		assert.equal(9, d.lo)
+		assert.equal(11, d.hi)
+		assert.equal(55.2, d.x)
+		assert.equal("Burning Blade Fanatic", d.mob)
+		assert.is_nil(Share.Decode("1P x;y"))
+		-- too little farmed: nothing sent
+		local small = Farm.spotRec("1411|Other")
+		small.active = 60
+		assert.is_nil(Share.Encode("1411|Other", small))
+	end)
+
+	it("takes other players' spots only with sharing on and merges them", function()
+		env.Ambiguate = function(s) return s end
+		local msg = "1P " .. table.concat({ "137", "Beren's Peril", "a", "5", "", "", "i", "l", "", "", "1e", "Ghoul" }, ";")
+		Share.OnMessage(msg, "Other")
+		assert.is_nil(next(Farm.db().shared))
+		Farm.SetSetting("share", true)
+		Share.OnMessage(msg, "Other")
+		Share.OnMessage(msg, "Tester") -- own messages are ignored
+		local e = Farm.db().shared["1411|Beren's Peril"]
+		assert.truthy(e)
+		local sum = Share.Summary(e)
+		assert.equal(10, sum.resp)
+		assert.equal(1, sum.players)
+		assert.equal(18, sum.lo)
+	end)
+
+	it("lists spots for the player's level, hyperspawns first", function()
+		local spot = Farm.spotRec("1411|Skull Rock")
+		spot.active = 600
+		spot.mobs[3197] = { name = "Fanatic", kills = 10, min = 9, max = 11 }
+		spot.samples = { { 20 }, { 22 }, { 24 } }
+		local rows = FarmUI.SpotsFor(10, 3, "respawn", false)
+		assert.equal("own", rows[1].source)
+		for _, r in ipairs(rows) do
+			assert.truthy((r.lo or 0) <= 13 and (r.hi or 99) >= 7)
+		end
+		local all = FarmUI.SpotsFor(10, 3, "respawn", true)
+		assert.truthy(#all >= #ns.SPOTS + 1)
+	end)
+
+	it("formats money and numbers", function()
+		assert.equal("12g 34s", FarmUI.money(123456, true))
+		assert.equal("5s 6c", FarmUI.money(506, true))
+		assert.equal("1500", FarmUI.num(1500))
+		assert.equal("12.3k", FarmUI.num(12345))
+	end)
+end)

@@ -12,8 +12,10 @@ globals = {
 	"BonanzaSettings",
 	"SLASH_BONANZA1",
 	"SLASH_BONANZA2",
-	"SLASH_BONANZA3",
-	"SLASH_BONANZA4",
+	"SLASH_BONANZAFARM1",
+	"SLASH_BONANZAFARM2",
+	"BonanzaFarm",
+	"StaticPopupDialogs",
 	"SlashCmdList",
 	"Bonanza_OnCompartmentClick",
 }

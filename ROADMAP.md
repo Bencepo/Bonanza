@@ -34,7 +34,10 @@ Status as of 2026-12-02. Goal: the leveling tracker people install alongside Que
 ## Next: Bonanza farm spots
 
 - [x] Renamed LevelTrail to Bonanza on CurseForge, Wago and GitHub (Dec 2026); folder and saved data unchanged
-- [ ] Measure respawn intervals per spot via nameplates (combat log is closed to addons in Forever), per layer
-- [ ] Gold and XP per hour per spot; AH values from VendorFloor when installed, else vendor price
-- [ ] Spot window: best spots for the current level, seeded with the collected hyperspawn list
-- [ ] Share spot data over a hidden addon channel (opt-in), shared protocol with VendorFloor prices
+- [x] Measure respawn intervals per spot via nameplates (combat log is closed to addons in Forever); layer kept per sample
+- [x] Gold and XP per hour per spot and per session (MoneyLooter-like loot window); AH values from Auctionator or VendorFloor, else vendor price
+- [x] Spot window: best spots for the current level, seeded with the collected hyperspawn list (SpotsData.lua)
+- [x] Share spot data over a hidden addon channel (opt-in, channel BonanzaShare)
+- [ ] In-game test of the respawn measurement (GUID spawn time vs. first seen), then release
+- [ ] Web viewer: farm spots and sessions in the export
+- [ ] Respawn per layer in the spot list (samples already carry the layer)

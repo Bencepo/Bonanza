@@ -4,11 +4,11 @@
 
 **Website and live demo:** https://bencepo.github.io/leveltrail/
 
-## Coming next
+## Farming
 
-- **Farm spots by level.** The best places to grind gold and XP for your level, hyperspawns included.
-- **Live respawn rates.** Measured in game and shared between Bonanza users, per layer. Sharing will be opt-in.
-- **Gold and XP per hour per spot.** Valued at vendor prices, or at auction prices with VendorFloor installed.
+- **Loot tracker.** Coins and items looted, their value (auction price from Auctionator or VendorFloor, else vendor), gold, XP and kills per hour. Breaks do not count. `/bz`
+- **Respawns and hyperspawns.** Bonanza measures how fast mobs come back at the spot you farm (enemy nameplates on). 45 seconds or less marks a hyperspawn.
+- **Farm spots for your level.** Your spots, other Bonanza players' (sharing is opt-in) and a starting list of 48 known spots, sorted by respawn, gold or XP per hour. Click for a map pin.
 
 ## What it does
 

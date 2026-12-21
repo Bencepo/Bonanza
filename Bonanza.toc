@@ -1,20 +1,24 @@
 ## Interface: 16001
 ## Title: Bonanza
-## Notes: Bonanza (formerly LevelTrail): records your leveling run, level splits, XP and gold sources, deaths and dungeon runs. /trail or /bonanza shows the export for the web viewer at bencepo.github.io/leveltrail.
+## Notes: Bonanza (formerly LevelTrail): farm tracker with loot value, gold and XP per hour, measured respawns and hyperspawns per spot, farm spots for your level, plus your leveling run (level splits, deaths, dungeons). /bz: farm window, /trail: leveling export for bencepo.github.io/leveltrail.
 ## Author: Bencepo
 ## Version: @project-version@
 ## X-Website: https://bencepo.github.io/leveltrail/
 ## X-License: All Rights Reserved
 ## X-Curse-Project-ID: 1798692
 ## X-Wago-ID: n6VYm8Nd
-## SavedVariables: BonanzaDB, BonanzaSettings
+## SavedVariables: BonanzaDB, BonanzaSettings, BonanzaFarm
 ## IconTexture: Interface\AddOns\Bonanza\Icons\minimap
 ## AddonCompartmentFunc: Bonanza_OnCompartmentClick
-## OptionalDeps: VendorFloor, LevelTrail
+## OptionalDeps: VendorFloor, Auctionator, LevelTrail
 
 Libs\LibStub\LibStub.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
 Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
 Libs\BencepoUI\BencepoUI.lua
+SpotsData.lua
+Farm.lua
+Share.lua
+FarmUI.lua
 Bonanza.lua

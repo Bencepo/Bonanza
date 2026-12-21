@@ -23,7 +23,7 @@ jobs:
         run: |
           set +e
           luacheck() { docker run --rm -v "$PWD:/data" -w /data --entrypoint luacheck ghcr.io/lunarmodules/luacheck:v1.2.0 "$@"; }
-          luacheck Bonanza.lua --formatter plain --codes > luacheck.txt
+          luacheck Bonanza.lua SpotsData.lua Farm.lua Share.lua FarmUI.lua --formatter plain --codes > luacheck.txt
           code=$?
           cat luacheck.txt
           while IFS= read -r line; do
@@ -34,7 +34,7 @@ jobs:
               *) echo "::warning file=$file,line=$ln,col=$col::$msg" ;;
             esac
           done < luacheck.txt
-          luacheck Bonanza.lua --formatter default --no-color | tail -1 > summary.txt
+          luacheck Bonanza.lua SpotsData.lua Farm.lua Share.lua FarmUI.lua --formatter default --no-color | tail -1 > summary.txt
           echo "::notice title=luacheck::$(cat summary.txt) (exit $code)"
           exit $code
 

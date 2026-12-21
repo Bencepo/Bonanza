@@ -4,11 +4,11 @@ Bonanza (formerly LevelTrail, renamed Dec 2026): records a character's leveling 
 
 ## Layout
 
-- Renamed from LevelTrail (Dec 2026). Addon folder, `Bonanza.toc`/`Bonanza.lua`, SavedVariables `BonanzaDB`/`BonanzaSettings`. `/trail` and `/lt` still work, `/bonanza` and `/bz` too.
+- Renamed from LevelTrail (Dec 2026). Addon folder, `Bonanza.toc`/`Bonanza.lua`, SavedVariables `BonanzaDB`/`BonanzaSettings`. `/trail` and `/lt` open the export; `/bonanza` and `/bz` the farm window.
 - `LevelTrail/` is a transition folder shipped next to Bonanza (`.pkgmeta` move-folders): it only declares the old SavedVariables (`LevelTrailDB`, `LevelTrailSettings`). Bonanza lists it as an optional dependency and copies the data once at login (`moveFromLevelTrail`, flag `BonanzaSettings.movedFromLevelTrail`), then tells the player the folder can be deleted. Remove it from the repo and `.pkgmeta` a few months after the rename.
-- Planned (ROADMAP): farm spots and hyperspawns by level, measured respawn rates shared over a hidden addon channel, gold/XP per hour per spot (AH values from VendorFloor).
+- Farming (Dec 2026): `Farm.lua` (loot/coins/XP session, spots keyed map|subzone or map|~grid cell, respawn samples from nameplate deaths + creature GUID spawn time, prices Auctionator > VendorFloorDB > vendor), `Share.lua` (opt-in hidden channel "BonanzaShare", prefix "Bonanza", messages 1P/1Q/1A), `FarmUI.lua` (farm window: Session, Spots, Settings), `SpotsData.lua` (48 seed spots from the hyperspawn sheet). Saved in the account-wide `BonanzaFarm`. `/bonanza` and `/bz` open the farm window, `/trail` the export.
 
-- `Bonanza.lua`: everything in game (snapshot, level splits, XP sources, sessions, deaths, gold, zones, dungeon runs, library books, tracker window, export window, minimap button).
+- `Bonanza.lua`: the leveling run (snapshot, level splits, XP sources, sessions, deaths, gold, zones, dungeon runs, library books, tracker window, export window, minimap button).
 - `web/index.html`: the viewer; copy it to the site repo (`bencepo.github.io/leveltrail/`) on changes.
 - `tests/`: busted specs with a WoW mock. `ROADMAP.md`: what is done and what is next.
 - `Icons/minimap.tga`: in-game icon from the Bencepo logo family. `media/logo.png`: logo for CurseForge, Wago and the website (not packaged).
