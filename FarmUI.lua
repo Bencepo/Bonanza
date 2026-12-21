@@ -683,7 +683,8 @@ local function build()
   win = UI:CreateWindow({ title = "", hint = "", width = W, height = HEAD_H + BODY_H + TABS_H, theme = THEME,
     accent = THEME.accent, db = cfg, posKey = "farmPos",
     onShow = function() cfg.closed = nil; Share.AskOnce() end,
-    onHide = function() if not win:IsShown() then cfg.closed = true end end })
+    -- win is still nil while CreateWindow hides the new window: that hide is no closing
+    onHide = function() if win and not win:IsShown() then cfg.closed = true end end })
   if not cfg.farmPos then
     win:ClearAllPoints()
     win:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -220, -200)
