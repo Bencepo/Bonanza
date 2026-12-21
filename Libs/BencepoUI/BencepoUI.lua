@@ -376,6 +376,10 @@ local function listFrame(win)
 	list:EnableMouse(true)
 	flat(list, T.panel, T.accent)
 	list.rows = {}
+	-- the mouse wheel over the list or its rows scrolls a long list (list.scroll, set when it opens)
+	list.wheel = function(_, delta) if list.scroll then list.scroll(delta) end end
+	list:EnableMouseWheel(true)
+	list:SetScript("OnMouseWheel", list.wheel)
 	list:Hide()
 	win.list = list
 	return list
@@ -431,7 +435,7 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 					changed(list.win, list.set, row.value)
 				end)
 				r:EnableMouseWheel(true)
-				r:SetScript("OnMouseWheel", function(_, delta) if list.scroll then list.scroll(delta) end end)
+				r:SetScript("OnMouseWheel", list.wheel)
 				list.rows[i] = r
 			end
 			local it = its[i + list.offset]
@@ -458,8 +462,6 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 			fill(list)
 		end
 		local n = fill(list)
-		list:EnableMouseWheel(true)
-		list:SetScript("OnMouseWheel", function(_, delta) list.scroll(delta) end)
 		list:ClearAllPoints()
 		list:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -2)
 		list:SetSize(math.max(b:GetWidth(), 160), n * 18 + 8)
@@ -512,16 +514,23 @@ local function layoutSections(win)
 	win:SetHeight(-y + 8 + (win.footer or 0))
 end
 
+-- A banner or section takes the window's controls and places them inside itself; Refresh and
+-- OnRefresh stay the window's.
+local function adopt(child, win)
+	for k, f in pairs(Window) do child[k] = f end
+	child.Section, child.Banner = nil, nil
+	child.T, child.win = win.T, win
+	child.Refresh = function() win:Refresh() end
+	child.OnRefresh = function(_, fn) win:OnRefresh(fn) end
+end
+
 -- An always visible box above the sections, for the one thing every player should see
 -- (e.g. a key binding). Same controls as a section; height is its content height.
 function Window:Banner(height)
 	local win, T = self, self.T
 	local b = CreateFrame("Frame", nil, win, "BackdropTemplate")
-	for k, f in pairs(Window) do b[k] = f end
-	b.Section, b.Banner = nil, nil
-	b.T, b.win, b.h = T, win, height
-	b.Refresh = function() win:Refresh() end
-	b.OnRefresh = function(_, fn) win:OnRefresh(fn) end
+	adopt(b, win)
+	b.h = height
 	flat(b, T.panel, T.accent)
 	b:SetPoint("TOPLEFT", win, "TOPLEFT", 12, SECTION_TOP)
 	b:SetPoint("TOPRIGHT", win, "TOPRIGHT", -12, SECTION_TOP)
@@ -540,11 +549,8 @@ function Window:Section(key, title, height, open)
 	if store and store[key] ~= nil then open = store[key] end
 
 	local sec = CreateFrame("Frame", nil, win)
-	for k, f in pairs(Window) do sec[k] = f end
-	sec.Section, sec.Banner = nil, nil
-	sec.T, sec.win, sec.h, sec.open = T, win, height, open and true or false
-	sec.Refresh = function() win:Refresh() end
-	sec.OnRefresh = function(_, fn) win:OnRefresh(fn) end
+	adopt(sec, win)
+	sec.h, sec.open = height, open and true or false
 
 	local head = CreateFrame("Button", nil, win, "BackdropTemplate")
 	head:SetHeight(SECTION_HEAD - 2)
