@@ -2601,6 +2601,34 @@ local function showOptions()
   general:Check(R, -8, "Session recap in chat", "When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant.",
     recap.on, function(v) BonanzaSettings.recap = v end)
 
+  -- the small card of the farm window: shape and every part of the round one
+  local FarmUI, Farm = ns.FarmUI, ns.Farm
+  if FarmUI and Farm and FarmUI.ApplyCardLook then
+    local function on(key) return function() return Farm.Setting(key, true) ~= false end end
+    local function set(key) return function(v) Farm.SetSetting(key, v and true or false) FarmUI.ApplyCardLook() end end
+    local card = win:Section("card", "Small card", 186, "target")
+    card:Dropdown(L, -6, "Shape", 200, { { "round", "Round (radar)" }, { "square", "Square" } },
+      function() return Farm.Setting("cardShape", "round") end,
+      function(v) Farm.SetSetting("cardShape", v) if FarmUI.useShape then FarmUI.useShape(v) end end,
+      "The small card that shows while the farm window is collapsed.")
+    card:Check(L, -58, "Glow", "The soft glow around the round card.", on("cardGlow"), set("cardGlow"))
+    card:Check(R, -58, "Radar beam", "The beam that turns while the session runs.", on("cardBeam"), set("cardBeam"))
+    card:Check(L, -82, "Gold ring", "The outer ring: gold per hour.", on("cardGoldRing"), set("cardGoldRing"))
+    card:Check(R, -82, "XP ring", "The inner ring: the way to the next level.", on("cardXPRing"), set("cardXPRing"))
+    card:Check(L, -106, "Respawn symbol", "The flame on a hyperspawn, the clock or hourglass while the respawn is measured.",
+      on("cardRespawn"), set("cardRespawn"))
+    card:Check(L, -130, "Gold ring in coin colours", "Copper under 5 gold an hour, silver up to 25, gold above. Off: your own colour.",
+      function() return type(Farm.Setting("cardGoldColor", nil)) ~= "table" end,
+      function(v)
+        if v then Farm.SetSetting("cardGoldColor", nil) FarmUI.ApplyCardLook()
+        else FarmUI.PickColor("cardGoldColor", FarmUI.GOLD_RGB) end
+      end)
+    card:Button("Gold ring colour", 140, function() FarmUI.PickColor("cardGoldColor", FarmUI.GOLD_RGB) end,
+      "Your own colour for the gold ring.", "palette"):SetPoint("TOPLEFT", L, -156)
+    card:Button("XP ring colour", 140, function() FarmUI.PickColor("cardXPColor", FarmUI.XP_RGB) end,
+      "The colour of the XP ring.", "palette"):SetPoint("TOPLEFT", R, -156)
+  end
+
   local function style() return db.style or "logo" end
   local appearance = win:Section("style", "Appearance", 56, "palette")
   appearance:Dropdown(L, -6, "Style", 200, UI:StyleChoices(true), style, function(v)

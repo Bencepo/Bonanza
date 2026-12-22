@@ -525,11 +525,17 @@ local function refreshRound(r, spot)
   -- it fills within its step (gold: full at 50 gold an hour)
   local g = (r.gph or 0) / 10000
   local tier = g < 5 and COIN_TIERS[1] or g < 25 and COIN_TIERS[2] or COIN_TIERS[3]
-  if mini.outer.rgb ~= tier.rgb then mini.outer:SetColor(tier.rgb) end
+  local own = Farm.Setting("cardGoldColor", nil)
+  local rgb = type(own) == "table" and own or tier.rgb
+  if mini.outer.rgb ~= rgb then mini.outer:SetColor(rgb) end
   mini.outer:SetValue((g - tier.from) / (tier.to - tier.from))
   local xp, xpMax = UnitXP("player") or 0, UnitXPMax("player") or 0
   mini.inner:SetValue(xpMax > 0 and xp / xpMax or 0)
+  local xpc = Farm.Setting("cardXPColor", nil)
+  xpc = type(xpc) == "table" and xpc or XP_RGB
+  if mini.inner.rgb ~= xpc then mini.inner:SetColor(xpc) end
   mini.resp:Set(Farm.Respawn(spot))
+  if Farm.Setting("cardRespawn", true) == false then mini.resp:Hide() end
 end
 
 local function refreshCard()
@@ -554,6 +560,7 @@ local function refreshCard()
   mini.gold.value:SetText(r.gph and UI:Coins(r.gph, 12) or (MUTED .. "-|r"))
   mini.xp.value:SetText(r.xph and (VIOLET .. num(r.xph) .. " XP|r") or (MUTED .. "-|r"))
   mini.resp:Set(Farm.Respawn(spot))
+  if Farm.Setting("cardRespawn", true) == false then mini.resp:Hide() end
   mini.run:SetShown(Farm.Running())
 end
 
@@ -712,7 +719,7 @@ local function wireCard(frame)
     if tick >= 1 then tick = 0 refreshCard() end
     -- the radar beam turns while the session runs
     if self.beam then
-      local on = Farm.Running()
+      local on = Farm.Running() and Farm.Setting("cardBeam", true) ~= false
       self.beam:SetShown(on)
       if on then
         angle = (angle - dt * 1.6) % (2 * math.pi)
@@ -730,7 +737,7 @@ local function progressRing(parent, atlas, rgb)
   t:SetTexture(atlas)
   t:SetSize(132, 132)
   t:SetPoint("CENTER")
-  local ring = { step = -1 }
+  local ring = { step = -1, tex = t }
   function ring:SetColor(c)
     self.rgb = c
     t:SetVertexColor(c[1], c[2], c[3], 1)
@@ -741,7 +748,11 @@ local function progressRing(parent, atlas, rgb)
     self.step = k
     local col, row = k % 8, floor(k / 8)
     t:SetTexCoord(col / 8, (col + 1) / 8, row / 8, (row + 1) / 8)
-    t:SetShown(k > 0)
+    t:SetShown(k > 0 and not self.off)
+  end
+  function ring:SetEnabled(on)
+    self.off = not on
+    t:SetShown(on and self.step > 0)
   end
   ring:SetColor(rgb)
   ring:SetValue(0)
@@ -766,6 +777,7 @@ local function buildRound()
   glow:SetSize(190, 190)
   glow:SetPoint("CENTER")
   glow:SetVertexColor(THEME.accent[1], THEME.accent[2], THEME.accent[3], 0.18)
+  c.glow = glow
   c.outer = progressRing(c, art .. "arc_outer", GOLD_RGB)
   c.inner = progressRing(c, art .. "arc_inner", XP_RGB)
   -- the values above the rings
@@ -803,9 +815,40 @@ local function useShape(shape)
     wireCard(cards[shape])
   end
   mini = cards[shape]
+  if shape == "round" then FarmUI.ApplyCardLook() end
   if was then mini:Show() end
 end
 FarmUI.useShape = useShape
+
+-- The parts of the round card that can be switched off or recoloured (Bonanza options > Small card).
+function FarmUI.ApplyCardLook()
+  local c = cards.round
+  if c then
+    c.glow:SetShown(Farm.Setting("cardGlow", true) ~= false)
+    c.outer:SetEnabled(Farm.Setting("cardGoldRing", true) ~= false)
+    c.inner:SetEnabled(Farm.Setting("cardXPRing", true) ~= false)
+    c.outer.rgb, c.inner.rgb = nil, nil -- recoloured at the next refresh
+  end
+  pcall(refreshCard)
+end
+
+-- The game's colour picker for a ring colour setting; cancel puts the old colour back.
+function FarmUI.PickColor(key, default)
+  local cur = Farm.Setting(key, nil)
+  local old = type(cur) == "table" and cur or nil
+  local start = old or default
+  local cpf = ColorPickerFrame
+  local function set() local r, g, b = cpf:GetColorRGB() Farm.SetSetting(key, { r, g, b }) FarmUI.ApplyCardLook() end
+  local function cancel() Farm.SetSetting(key, old) FarmUI.ApplyCardLook() end
+  if cpf.SetupColorPickerAndShow then
+    cpf:SetupColorPickerAndShow({ r = start[1], g = start[2], b = start[3], swatchFunc = set, cancelFunc = cancel })
+  else
+    cpf.func, cpf.cancelFunc = set, cancel
+    cpf:SetColorRGB(start[1], start[2], start[3])
+    cpf:Show()
+  end
+end
+FarmUI.XP_RGB, FarmUI.GOLD_RGB = XP_RGB, GOLD_RGB
 
 local function buildCard()
   useShape(Farm.Setting("cardShape", "round"))

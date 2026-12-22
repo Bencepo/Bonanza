@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The round card has a pre-drawn face (bevelled gold rim, grooves for the rings, tick marks) and smooth rings with round ends and a soft glow.
+- New section Options > Small card: shape, and every part of the round card on or off (glow, radar beam, gold ring, XP ring, respawn symbol); the gold ring in coin colours or your own colour, the XP ring in your own colour.
 - The small card is round by default, like the Bonanza radar: a dark disc in a gold rim, the outer ring shows your gold per hour in coin colours (copper under 5 gold, silver from 5 to 25, gold above) and fills within its step, the inner ring fills with the way to the next level like the XP bar, gold and XP per hour in the middle; a radar beam turns while the session runs. Options > "Small card" switches to the square card.
 - New: the session starts by itself with the first kill, loot, coins or XP from a kill (Options > "Start on kill or loot", on by default).
 - Fix: respawns and kills from nameplates stopped in combat with a Lua error (Forever hides the creature type there); hidden values are no longer compared.
