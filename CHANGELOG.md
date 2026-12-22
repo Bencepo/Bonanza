@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Section titles are centred; dropdowns stay inside the window (a long choice uses a smaller font) and show a chevron.
+- Spots without a place name are named after their mobs ("Murloc Streamrunners", "Defias", "Timber Wolves") instead of "near 57, 37".
 - The farm window in the look of the menu: logo and name at the top, gold per hour and XP per hour side by side (no more Gold/XP switch, both are always shown), Kills/h, Next level and Total as cards, the tabs as tiles with icons. It is a bit wider (280 instead of 236).
 - The tracker and the export window in the new look: the menu's dark colour with a thin line and a green line at the top, line labels muted and values bright. Appearance > Style "Blizzard (game look)" keeps the old tracker.
 - Options > Tracker lines: the order and size buttons sit at the right edge, so the line names are no longer covered.

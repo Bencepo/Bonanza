@@ -25,12 +25,13 @@
 -- Sections stack below the title in the order made; a click on a heading opens or closes it and
 -- the window follows in height. Open/closed is kept in opts.db[opts.sectionKey or "uiSections"].
 
+-- Minor 10: section titles centred, dropdowns stay inside the window (chevron in crest windows).
 -- Minor 9: no text is cut off (buttons, tiles and dropdowns grow or wrap to fit their text),
 -- compact header for small windows (opts.compact with opts.addon) and helpers that give the
 -- addons' own frames in the game the same look: UI:Theme, UI:Skin, UI:SkinIcon, UI:TitleFont,
 -- UI:Art, UI:Gloss; UI:StyleChoices(true) adds "Blizzard (game look)" for addons with own frames.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 9)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 10)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -670,6 +671,12 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 	arrow:SetPoint("RIGHT", -7, 0)
 	arrow:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
 	arrow:SetText("v")
+	local art = artOf(self)
+	if art then -- crest windows: a chevron instead of the letter
+		arrow:SetText("")
+		local chev = artTex(b, art, "chevron_down", "ARTWORK", 12, T.muted)
+		chev:SetPoint("RIGHT", -7, 0)
+	end
 	local function getItems() return type(items) == "function" and items() or items end
 
 	-- the open list shows up to LIST_ROWS entries; the mouse wheel scrolls through longer ones
@@ -743,8 +750,13 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 			widest = math.max(widest, fs:GetStringWidth() or 0)
 			if it[1] == cur then text = it[2] end
 		end
-		if widest + 30 > b:GetWidth() then b:SetWidth(math.ceil(widest + 30)) end
+		-- grows only as far as the window allows; a longer choice then uses the small font
+		local room = (self:GetWidth() or 0) - x - 12
+		if room < (width or 200) then room = width or 200 end
+		local want = math.min(math.ceil(widest + 30), room)
+		if want > b:GetWidth() then b:SetWidth(want) end
 		fs:SetText(text)
+		fs:SetFontObject((fs:GetStringWidth() or 0) > b:GetWidth() - 28 and "GameFontHighlightSmall" or "GameFontHighlight")
 	end)
 	return b
 end
@@ -841,10 +853,12 @@ function Window:Section(key, title, height, open, icon)
 	mark:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
 	if win.art then -- crest windows: icon, title in the text colour, chevron
 		head:SetHeight(SECTION_HEAD + 6)
+		-- icon and title centred in the bar (minor 10)
+		fs:ClearAllPoints()
+		fs:SetPoint("CENTER", head, "CENTER", icon and 12 or 0, 0)
 		if icon then
 			local ic = artTex(head, win.art, icon, "ARTWORK", 16, T.accent)
-			ic:SetPoint("LEFT", 10, 0)
-			fs:SetPoint("LEFT", ic, "RIGHT", 8, 0)
+			ic:SetPoint("RIGHT", fs, "LEFT", -8, 0)
 		end
 		fs:SetTextColor(T.text[1], T.text[2], T.text[3])
 		mark:Hide()

@@ -703,16 +703,59 @@ function Farm.SpotMainMob(spot)
   return best
 end
 
+-- English plural of a mob name's last word: Thug -> Thugs, Harpy -> Harpies, Wolf -> Wolves.
+local function plural(name)
+  local irregular = { Wolf = "Wolves", Thief = "Thieves", Dwarf = "Dwarves", Elf = "Elves", Mouse = "Mice" }
+  local head, last = name:match("^(.-)(%S+)$")
+  if not last then return name end
+  if irregular[last] then return head .. irregular[last] end
+  if last:match("man$") then return head .. last:sub(1, -4) .. "men" end
+  if last:match("[^aeiou]y$") then return head .. last:sub(1, -2) .. "ies" end
+  if last:match("[sx]$") or last:match("[cs]h$") then return head .. last .. "es" end
+  return head .. last .. "s"
+end
+Farm.plural = plural
+
+-- A title from the mobs killed at a spot, for spots without a place name: the main mob in the
+-- plural ("Murloc Streamrunners"), or the word most of them share ("Defias", "Plainstriders").
+function Farm.SpotMobTitle(spot)
+  local list, total = {}, 0
+  for _, m in pairs(spot.mobs or {}) do
+    if type(m) == "table" and type(m.name) == "string" and m.name ~= "" then
+      list[#list + 1] = m
+      total = total + (m.kills or 0) + 1
+    end
+  end
+  if #list == 0 then return nil end
+  table.sort(list, function(x, y) return (x.kills or 0) > (y.kills or 0) end)
+  if #list == 1 then return plural(list[1].name) end
+  -- a word shared by the mobs that make up most of the kills
+  local first, last = {}, {}
+  for _, m in ipairs(list) do
+    local w = (m.kills or 0) + 1
+    local f, l = m.name:match("^(%S+)"), m.name:match("(%S+)$")
+    if f then first[f] = (first[f] or 0) + w end
+    if l then last[l] = (last[l] or 0) + w end
+  end
+  local bestF, nF, bestL, nL = nil, 0, nil, 0
+  for k, v in pairs(first) do if v > nF then bestF, nF = k, v end end
+  for k, v in pairs(last) do if v > nL then bestL, nL = k, v end end
+  if nL >= total * 0.6 and nL >= nF then return plural(bestL) end
+  if nF >= total * 0.6 then return bestF end
+  return plural(list[1].name)
+end
+
 function Farm.SpotName(spot, key)
   local sub = spot.sub
   if type(sub) ~= "string" or sub == "" then
-    local cell = type(key) == "string" and key:match("|~(%d+,%d+)$")
+    -- a spot on the grid has no place name: it is named after its mobs, else after the cell
+    sub = Farm.SpotMobTitle(spot)
+    local cell = not sub and type(key) == "string" and key:match("|~(%d+,%d+)$")
     if cell then
       local cx, cy = cell:match("(%d+),(%d+)")
-      sub = ("near %d, %d"):format(tonumber(cx) * 5 + 2, tonumber(cy) * 5 + 2)
-    else
-      sub = ""
+      sub = ("Spot at %d, %d"):format(tonumber(cx) * 5 + 2, tonumber(cy) * 5 + 2)
     end
+    sub = sub or ""
   end
   local zone = spot.zone
   if (type(zone) ~= "string" or zone == "") and spot.map and C_Map and C_Map.GetMapInfo then
