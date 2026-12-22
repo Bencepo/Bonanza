@@ -63,11 +63,16 @@ local function hm(sec)
   return ("%d:%02d"):format(floor(sec / 3600), floor(sec / 60) % 60)
 end
 
+-- A respawn time: seconds below two minutes, else minutes.
+local function secs(sec)
+  if sec < 120 then return ("%ds"):format(floor(sec + 0.5)) end
+  return ("%dm"):format(floor(sec / 60 + 0.5))
+end
+
 local function respawnText(sec, n)
   if not sec then return "|cff808080-|r" end
-  local t = sec < 120 and ("%ds"):format(sec) or ("%dm"):format(floor(sec / 60 + 0.5))
-  if Farm.IsHyper(sec, n) then return "|cff5fd39a" .. t .. " HYPER|r" end
-  return t
+  if Farm.IsHyper(sec, n) then return "|cff5fd39a" .. secs(sec) .. " HYPER|r" end
+  return secs(sec)
 end
 FarmUI.respawnText = respawnText
 
@@ -267,15 +272,23 @@ local function makeList(parent, y, onClick, tooltip)
       local item = self.data[i + self.offset]
       r.item = item
       if item then
-        local x = item.icon and 28 or 10
+        local x = (item.icon or item.dot) and 28 or 10
         r.left:ClearAllPoints()
         r.left:SetPoint("LEFT", x, 0)
         r.left:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
         r.right:SetWidth(item.rightW or 60)
         r.left:SetText(item.left or "")
         r.right:SetText(item.right or "")
-        r.icon:SetTexture(item.icon)
-        r.icon:SetShown(item.icon ~= nil)
+        if item.dot then
+          r.icon:SetColorTexture(item.dot[1], item.dot[2], item.dot[3], 1)
+          r.icon:SetSize(6, 6)
+          r.icon:SetPoint("LEFT", 14, 0)
+        else
+          r.icon:SetTexture(item.icon)
+          r.icon:SetSize(13, 13)
+          r.icon:SetPoint("LEFT", 10, 0)
+        end
+        r.icon:SetShown(item.icon ~= nil or item.dot ~= nil)
         if item.hl then
           r.bg:SetColorTexture(THEME.accent[1], THEME.accent[2], THEME.accent[3], 0.08)
         else
@@ -305,7 +318,7 @@ local function qualityColor(q)
 end
 
 -- Loot of a record sorted by value: list items for makeList.
-local function lootRows(items, limit)
+local function lootRows(items)
   local data, best = {}, 0
   for id, n in pairs(items or {}) do
     local v, src = Farm.ItemPrice(id)
@@ -321,7 +334,6 @@ local function lootRows(items, limit)
     return a.id < b.id
   end)
   for i, d in ipairs(data) do d.hl = i <= 3 and d.total > 0 and d.total >= best * 0.25 end
-  if limit then for i = #data, limit + 1, -1 do data[i] = nil end end
   return data
 end
 
@@ -1064,15 +1076,14 @@ local function buildSpots(page)
       elseif sortBy == "xp" and s.xph then
         right = VIOLET .. num(s.xph) .. "|r"
       elseif s.resp then
-        right = (Farm.IsHyper(s.resp, s.n) and GREEN or "") .. (s.resp < 120 and ("%ds"):format(floor(s.resp + 0.5))
-          or ("%dm"):format(floor(s.resp / 60 + 0.5))) .. "|r"
+        right = (Farm.IsHyper(s.resp, s.n) and GREEN or "") .. secs(s.resp) .. "|r"
       else
         right = ({ confirmed = GREEN .. "fast|r", reported = GREEN .. "fast?|r", quest = VIOLET .. "quest|r",
           slowed = "|cffff8040slowed|r" })[s.status or ""] or (MUTED .. "-|r")
       end
       local name = s.name:gsub(" %(.*%)$", "")
-      local dot = s.source == "own" and "|cff7fbf3f•|r " or (s.source == "shared" and VIOLET .. "•|r " or "")
-      data[#data + 1] = { spot = s, left = dot .. name, right = right, rightW = 54, hl = Farm.IsHyper(s.resp, s.n) }
+      data[#data + 1] = { spot = s, left = name, right = right, rightW = 54, hl = Farm.IsHyper(s.resp, s.n),
+        dot = s.source == "own" and { 0.498, 0.749, 0.247 } or (s.source == "shared" and { 0.663, 0.545, 1 } or nil) }
     end
     list:Set(data, "No spots for your level yet. Farm somewhere: Bonanza measures the respawn.")
   end
