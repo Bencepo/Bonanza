@@ -1,38 +1,47 @@
 # Bonanza
 
-**Your leveling run, analysed, and soon your best farm spots.** Bonanza (formerly LevelTrail) records your leveling run in WoW Forever: time per level, XP sources, deaths, gold and dungeon runs. Paste the export on the website and see your run split by split, with records and a share image.
+**Your leveling and farming companion for WoW Forever.** Bonanza (formerly LevelTrail) shows gold, XP, level and kills per hour in one slim bar, tracks your loot and finds the best grinding spots for your level. It also records your whole leveling run: paste the export on the website and see it split by split, with records and a share image.
 
 **Website and live demo:** https://bencepo.github.io/leveltrail/
 
+![Bonanza 2.0: the bar with the Loot and Spots windows](https://bencepo.github.io/media/leveltrail/v2-action.jpg)
+
+## The Bonanza bar
+
+- **One bar, your parts.** Farm spot and respawn, gold and XP per hour, level progress, time to the next level, kills per hour, farm time, time on the level, play session, pace and time to the cap. Each part has its own symbol; switch it on or off and move it.
+- **Bar or list.** A centred bar, or a list with left, centre or right text. Captions under the values can be turned off.
+- **Buttons in the bar.** Start or pause farming, open Loot, open Spots, open the settings.
+- **Your look.** Size, opacity, background colour or no background at all (the text keeps an outline so it stays readable), accent colour. Move it in Edit Mode or by dragging the logo.
+
 ## Farming
 
-- **Loot tracker.** Coins and items looted, their value (auction price from Auctionator or VendorFloor, else vendor), gold, XP and kills per hour. Breaks do not count. `/bz`
+- **Loot window.** Coins and items looted, sorted by value, with each item's share of the total in per cent. Value: auction price from Auctionator or VendorFloor, else vendor. Breaks do not count.
 - **Respawns and hyperspawns.** Bonanza measures how fast mobs come back at the spot you farm (enemy nameplates on). 45 seconds or less marks a hyperspawn.
-- **Farm spots for your level.** Your spots, other Bonanza players' (sharing is opt-in) and a starting list of 48 known spots, sorted by respawn, gold or XP per hour. Click for a map pin.
+- **Spots window.** Grinding spots for your level: your own, other Bonanza players' (sharing is opt-in) and a starting list of 48 known spots, with gold, XP and kills per hour and the respawn. Towns, capitals, rest areas and battlegrounds are left out. Click for a map pin, right-click to hide a spot.
+- **Text size** of both windows with the small slider in the window itself.
 
-## What it does
+## Your leveling run
 
 - **Level splits.** When each level was reached and how much online time it took.
 - **XP sources.** Quests, kills and exploration, in total and per level.
-- **Pace.** XP per hour and the time to the next level and to level 60, in a small tracker window.
 - **Deaths, gold, repairs.** Per level and per zone; gold per day.
 - **Zones and dungeons.** Online time, XP and deaths per zone; time, XP and loot per dungeon visit.
 - **Library books.** Which of the 40 Forever books are handed in, read from your completed quests.
-- **Session recap.** A short summary of your play session in chat when you log out (or at the next login after an instant logout); can be switched off in the settings.
-- **Several characters.** Each one is kept separately; the viewer lists your alts and compares two or three of them side by side.
+- **Session recap.** A short summary of your play session in chat when you log out; can be switched off.
+- **Several characters.** Each one is kept separately; the viewer compares two or three of them side by side.
 - **Share image.** Your run as an image for Discord, with pace and top zones.
 
 ## How to use
 
-- `/trail` (or `/bonanza`, `/bz`) opens the export, already selected: Ctrl+C, then paste it at the website.
-- `/trail hud` turns the tracker window on or off, `/trail options` sets it up.
-- Minimap button: left-click settings, right-click export, shift-click tracker on/off.
-- Place the tracker in the game's Edit Mode; lines, text size, alignment and opacity are set in the settings.
+- `/bz` (or `/bonanza`) shows or hides the bar. `/bz loot` and `/bz spots` open the windows.
+- `/trail` (or `/lt`) opens the export, already selected: Ctrl+C, then paste it at the website.
+- Minimap button: left-click settings, right-click bar on/off.
+- Everything else is in the settings window: parts of the bar, layout, farming and look.
 
 ## Good to know
 
 - Online time counts from the install on. A level the addon did not see from the start is marked as partial.
-- Nothing is sent anywhere. The website reads the export in your browser and uploads nothing.
+- The website reads the export in your browser and uploads nothing. The only thing Bonanza sends in game is your farm spots, and only with "Share spots" on.
 - With VendorFloor installed, its auction profit shows up in the export too.
 
 ## Feedback and bug reports
