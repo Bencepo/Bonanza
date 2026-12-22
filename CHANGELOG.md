@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New full farm window: the spot with its respawn symbol, gold and XP per hour, a bar to the next level with kills per hour, time to the level and session time, a round Start / Stop, the loot button with the session's gold, Reset, and the spots for your level below. No tabs any more.
+- Loot window of its own (opens from the loot button): the loot as a bag of item icons with counts (value on hover, Shift-click links the item) or the mobs by XP; resizable, opens and closes with the farm window.
 - Appearance > window look: opacity of the addon's windows and background colour (apply at once; the settings window stays solid) and an accent colour of your own (applies after a reload), with Reset look.
 - Simple card: a long spot name widens the card instead of being cut off.
 - Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).
