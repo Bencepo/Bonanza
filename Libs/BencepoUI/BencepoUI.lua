@@ -37,7 +37,7 @@
 -- addons' own frames in the game the same look: UI:Theme, UI:Skin, UI:SkinIcon, UI:TitleFont,
 -- UI:Art, UI:Gloss; UI:StyleChoices(true) adds "Blizzard (game look)" for addons with own frames.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 15)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 16)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -820,6 +820,57 @@ local function sectionStore(win)
 end
 
 -- Places the headings and open sections one below the other and sizes the window to fit.
+-- A section whose controls all sit in the left column is centred as one block (minor 16); with
+-- controls in a second column it stays as laid out. Measured on screen, so it runs a frame later.
+local function centreSection(sec)
+	if not (sec:IsShown() and sec:GetLeft() and sec:GetWidth() > 0) then return end
+	local w, left = sec:GetWidth(), sec:GetLeft()
+	local anchored = {}
+	local function take(...)
+		for i = 1, select("#", ...) do
+			local o = select(i, ...)
+			if o.GetNumPoints and o:GetNumPoints() == 1 then
+				local p, rel, rp, x = o:GetPoint(1)
+				if rel == sec and p == "TOPLEFT" and rp == "TOPLEFT" then
+					if o.bencepoX == nil then o.bencepoX = x or 0 end
+					if o.bencepoX > w * 0.4 then return false end
+					anchored[#anchored + 1] = o
+				end
+			end
+		end
+		return true
+	end
+	if not (take(sec:GetChildren()) and take(sec:GetRegions())) or #anchored == 0 then return end
+	local minL, maxR
+	local function measure(o)
+		if o.IsShown and not o:IsShown() then return end
+		local l, r = o:GetLeft(), o:GetRight()
+		if l and r and r > l then
+			minL = math.min(minL or l, l)
+			maxR = math.max(maxR or r, r)
+		end
+	end
+	local function walk(f, depth)
+		for _, c in ipairs({ f:GetChildren() }) do
+			if c:IsShown() then
+				measure(c)
+				for _, r in ipairs({ c:GetRegions() }) do measure(r) end
+				if depth < 2 then walk(c, depth + 1) end
+			end
+		end
+	end
+	walk(sec, 1)
+	for _, r in ipairs({ sec:GetRegions() }) do measure(r) end
+	if not minL then return end
+	local delta = math.floor(left + (w - (maxR - minL)) / 2 - minL + 0.5)
+	if math.abs(delta) < 2 then return end
+	for _, o in ipairs(anchored) do
+		local p, rel, rp, x, y = o:GetPoint(1)
+		o:ClearAllPoints()
+		o:SetPoint(p, rel, rp, (x or 0) + delta, y)
+	end
+end
+
 local function layoutSections(win)
 	local y = (win.contentTop or SECTION_TOP) - (win.banner and (win.banner.h + SECTION_GAP) or 0)
 	local w = win:GetWidth()
@@ -839,6 +890,7 @@ local function layoutSections(win)
 			sec:SetPoint("TOPLEFT", win, "TOPLEFT", 0, y)
 			sec:SetSize(w, sec.h)
 			y = y - sec.h
+			if C_Timer and C_Timer.After then C_Timer.After(0, function() centreSection(sec) end) end
 		end
 		y = y - SECTION_GAP
 	end
