@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- New full farm window: the spot with its respawn symbol, gold and XP per hour, a bar to the next level with kills per hour, time to the level and session time, a round Start / Stop, the loot button with the session's gold, Reset, and the spots for your level below. No tabs any more.
-- Loot window of its own (opens from the loot button): the loot as a bag of item icons with counts (value on hover, Shift-click links the item) or the mobs by XP; resizable, opens and closes with the farm window.
+- The Bonanza bar replaces the tracker and the big farm window: spot with respawn, gold and XP per hour, level with a bar to the next one, time to the level, kills per hour, farming time and buttons (Start / Stop, Loot, Spots, menu) side by side. Every part can be switched on or off, moved and sized like the tracker's lines; layout "Bar" or "List" (stacked like the old tracker), size, background, opacity, lock and hide in combat as before. /bz or right-click on the minimap button turns it on and off.
+- Spots window: a table of the spots for your level with respawn, gold and XP per hour, your spot lit, hyperspawns marked; your level or all, sort by respawn, gold or XP. Click: map pin.
+- Loot window: the session's loot as a list by value with a thin share bar, or the mobs by XP; total at the top.
+- The small card stays: click turns the bar on and off, right-click starts or stops. /bz card or Shift-click on the minimap button shows or hides it.
 - Appearance > window look: opacity of the addon's windows and background colour (apply at once; the settings window stays solid) and an accent colour of your own (applies after a reload), with Reset look.
 - Simple card: a long spot name widens the card instead of being cut off.
 - Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).

@@ -2008,20 +2008,31 @@ end
 -- level and the cap. Whether it is shown and where it sits are kept per character; its
 -- look (lines, size, background, lock, hide in combat) is kept for the account.
 local hud
+-- Since 2.0 the tracker is the Bonanza bar: the same parts side by side (layout "bar") or stacked
+-- (layout "list"), with the farming numbers and buttons that replaced the big farm window.
+-- short: the caption under the value in the bar; off: off until switched on.
 local HUD_LINES = {
-  { key = "level", label = "Level and progress" },
-  { key = "onLevel", label = "Time on this level" },
-  { key = "session", label = "Play session" },
-  { key = "pace", label = "Pace (XP per hour)" },
-  { key = "next", label = "Time to the next level" },
-  { key = "cap", label = "Time to the level cap" },
-  { key = "farm", label = "Farming: gold and XP per hour" },
-  { key = "spot", label = "Farming: respawn at this spot" },
+  { key = "spotName", label = "Farm spot and respawn", short = "Spot" },
+  { key = "gold", label = "Gold per hour (farming)", short = "gold per hour" },
+  { key = "xp", label = "XP per hour (farming)", short = "XP per hour" },
+  { key = "level", label = "Level and progress", short = "Level" },
+  { key = "next", label = "Time to the next level", short = "next level" },
+  { key = "kills", label = "Kills per hour", short = "kills per hour" },
+  { key = "timer", label = "Farm session time", short = "farming" },
+  { key = "onLevel", label = "Time on this level", short = "on this level" },
+  { key = "session", label = "Play session", short = "play session" },
+  { key = "pace", label = "Pace (XP per hour, last levels)", short = "pace" },
+  { key = "cap", label = "Time to the level cap", short = "to the cap" },
+  { key = "farm", label = "Farming: gold and XP per hour in one line", short = "farming", off = true },
+  { key = "spot", label = "Farming: respawn at this spot", short = "respawn", off = true },
+  { key = "controls", label = "Buttons: start / stop, loot, spots, menu", short = "" },
 }
+local HUD_INFO = {}
+for _, l in ipairs(HUD_LINES) do HUD_INFO[l.key] = l end
 local HUD_KNOWN = {}
 for _, l in ipairs(HUD_LINES) do HUD_KNOWN[l.key] = true end
 local HUD_DEFAULTS = { scale = 1, alpha = 0.6, opacity = 1, locked = false, hideInCombat = false, align = "LEFT",
-  lines = {}, order = {}, sizes = {} }
+  layout = "bar", lines = {}, order = {}, sizes = {} }
 local HUD_ALIGN = { LEFT = true, CENTER = true, RIGHT = true }
 local HUD_SIZE_MIN, HUD_SIZE_MAX, HUD_SIZE_DEFAULT = 8, 20, 10 -- font size per line
 
@@ -2034,13 +2045,19 @@ hudSettings = function()
   for k, v in pairs(HUD_DEFAULTS) do
     if t[k] == nil then t[k] = type(v) == "table" and {} or v end
   end
+  -- 2.0: the farm parts come first, so the order starts over once (on/off and sizes stay)
+  if not t.v2 then
+    t.v2, t.order = true, {}
+  end
   hudCfg = t
   return t
 end
 
 -- Every line is on unless switched off, so lines added later show up by default.
 local function lineOn(key)
-  return hudSettings().lines[key] ~= false
+  local v = hudSettings().lines[key]
+  if v == nil then return not (HUD_INFO[key] and HUD_INFO[key].off) end
+  return v
 end
 
 -- The lines in the order chosen in the settings; lines added later go to the end.
@@ -2080,19 +2097,23 @@ end
 -- all = true for the minimap tooltip, which always shows every line.
 local hudLineList
 do
-  local hudByKey, hudListBuf, hudEntryPool = {}, {}, {}
+  local hudByKey, hudListBuf, hudEntryPool, barByKey = {}, {}, {}, {}
 
   hudLineList = function(all)
     local s = store()
     local p = pace(s)
     wipe(hudByKey)
     wipe(hudListBuf)
+    wipe(barByKey)
     local xp, xpMax = UnitXP("player") or 0, UnitXPMax("player") or 0
     if all or lineOn("level") then
       if p.atCap then
         hudByKey.level = ("Level %d, the cap"):format(p.level)
+        barByKey.level = tostring(p.level)
       else
-        hudByKey.level = ("Level %d  %d%%"):format(p.level, xpMax > 0 and floor(xp / xpMax * 100) or 0)
+        local pct = xpMax > 0 and floor(xp / xpMax * 100) or 0
+        hudByKey.level = ("Level %d  %d%%"):format(p.level, pct)
+        barByKey.level = ("%d  |cff9a9486%d%%|r"):format(p.level, pct)
       end
     end
     local since = s.levelSince
@@ -2117,7 +2138,45 @@ do
         hudByKey.next = "Time to level: after the first full level"
       end
     end
-    local Farm = ns.Farm
+    local Farm, FarmUI = ns.Farm, ns.FarmUI
+    local UIlib = LibStub and LibStub("BencepoUI-1.0", true)
+    if Farm and FarmUI then
+      local okR, r = pcall(Farm.Rates, Farm.session())
+      if not okR then r = {} end
+      if all or lineOn("spotName") then
+        local _, spot = Farm.CurrentSpot()
+        local _, _, zone, sub = Farm.whereAmI()
+        local name = spot and (spot.sub ~= nil and spot.sub ~= "" and spot.sub or Farm.SpotMobTitle(spot))
+        name = name or (sub ~= "" and sub) or zone
+        if name and name ~= "" then
+          local resp, nS = Farm.Respawn(spot)
+          local hyper = resp and Farm.IsHyper(resp, nS)
+          local flame = hyper and "|TInterface\\AddOns\\Bonanza\\Libs\\BencepoUI\\art\\flame:12:12:0:0:64:64:0:64:0:64:95:211:154|t " or ""
+          local tail = resp and ((hyper and " |cff5fd39a" or " |cff9a9486") .. floor(resp + 0.5) .. " s|r") or ""
+          hudByKey.spotName = "Spot: " .. flame .. name .. tail
+          barByKey.spotName = flame .. name .. tail
+        end
+      end
+      if all or lineOn("gold") then
+        local v = r.gph and (UIlib and UIlib.Coins and UIlib:Coins(r.gph, 12) or FarmUI.money(r.gph, true)) or "|cff9a9486-|r"
+        hudByKey.gold, barByKey.gold = "Gold per hour: " .. v, v
+      end
+      if all or lineOn("xp") then
+        local v = r.xph and ("|cffa98bff" .. FarmUI.num(r.xph) .. "|r") or "|cff9a9486-|r"
+        hudByKey.xp, barByKey.xp = "XP per hour: " .. v, v
+      end
+      if all or lineOn("kills") then
+        local v = r.kph and FarmUI.num(r.kph) or "-"
+        hudByKey.kills, barByKey.kills = "Kills per hour: " .. v, v
+      end
+      if all or lineOn("timer") then
+        local ses = Farm.session()
+        local on = ses.running == true
+        local v = (on and "|cff5fd39a" or "|cff9a9486") .. hm(ses.active or 0) .. "|r" .. (on and "" or " |cff9a9486stopped|r")
+        hudByKey.timer, barByKey.timer = "Farming: " .. v, v
+      end
+    end
+    if not all and lineOn("controls") then hudByKey.controls, barByKey.controls = "", "" end
     if Farm and (all or lineOn("farm")) then
       local okF, r = pcall(Farm.Rates, Farm.session())
       if okF and r and r.gph then
@@ -2140,6 +2199,7 @@ do
           hudEntryPool[n] = e
         end
         e.key, e.text = key, text
+        e.value = barByKey[key] or text:match("^[^:|]+:%s*(.*)$") or text
         hudListBuf[n] = e
       end
     end
@@ -2149,18 +2209,208 @@ end
 
 -- One text per line, stacked in the chosen order, each in its own size.
 local HUD_GAP = 2
-local HUD_EMPTY_LINES = { { key = "none", text = "Bonanza: no lines chosen" } }
+local HUD_EMPTY_LINES = { { key = "none", text = "Bonanza: no lines chosen", value = "Bonanza: no parts chosen" } }
+local changedLayout = false
+local Bar = {} -- the bar layout and the buttons (kept in a table: Bonanza.lua is near Lua's 200 locals)
+
+-- The buttons part: Start / Stop, loot, spots, menu as small round buttons.
+function Bar.controls()
+  if hud.controls then return hud.controls end
+  local UI = LibStub and LibStub("BencepoUI-1.0", true)
+  local T = hud.T or (UI and UI:Theme({ 0.498, 0.749, 0.247, 1 }, nil)) or {}
+  local art = "Interface\\AddOns\\Bonanza\\Libs\\BencepoUI\\art\\"
+  local f = CreateFrame("Frame", nil, hud)
+  f:SetSize(4 * 22 + 3 * 6, 22)
+  local function button(i, icon, title, tip, onClick)
+    local b = CreateFrame("Button", nil, f)
+    b:SetSize(22, 22)
+    b:SetPoint("LEFT", (i - 1) * 28, 0)
+    b.disc = b:CreateTexture(nil, "BACKGROUND")
+    b.disc:SetTexture(art .. "circle")
+    b.disc:SetAllPoints()
+    b.ring = b:CreateTexture(nil, "BORDER")
+    b.ring:SetTexture(art .. "ring")
+    b.ring:SetAllPoints()
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetTexture(art .. icon)
+    b.icon:SetSize(12, 12)
+    b.icon:SetPoint("CENTER")
+    function b:Look(hover)
+      local on = self.active and self.active()
+      local a, w, l, m = T.accent or { 0.5, 0.75, 0.25 }, T.well or { 0, 0, 0 }, T.line or { 0.3, 0.3, 0.3 }, T.muted or { 0.6, 0.6, 0.6 }
+      if on then -- filled in the accent colour: Start while stopped
+        self.disc:SetVertexColor(a[1], a[2], a[3], 1)
+        self.ring:SetVertexColor(a[1], a[2], a[3], 1)
+        local bg = T.bg or { 0, 0, 0 }
+        self.icon:SetVertexColor(bg[1], bg[2], bg[3], 1)
+      else
+        self.disc:SetVertexColor(w[1], w[2], w[3], 1)
+        local c = hover and a or l
+        self.ring:SetVertexColor(c[1], c[2], c[3], 1)
+        c = hover and a or m
+        self.icon:SetVertexColor(c[1], c[2], c[3], 1)
+      end
+    end
+    b:SetScript("OnClick", function(self) onClick() self:Look(true) Bar.refreshControls() end)
+    b:SetScript("OnEnter", function(self)
+      self:Look(true)
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+      GameTooltip:AddLine(type(title) == "function" and title() or title)
+      GameTooltip:AddLine(tip, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function(self) self:Look(false) GameTooltip:Hide() end)
+    b:Look(false)
+    return b
+  end
+  local Farm, FarmUI = ns.Farm, ns.FarmUI
+  f.play = button(1, "play", function() return Farm.Running() and "Stop farming" or "Start farming" end,
+    "A farming session counts gold, XP, loot and kills. Spots measure all the time.", function()
+      if Farm.Running() then Farm.StopSession() else Farm.StartSession() end
+    end)
+  f.play.active = function() return not Farm.Running() end
+  button(2, "bag", "Loot", "The loot and the mobs of this session, in a window of their own.", function() FarmUI.ToggleLoot() end)
+  button(3, "map", "Spots", "Farm spots for your level: respawn, gold and XP per hour. Click a spot: map pin.",
+    function() FarmUI.ToggleSpots() end)
+  button(4, "gear", "Settings", "Opens the Bonanza menu: the bar's parts, layout and look.", function() FarmUI.OpenMenu() end)
+  hud.controls = f
+  return f
+end
+
+function Bar.refreshControls()
+  local f = hud and hud.controls
+  if not f then return end
+  f.play.icon:SetTexture("Interface\\AddOns\\Bonanza\\Libs\\BencepoUI\\art\\" .. (ns.Farm.Running() and "pause" or "play"))
+  f.play:Look(f.play:IsMouseOver())
+end
+
+-- Side by side: per part its value (in the part's size) over a small caption, thin lines between.
+function Bar.draw(lines)
+  hud.cells = hud.cells or {}
+  for _, fs in ipairs(hud.rows) do fs:Hide() end
+  hud.rowCount = 0
+  local font = hud.font
+  local x, height = 10, 0
+  local T = hud.T
+  local muted = T and T.muted or { 0.6, 0.6, 0.6 }
+  local line = T and T.line or { 0.3, 0.3, 0.3 }
+  local n = 0
+  for i, l in ipairs(lines) do
+    n = i
+    local c = hud.cells[i]
+    if not c then
+      c = CreateFrame("Frame", nil, hud)
+      c.value = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+      c.value:SetPoint("TOPLEFT", 0, 0)
+      c.value:SetWordWrap(false)
+      c.cap = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+      c.cap:SetPoint("TOPLEFT", c.value, "BOTTOMLEFT", 0, -3)
+      c.sep = hud:CreateTexture(nil, "ARTWORK")
+      c.sep:SetWidth(1)
+      c.bar = c:CreateTexture(nil, "ARTWORK")
+      c.bar:SetHeight(3)
+      c.barBg = c:CreateTexture(nil, "BORDER")
+      c.barBg:SetHeight(3)
+      hud.cells[i] = c
+    end
+    c.sep:SetColorTexture(line[1], line[2], line[3], 1)
+    c.cap:SetTextColor(muted[1], muted[2], muted[3])
+    local w, h
+    if l.key == "controls" then
+      c.value:Hide()
+      c.cap:Hide()
+      c.bar:Hide()
+      c.barBg:Hide()
+      local ctl = Bar.controls()
+      ctl:ClearAllPoints()
+      ctl:SetPoint("LEFT", c, "LEFT", 0, 0)
+      ctl:Show()
+      w, h = ctl:GetWidth(), 30
+    else
+      c.value:Show()
+      c.cap:Show()
+      local size = lineSize(l.key) + 2
+      if font then c.value:SetFont(font, size, hud.fontFlags) end
+      c.value:SetText(l.value or l.text)
+      local info = HUD_INFO[l.key]
+      c.cap:SetText(info and info.short or "")
+      w = max(c.value:GetStringWidth() or 0, c.cap:GetStringWidth() or 0)
+      if l.key == "spotName" then w = min(w, 190) c.value:SetWidth(w) else c.value:SetWidth(0) end
+      h = (c.value:GetStringHeight() or 12) + 3 + (c.cap:GetStringHeight() or 9)
+      -- the level part: a thin bar to the next level under the caption
+      local showBar = l.key == "level"
+      c.bar:SetShown(showBar)
+      c.barBg:SetShown(showBar)
+      if showBar then
+        w = max(w, 70)
+        local xp, xpMax = UnitXP("player") or 0, UnitXPMax("player") or 0
+        local pct = xpMax > 0 and min(1, xp / xpMax) or 0
+        c.barBg:ClearAllPoints()
+        c.barBg:SetPoint("TOPLEFT", c.cap, "BOTTOMLEFT", 0, -3)
+        c.barBg:SetWidth(w)
+        c.barBg:SetColorTexture(0, 0, 0, 0.5)
+        c.bar:ClearAllPoints()
+        c.bar:SetPoint("LEFT", c.barBg, "LEFT")
+        c.bar:SetWidth(max(1, w * pct))
+        c.bar:SetColorTexture(0.663, 0.545, 1, 1)
+        h = h + 6
+      end
+    end
+    c:SetSize(w, h)
+    c:ClearAllPoints()
+    c:SetPoint("LEFT", hud, "LEFT", x, 0)
+    c:Show()
+    c.sep:ClearAllPoints()
+    c.sep:SetPoint("TOP", hud, "TOPLEFT", x - 8, -8)
+    c.sep:SetPoint("BOTTOM", hud, "BOTTOMLEFT", x - 8, 8)
+    c.sep:SetShown(i > 1)
+    x = x + w + 16
+    height = max(height, h)
+  end
+  for i = n + 1, #hud.cells do
+    hud.cells[i]:Hide()
+    hud.cells[i].sep:Hide()
+  end
+  if hud.controls and not hud.controlsInBar then hud.controls:Hide() end
+  hud:SetSize(x - 6, height + 16)
+  hud.isBar = true
+end
+
 hudUpdate = function()
   if not (hud and hud:IsShown()) then return end
   local ok, lines = pcall(hudLineList)
-  if not ok then lines = { { key = "error", text = "Bonanza: " .. tostring(lines) } }
+  if not ok then lines = { { key = "error", text = "Bonanza: " .. tostring(lines), value = "Bonanza: " .. tostring(lines) } }
   elseif #lines == 0 then lines = HUD_EMPTY_LINES end
   local t = hudSettings()
+  local hasControls = false
+  for _, l in ipairs(lines) do if l.key == "controls" then hasControls = true end end
+  hud.controlsInBar = hasControls
+  if hud.controls then hud.controls:SetShown(hasControls) end
+  if hasControls then Bar.refreshControls() end
+  if t.layout == "bar" then
+    Bar.draw(lines)
+    if hasControls then Bar.refreshControls() end
+    return
+  end
+  -- the list: one text per part; the buttons as a row at the bottom
+  if hud.isBar then
+    hud.isBar = nil
+    for _, c in ipairs(hud.cells or {}) do c:Hide() c.sep:Hide() end
+    hud:SetWidth(230)
+    wipe(hud.rowText)
+    changedLayout = true
+  end
+  if hasControls then
+    local rest = {}
+    for _, l in ipairs(lines) do if l.key ~= "controls" then rest[#rest + 1] = l end end
+    lines = rest
+  end
   local align = HUD_ALIGN[t.align] and t.align or "LEFT"
   local font = hud.font
   local prevCount = hud.rowCount or 0
   local n = #lines
-  local changed = n ~= prevCount
+  local changed = n ~= prevCount or changedLayout
+  changedLayout = false
   for i = 1, n do
     local l = lines[i]
     local fs = hud.rows[i]
@@ -2198,17 +2448,26 @@ hudUpdate = function()
       hud.rowText[i] = l.text
       changed = true
     end
-    if i > prevCount then fs:Show() end
+    fs:Show()
   end
   if n < prevCount then
     for i = n + 1, prevCount do hud.rows[i]:Hide() end
   end
   hud.rowCount = n
-  if changed then
+  local ctl = hasControls and Bar.controls()
+  if ctl then
+    ctl:ClearAllPoints()
+    if n > 0 then ctl:SetPoint("TOPLEFT", hud.rows[n], "BOTTOMLEFT", 0, -6) else ctl:SetPoint("TOPLEFT", 8, -8) end
+    ctl:Show()
+    Bar.refreshControls()
+  end
+  if changed or ctl ~= hud.lastCtl then
+    hud.lastCtl = ctl
     local height = 16
     for i = 1, n do
       height = height + hud.rows[i]:GetStringHeight() + (i > 1 and HUD_GAP or 0)
     end
+    if ctl then height = height + 28 end
     hud:SetHeight(height)
   end
 end
@@ -2251,7 +2510,8 @@ end
 -- Shown when the character wants it and it is not hidden for combat, and always in Edit Mode.
 hudRefreshShown = function()
   local st = store().hud
-  local want = editMode or (st and st.shown and not (inCombat and hudSettings().hideInCombat))
+  -- shown unless switched off (the bar replaced the farm window, which was open by default)
+  local want = editMode or (not (st and st.shown == false) and not (inCombat and hudSettings().hideInCombat))
   if want then
     if not hud then return end
     hud:Show()
@@ -2442,7 +2702,7 @@ local function hudCreate()
   -- (also when locked: IsMouseOver needs no mouse input) and in Edit Mode
   win:SetScript("OnUpdate", function(self, elapsed)
     acc = acc + elapsed
-    if acc >= 5 then acc = 0; hudUpdate() end
+    if acc >= 1 then acc = 0; hudUpdate() end
     if editMode then return end
     local o = tonumber(hudSettings().opacity) or 1
     if o >= 1 then return end
@@ -2491,7 +2751,7 @@ local function showOptions()
   if optionsWin then optionsWin:Toggle(); return end
   local UI = LibStub and LibStub("BencepoUI-1.0", true)
   if not UI then
-    print("|cffff5555Bonanza:|r the options window did not load. /trail hud still turns the tracker on and off.")
+    print("|cffff5555Bonanza:|r the options window did not load. /bz still turns the bar on and off.")
     return
   end
   local t = hudSettings()
@@ -2509,34 +2769,39 @@ local function showOptions()
   top:Tiles(0, 0, 516, 3, {
     { "export", "Export", function() SlashCmdList["BONANZA"]("") end,
       "Opens the export for the web viewer at bencepo.github.io/leveltrail." },
-    { "map", "Farm window", function() ns.FarmUI.Toggle() end,
-      "Loot, gold and XP per hour, respawns and farm spots for your level. Also /bz or right-click on the minimap button." },
-    { "target", "Reset tracker", function() hudResetPosition() end,
-      "Puts the tracker back to its starting place at the top right. The game's Edit Mode moves it too." },
+    { "map", "Spots", function() ns.FarmUI.ToggleSpots() end,
+      "Farm spots for your level: respawn, gold and XP per hour. Also /bz spots." },
+    { "bag", "Loot", function() ns.FarmUI.ToggleLoot() end,
+      "The loot and the mobs of this farming session. Also /bz loot." },
   }, 54)
   top:Text(2, -64, "Open this window with /trail menu or /bz menu.", 500)
 
   -- collapsible sections, all closed at first
   local function pct(v) return v .. "%" end
-  local tracker = win:Section("tracker", "Tracker window", 132, "hourglass")
-  tracker:Check(L, -8, "Show tracker", "The small window with level, pace and time to the next level. Saved per character.",
-    function() local st = store().hud; return st and st.shown end, function(v) hudShow(v) end)
-  tracker:Check(L, -32, "Lock position", "The tracker cannot be dragged, and clicks go through it to the game.",
+  local tracker = win:Section("tracker", "Bonanza bar", 180, "hourglass")
+  tracker:Check(L, -8, "Show the bar", "The bar with your farm spot, gold and XP per hour, level and buttons. Saved per character. Also /bz.",
+    function() local st = store().hud; return not (st and st.shown == false) end, function(v) hudShow(v) end)
+  tracker:Check(L, -32, "Lock position", "The bar cannot be dragged, and clicks go through it to the game (its buttons still work).",
     function() return t.locked end, function(v) t.locked = v; hudApplyLook() end)
-  tracker:Check(L, -56, "Hide in combat", "Hides the tracker while you are in combat.",
+  tracker:Check(L, -56, "Hide in combat", "Hides the bar while you are in combat.",
     function() return t.hideInCombat end, function(v) t.hideInCombat = v; hudRefreshShown() end)
-  tracker:Dropdown(L, -84, "Text alignment", 150, { { "LEFT", "Left" }, { "CENTER", "Centre" }, { "RIGHT", "Right" } },
-    function() return t.align end, function(v) t.align = v; hudApplyLook() end, "Alignment of the text in the tracker.")
+  tracker:Dropdown(L, -84, "Layout", 150, { { "bar", "Bar (side by side)" }, { "list", "List (stacked)" } },
+    function() return t.layout end, function(v) t.layout = v; hudApplyLook() end, "Side by side as a bar, or stacked like the old tracker.")
+  tracker:Dropdown(L, -130, "Text alignment (list)", 150, { { "LEFT", "Left" }, { "CENTER", "Centre" }, { "RIGHT", "Right" } },
+    function() return t.align end, function(v) t.align = v; hudApplyLook() end, "Alignment of the text in the list layout.")
+  local resetPos = tracker:Button("Reset position", 130, function() hudResetPosition() end,
+    "Puts the bar back to its starting place. The game's Edit Mode moves it too.", "target")
+  resetPos:SetPoint("TOPLEFT", R, -134)
   tracker:Slider(R, -8, "Size", 50, 200, 10, function() return floor(t.scale * 100 + 0.5) end,
-    function(v) t.scale = v / 100; hudApplyLook() end, "Scale of the tracker.", 150, pct)
+    function(v) t.scale = v / 100; hudApplyLook() end, "Scale of the bar.", 150, pct)
   tracker:Slider(R, -48, "Background", 0, 100, 10, function() return floor(t.alpha * 100 + 0.5) end,
     function(v) t.alpha = v / 100; hudApplyLook() end, "Opacity of the background. 0% shows only the text.", 150, pct)
   tracker:Slider(R, -88, "Window opacity", 0, 100, 10, function() return floor((t.opacity or 1) * 100 + 0.5) end,
     function(v) t.opacity = v / 100; hudApplyLook() end,
-    "Opacity of the whole tracker, text included. With the mouse over it, it is fully visible.", 150, pct)
+    "Opacity of the whole bar, text included. With the mouse over it, it is fully visible.", 150, pct)
 
   -- lines: on/off, order (arrows) and font size (- / +); the rows follow the chosen order
-  local lines = win:Section("lines", "Tracker lines", 20 + #HUD_LINES * 24 + 30, "list")
+  local lines = win:Section("lines", "Parts of the bar", 20 + #HUD_LINES * 24 + 30, "list")
   local sizeHead = lines:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   -- the controls sit at the right edge, so long line names keep their room
   local COL = 380
@@ -2554,7 +2819,7 @@ local function showOptions()
   for _, line in ipairs(HUD_LINES) do
     local key = line.key
     local r = {}
-    r.check = lines:Check(L, -8, line.label, "Show this line in the tracker.",
+    r.check = lines:Check(L, -8, line.label, "Show this part in the bar.",
       function() return lineOn(key) end, function(v) t.lines[key] = v; hudUpdate() end)
     r.up = small("^", "Move this line up.", function() moveLine(key, -1); hudUpdate() end)
     r.down = small("v", "Move this line down.", function() moveLine(key, 1); hudUpdate() end)
@@ -2589,10 +2854,10 @@ local function showOptions()
       r.down:SetEnabled(i < #HUD_LINES)
     end
   end)
-  local resetLines = lines:Button("Default lines", 120, function()
+  local resetLines = lines:Button("Default parts", 120, function()
     t.order, t.sizes, t.lines = {}, {}, {}
     hudUpdate()
-  end, "All lines on, in the default order and size.")
+  end, "The default parts, order and sizes.")
   resetLines:SetPoint("TOPLEFT", L, -20 - #HUD_LINES * 24 - 2)
 
   local general = win:Section("general", "General", 32, "gear")
@@ -2632,7 +2897,7 @@ local function showOptions()
     card:Dropdown(L, -6, "Shape", 200, { { "round", "Radar, round" }, { "square", "Radar, square" }, { "simple", "Simple" } },
       function() return Farm.Setting("cardShape", "round") end,
       function(v) Farm.SetSetting("cardShape", v) if FarmUI.useShape then FarmUI.useShape(v) end end,
-      "The small card that shows while the farm window is collapsed. Both radars show the same rings; Simple is a small panel with the two values.")
+      "The small farm card. Both radars show the same rings; Simple is a small panel with the two values.")
     card:Check(L, -58, "Glow", "The soft glow around the radar card.", on("cardGlow"), set("cardGlow"))
     card:Check(R, -58, "Radar beam", "The beam that turns while the session runs.", on("cardBeam"), set("cardBeam"))
     card:Check(L, -82, "Gold ring", "The outer ring: gold per hour.", on("cardGoldRing"), set("cardGoldRing"))
@@ -2657,7 +2922,7 @@ local function showOptions()
     if v == style() then return end
     db.style = v
     UI:AskReload()
-  end, "Colours of Bonanza's windows and tracker. Blizzard keeps the game's look for the tracker. Applies after reloading the interface.")
+  end, "Colours of Bonanza's windows and bar. Blizzard keeps the game's look for the bar. Applies after reloading the interface.")
   appearance:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
   appearance:WindowLook(UI:Look(db))
   optionsWin = win
@@ -2674,9 +2939,10 @@ end
 
 local function hudToggle()
   local st = store().hud
-  hudShow(not (st and st.shown))
+  hudShow(st and st.shown == false)
   if optionsWin then optionsWin:Refresh() end
 end
+ns.ToggleBar = hudToggle
 
 -- The game's Edit Mode: the tracker shows there and can be placed like the game's own frames.
 local function setEditMode(on)
@@ -2715,14 +2981,14 @@ end
 
 local minimapButton
 
--- Left-click: settings, like every Bencepo addon. Right-click: farm window. Shift-click: tracker on/off.
+-- Left-click: settings, like every Bencepo addon. Right-click: the bar on/off. Shift-click: the card on/off.
 local function minimapClick(button)
   if IsShiftKeyDown and IsShiftKeyDown() then
-    local okH, errH = pcall(hudToggle)
-    if not okH then print("|cffff5555Bonanza: tracker failed:|r " .. tostring(errH)) end
-  elseif button == "RightButton" then
     local okF, errF = pcall(ns.FarmUI.Toggle)
-    if not okF then print("|cffff5555Bonanza: farm window failed:|r " .. tostring(errF)) end
+    if not okF then print("|cffff5555Bonanza: farm card failed:|r " .. tostring(errF)) end
+  elseif button == "RightButton" then
+    local okH, errH = pcall(hudToggle)
+    if not okH then print("|cffff5555Bonanza: bar failed:|r " .. tostring(errH)) end
   else
     local okO, errO = pcall(showOptions)
     if not okO then print("|cffff5555Bonanza: options failed:|r " .. tostring(errO)) end
@@ -2737,8 +3003,8 @@ local function minimapTooltip(tip)
   end
   tip:AddLine(" ")
   tip:AddLine("Left-click: settings", 0.6, 0.8, 1)
-  tip:AddLine("Right-click: farm window (loot, gold per hour, spots)", 0.6, 0.8, 1)
-  tip:AddLine("Shift-click: tracker window on/off", 0.6, 0.8, 1)
+  tip:AddLine("Right-click: the Bonanza bar on/off", 0.6, 0.8, 1)
+  tip:AddLine("Shift-click: the small card on/off", 0.6, 0.8, 1)
   tip:AddLine("Drag: move. Hide it in the settings.", 0.6, 0.8, 1)
 end
 
@@ -2766,7 +3032,7 @@ end
 onLoginUI = function()
   pcall(hookEditMode)
   local st = store().hud
-  if st and st.shown then pcall(hudShow, true) end
+  if not (st and st.shown == false) then pcall(hudShow, true) end
   local ok, b = pcall(MinimapIcon, "Bonanza", "Interface\\AddOns\\Bonanza\\Icons\\minimap",
     minimapSettings(), minimapClick, minimapTooltip)
   if ok then minimapButton = b else print("|cffff5555Bonanza: minimap button failed:|r " .. tostring(b)) end
@@ -2817,7 +3083,7 @@ SlashCmdList["BONANZA"] = function(msg)
   msg = (msg or ""):lower():match("^%s*(.-)%s*$")
   if msg == "hud" then
     local okH, errH = pcall(hudToggle)
-    if not okH then print("|cffff5555Bonanza: tracker failed:|r " .. tostring(errH)) end
+    if not okH then print("|cffff5555Bonanza: bar failed:|r " .. tostring(errH)) end
     return
   elseif msg == "options" or msg == "config" or msg == "menu" or msg == "settings" then
     local okO, errO = pcall(showOptions)
@@ -2858,7 +3124,7 @@ SlashCmdList["BONANZA"] = function(msg)
       ", " .. tostring(o.rec.date) .. ". Paste it into the web viewer: it is added to this character's history.")
     return
   elseif msg == "help" then
-    print("|cff7fbf3f" .. TITLE .. "|r /trail: export window, /trail chat: summary in chat, /trail session: this session so far, /trail hud: tracker window on/off, /trail options: tracker options, /trail minimap: minimap button on/off, /trail bug: report a bug, /trail old: export an older record of this character. Farming: /bz help")
+    print("|cff7fbf3f" .. TITLE .. "|r /trail: export window, /trail chat: summary in chat, /trail session: this session so far, /trail hud: the Bonanza bar on/off, /trail options: settings, /trail minimap: minimap button on/off, /trail bug: report a bug, /trail old: export an older record of this character. Farming: /bz help")
     return
   end
   -- export and chat summary: refresh the parts that only load with their window open, then everything
@@ -2901,10 +3167,14 @@ SLASH_BONANZAFARM2 = "/bz"
 SlashCmdList["BONANZAFARM"] = function(msg)
   local m = (msg or ""):lower():match("^%s*(.-)%s*$")
   local FarmUI, Farm = ns.FarmUI, ns.Farm
-  if m == "" or m == "farm" or m == "loot" then
+  if m == "" or m == "bar" then
+    hudToggle()
+  elseif m == "card" or m == "farm" then
     FarmUI.Toggle()
+  elseif m == "loot" then
+    FarmUI.ToggleLoot()
   elseif m == "spots" then
-    FarmUI.Toggle("spots")
+    FarmUI.ToggleSpots()
   elseif m == "reset" or m == "new" then
     Farm.ResetSession()
     print("|cff7fbf3fBonanza:|r new farming session started.")
@@ -2925,7 +3195,7 @@ SlashCmdList["BONANZAFARM"] = function(msg)
   elseif m == "export" then
     SlashCmdList["BONANZA"]("")
   elseif m == "help" then
-    print("|cff7fbf3f" .. TITLE .. "|r /bz: farm window, /bz spots: spots for your level, /bz start, /bz stop, /bz reset: new farming session, /bz share: spot sharing on/off, /bz export: export for the web viewer. Leveling: /trail help")
+    print("|cff7fbf3f" .. TITLE .. "|r /bz: the Bonanza bar on/off, /bz card: the small card, /bz spots: spots for your level, /bz loot: loot of the session, /bz start, /bz stop, /bz reset: new farming session, /bz share: spot sharing on/off, /bz export: export for the web viewer. Leveling: /trail help")
   else
     SlashCmdList["BONANZA"](msg)
   end
