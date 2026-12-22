@@ -2474,27 +2474,26 @@ local function showOptions()
   -- colours of the logo family with Bonanza's green; the player's style (Appearance) on top
   local ACCENT = { 0.498, 0.749, 0.247, 1 }
   local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style)
-  local win = UI:CreateWindow({ name = "BonanzaOptions", title = "Bonanza",
+  local win = UI:CreateWindow({ name = "BonanzaOptions", title = "Bonanza", addon = "Bonanza",
     width = 540, height = 300, theme = THEME, accent = ACCENT, db = db, posKey = "optPos",
     bugUrl = BUG_URL })
   local L, R = 16, 290
 
   -- always visible: the windows Bonanza opens
-  local top = win:Banner(58)
-  local export = top:Button("Export", 100, function() SlashCmdList["BONANZA"]("") end,
-    "Opens the export for the web viewer at bencepo.github.io/leveltrail.")
-  export:SetPoint("TOPLEFT", 10, -8)
-  local farm = top:Button("Farm window", 110, function() ns.FarmUI.Toggle() end,
-    "Loot, gold and XP per hour, respawns and farm spots for your level. Also /bz or right-click on the minimap button.")
-  farm:SetPoint("LEFT", export, "RIGHT", 8, 0)
-  local reset = top:Button("Reset tracker position", 170, function() hudResetPosition() end,
-    "Puts the tracker back to its starting place at the top right. The game's Edit Mode moves it too.")
-  reset:SetPoint("LEFT", farm, "RIGHT", 8, 0)
-  top:Text(10, -36, "Open this window with /trail menu or /bz menu.", 500)
+  local top = win:Banner(84)
+  top:Tiles(0, 0, 516, 3, {
+    { "export", "Export", function() SlashCmdList["BONANZA"]("") end,
+      "Opens the export for the web viewer at bencepo.github.io/leveltrail." },
+    { "map", "Farm window", function() ns.FarmUI.Toggle() end,
+      "Loot, gold and XP per hour, respawns and farm spots for your level. Also /bz or right-click on the minimap button." },
+    { "target", "Reset tracker", function() hudResetPosition() end,
+      "Puts the tracker back to its starting place at the top right. The game's Edit Mode moves it too." },
+  }, 54)
+  top:Text(2, -64, "Open this window with /trail menu or /bz menu.", 500)
 
   -- collapsible sections, all closed at first
   local function pct(v) return v .. "%" end
-  local tracker = win:Section("tracker", "Tracker window", 132)
+  local tracker = win:Section("tracker", "Tracker window", 132, "hourglass")
   tracker:Check(L, -8, "Show tracker", "The small window with level, pace and time to the next level. Saved per character.",
     function() local st = store().hud; return st and st.shown end, function(v) hudShow(v) end)
   tracker:Check(L, -32, "Lock position", "The tracker cannot be dragged, and clicks go through it to the game.",
@@ -2512,7 +2511,7 @@ local function showOptions()
     "Opacity of the whole tracker, text included. With the mouse over it, it is fully visible.", 150, pct)
 
   -- lines: on/off, order (arrows) and font size (- / +); the rows follow the chosen order
-  local lines = win:Section("lines", "Tracker lines", 20 + #HUD_LINES * 24 + 30)
+  local lines = win:Section("lines", "Tracker lines", 20 + #HUD_LINES * 24 + 30, "list")
   local sizeHead = lines:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   sizeHead:SetPoint("TOPLEFT", L + 172, -4)
   sizeHead:SetText("Order    Size")
@@ -2566,14 +2565,14 @@ local function showOptions()
   end, "All lines on, in the default order and size.")
   resetLines:SetPoint("TOPLEFT", L, -20 - #HUD_LINES * 24 - 2)
 
-  local general = win:Section("general", "General", 32)
+  local general = win:Section("general", "General", 32, "gear")
   general:Check(L, -8, "Minimap button", "Show the Bonanza button at the minimap. The addon menu next to the minimap has it either way.",
     function() return minimapShown() end, function(v) setMinimapShown(v) end)
   general:Check(R, -8, "Session recap in chat", "When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant.",
     recap.on, function(v) BonanzaSettings.recap = v end)
 
   local function style() return db.style or "logo" end
-  local appearance = win:Section("style", "Appearance", 56)
+  local appearance = win:Section("style", "Appearance", 56, "palette")
   appearance:Dropdown(L, -6, "Style", 200, UI:StyleChoices(), style, function(v)
     if v == style() then return end
     db.style = v

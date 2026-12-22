@@ -25,12 +25,46 @@
 -- Sections stack below the title in the order made; a click on a heading opens or closes it and
 -- the window follows in height. Open/closed is kept in opts.db[opts.sectionKey or "uiSections"].
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 7)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 8)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local BACKDROP = { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 }
 local SITE_URL = "https://bencepo.github.io"
+local KOFI_URL = "https://ko-fi.com/bencepo"
+-- Cinzel (art/Cinzel-Bold.ttf) has Latin letters only: other clients keep the game's font
+local NONLATIN = { ruRU = true, koKR = true, zhCN = true, zhTW = true }
+
+-- Minor 8: windows with opts.addon get the crest header (logo, name, round buttons) and the
+-- art shipped in Libs/BencepoUI/art of that addon: icons (white, tinted), shapes, the font.
+local function artOf(f)
+	local win = f.win or f
+	return win.art
+end
+
+-- Cinzel for a title or caption where the client can show it, else a game font.
+local function titleFont(fs, art, size, fallback)
+	if art and not NONLATIN[GetLocale()] and fs:SetFont(art .. "Cinzel-Bold.ttf", size, "") then return end
+	fs:SetFontObject(fallback or "GameFontNormalLarge")
+end
+
+-- A texture from the art folder, tinted.
+local function artTex(parent, art, name, layer, size, rgba)
+	local t = parent:CreateTexture(nil, layer or "ARTWORK")
+	t:SetTexture(art .. name)
+	if size then t:SetSize(size, size) end
+	if rgba then t:SetVertexColor(rgba[1], rgba[2], rgba[3], rgba[4] or 1) end
+	return t
+end
+
+-- Gradient helper: modern clients take colour objects, older ones alpha values.
+local function fade(t, rgb, a1, a2)
+	if t.SetGradient and CreateColor then
+		local ok = pcall(t.SetGradient, t, "HORIZONTAL", CreateColor(rgb[1], rgb[2], rgb[3], a1), CreateColor(rgb[1], rgb[2], rgb[3], a2))
+		if ok then return end
+	end
+	if t.SetGradientAlpha then t:SetGradientAlpha("HORIZONTAL", rgb[1], rgb[2], rgb[3], a1, rgb[1], rgb[2], rgb[3], a2) end
+end
 
 local BASE = {
 	bg = { 0.059, 0.075, 0.094, 0.97 },
@@ -143,7 +177,8 @@ function UI:CreateWindow(opts)
 	for k, f in pairs(Window) do win[k] = f end
 	win.T, win.refreshers, win.opts, win.sections = T, {}, opts, {}
 	-- opts.bugUrl adds a footer below the content with "More from Bencepo" and "Report a bug" buttons
-	local footer = opts.bugUrl and 32 or 0
+	-- (in the crest header of opts.addon windows they are round buttons at the top instead)
+	local footer = (opts.bugUrl and not opts.addon) and 32 or 0
 	win.footer = footer
 	win:SetSize(opts.width or 500, (opts.height or 400) + footer)
 	win:SetFrameStrata("DIALOG")
@@ -168,64 +203,69 @@ function UI:CreateWindow(opts)
 	end
 	if opts.name then tinsert(UISpecialFrames, opts.name) end
 
-	-- accent line along the top
-	local top = win:CreateTexture(nil, "ARTWORK")
-	top:SetPoint("TOPLEFT", 1, -1)
-	top:SetPoint("TOPRIGHT", -1, -1)
-	top:SetHeight(2)
-	top:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
+	if opts.addon then
+		win.art = "Interface\\AddOns\\" .. opts.addon .. "\\Libs\\BencepoUI\\art\\"
+		win:CrestHeader(opts)
+	else
+		-- accent line along the top
+		local top = win:CreateTexture(nil, "ARTWORK")
+		top:SetPoint("TOPLEFT", 1, -1)
+		top:SetPoint("TOPRIGHT", -1, -1)
+		top:SetHeight(2)
+		top:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
 
-	local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	title:SetPoint("TOPLEFT", 14, -12)
-	title:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
-	title:SetText(opts.title or "")
-	local used = 14 + title:GetStringWidth() -- room the title row takes from the left
-	if opts.subtitle then
-		local sub = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		sub:SetPoint("LEFT", title, "RIGHT", 8, -1)
-		sub:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
-		sub:SetText(opts.subtitle)
-		used = used + 8 + sub:GetStringWidth()
-	end
-	-- the hint gets what is left of the row: shortened when it does not fit, left out when
-	-- there is hardly any room (it ran into the title and version before)
-	local hint = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	hint:SetPoint("TOPRIGHT", -38, -15)
-	hint:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
-	hint:SetJustifyH("RIGHT")
-	hint:SetWordWrap(false)
-	hint:SetText(opts.hint or "drag to move, changes apply live")
-	local room = (opts.width or 500) - 38 - used - 16
-	hint:SetWidth(math.max(room, 1))
-	hint:SetShown(room >= 80)
-
-	local close = CreateFrame("Button", nil, win, "BackdropTemplate")
-	close:SetSize(22, 22)
-	close:SetPoint("TOPRIGHT", -8, -8)
-	flat(close, T.panel, T.line)
-	local x = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	x:SetPoint("CENTER", 0, 1)
-	x:SetText("x")
-	close:SetScript("OnClick", function() win:Hide() end)
-	close:SetScript("OnEnter", function() close:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
-	close:SetScript("OnLeave", function() close:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
-
-	if opts.bugUrl then
-		local sep = win:CreateTexture(nil, "ARTWORK")
-		sep:SetPoint("BOTTOMLEFT", 1, footer)
-		sep:SetPoint("BOTTOMRIGHT", -1, footer)
-		sep:SetHeight(1)
-		sep:SetColorTexture(T.line[1], T.line[2], T.line[3], 1)
-		if not opts.noMoreLink then
-			local more = win:Button("More from Bencepo", 130, function()
-				UI:ShowLink(T, "More from Bencepo", SITE_URL, "Copy with Ctrl+C. All Bencepo addons in one place.")
-			end, "Shows the link to all Bencepo addons to copy.")
-			more:SetPoint("BOTTOMLEFT", 12, 5)
+		local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+		title:SetPoint("TOPLEFT", 14, -12)
+		title:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
+		title:SetText(opts.title or "")
+		local used = 14 + title:GetStringWidth() -- room the title row takes from the left
+		if opts.subtitle then
+			local sub = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			sub:SetPoint("LEFT", title, "RIGHT", 8, -1)
+			sub:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
+			sub:SetText(opts.subtitle)
+			used = used + 8 + sub:GetStringWidth()
 		end
-		local bug = win:Button("Report a bug", 110, function()
-			UI:ShowLink(T, "Report a bug", opts.bugUrl, "Copy with Ctrl+C. No GitHub account? Comment on CurseForge.")
-		end, "Shows the link to the bug reports to copy.")
-		bug:SetPoint("BOTTOMRIGHT", -12, 5)
+		-- the hint gets what is left of the row: shortened when it does not fit, left out when
+		-- there is hardly any room (it ran into the title and version before)
+		local hint = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		hint:SetPoint("TOPRIGHT", -38, -15)
+		hint:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
+		hint:SetJustifyH("RIGHT")
+		hint:SetWordWrap(false)
+		hint:SetText(opts.hint or "drag to move, changes apply live")
+		local room = (opts.width or 500) - 38 - used - 16
+		hint:SetWidth(math.max(room, 1))
+		hint:SetShown(room >= 80)
+
+		local close = CreateFrame("Button", nil, win, "BackdropTemplate")
+		close:SetSize(22, 22)
+		close:SetPoint("TOPRIGHT", -8, -8)
+		flat(close, T.panel, T.line)
+		local x = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		x:SetPoint("CENTER", 0, 1)
+		x:SetText("x")
+		close:SetScript("OnClick", function() win:Hide() end)
+		close:SetScript("OnEnter", function() close:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
+		close:SetScript("OnLeave", function() close:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+
+		if opts.bugUrl then
+			local sep = win:CreateTexture(nil, "ARTWORK")
+			sep:SetPoint("BOTTOMLEFT", 1, footer)
+			sep:SetPoint("BOTTOMRIGHT", -1, footer)
+			sep:SetHeight(1)
+			sep:SetColorTexture(T.line[1], T.line[2], T.line[3], 1)
+			if not opts.noMoreLink then
+				local more = win:Button("More from Bencepo", 130, function()
+					UI:ShowLink(T, "More from Bencepo", SITE_URL, "Copy with Ctrl+C. All Bencepo addons in one place.")
+				end, "Shows the link to all Bencepo addons to copy.")
+				more:SetPoint("BOTTOMLEFT", 12, 5)
+			end
+			local bug = win:Button("Report a bug", 110, function()
+				UI:ShowLink(T, "Report a bug", opts.bugUrl, "Copy with Ctrl+C. No GitHub account? Comment on CurseForge.")
+			end, "Shows the link to the bug reports to copy.")
+			bug:SetPoint("BOTTOMRIGHT", -12, 5)
+		end
 	end
 
 	win:SetScript("OnShow", function(f)
@@ -238,6 +278,154 @@ function UI:CreateWindow(opts)
 	end)
 	win:Hide()
 	return win
+end
+
+-- A round button with an icon (crest header): dark disc, thin ring, icon; accent on hover.
+local function roundButton(win, icon, size, title, tip, onClick)
+	local T, art = win.T, win.art
+	local b = CreateFrame("Button", nil, win)
+	b:SetSize(size, size)
+	artTex(b, art, "circle", "BACKGROUND", size, T.well)
+	local ring = artTex(b, art, "ring", "BORDER", size, T.line)
+	local ic = artTex(b, art, icon, "ARTWORK", math.floor(size * 0.55), T.muted)
+	ic:SetPoint("CENTER")
+	b:SetScript("OnClick", onClick)
+	b:SetScript("OnEnter", function()
+		ring:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
+		ic:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
+	end)
+	b:SetScript("OnLeave", function()
+		ring:SetVertexColor(T.line[1], T.line[2], T.line[3], 1)
+		ic:SetVertexColor(T.muted[1], T.muted[2], T.muted[3], 1)
+	end)
+	tooltip(b, title, tip)
+	return b
+end
+
+-- Crest header (minor 8): the logo large in the middle with a soft glow, the name in Cinzel under
+-- it, the version below; Report a bug, Ko-fi and the website as round buttons top left, close top
+-- right; a gold line with a diamond under it all. The content starts at win.contentTop.
+function Window:CrestHeader(opts)
+	local T, art = self.T, self.art
+	local glow = artTex(self, art, "glow", "BACKGROUND", 128, { T.accent[1], T.accent[2], T.accent[3], 0.35 })
+	glow:SetPoint("TOP", 0, 16)
+	local logo = self:CreateTexture(nil, "ARTWORK")
+	logo:SetTexture(opts.logo or ("Interface\\AddOns\\" .. opts.addon .. "\\Icons\\logo"))
+	logo:SetSize(64, 64)
+	logo:SetPoint("TOP", 0, -16)
+	local title = self:CreateFontString(nil, "OVERLAY")
+	titleFont(title, art, 20)
+	title:SetPoint("TOP", logo, "BOTTOM", 0, -6)
+	title:SetTextColor(T.text[1], T.text[2], T.text[3])
+	title:SetText(opts.title or opts.addon)
+	local y = -16 - 64 - 6 - 24
+	if opts.subtitle then
+		local sub = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		sub:SetPoint("TOP", title, "BOTTOM", 0, -3)
+		sub:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
+		sub:SetText(opts.subtitle:upper())
+		y = y - 15
+	end
+	-- the line: fades in towards a small diamond in the middle and out again
+	y = y - 10
+	local w = (opts.width or 500) / 2 - 40
+	local left = self:CreateTexture(nil, "ARTWORK")
+	left:SetTexture("Interface\\Buttons\\WHITE8x8")
+	left:SetSize(w, 1)
+	left:SetPoint("TOPRIGHT", self, "TOP", -9, y)
+	fade(left, T.accent, 0, 0.6)
+	local right = self:CreateTexture(nil, "ARTWORK")
+	right:SetTexture("Interface\\Buttons\\WHITE8x8")
+	right:SetSize(w, 1)
+	right:SetPoint("TOPLEFT", self, "TOP", 9, y)
+	fade(right, T.accent, 0.6, 0)
+	local gem = self:CreateTexture(nil, "ARTWORK")
+	gem:SetTexture("Interface\\Buttons\\WHITE8x8")
+	gem:SetSize(6, 6)
+	gem:SetPoint("CENTER", self, "TOP", 0, y)
+	gem:SetRotation(math.rad(45))
+	gem:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
+	self.contentTop = y - 12
+
+	local x = 14
+	if opts.bugUrl then
+		roundButton(self, "bug", 32, "Report a bug", "Shows the link to the bug reports to copy.", function()
+			UI:ShowLink(T, "Report a bug", opts.bugUrl, "Copy with Ctrl+C. No GitHub account? Comment on CurseForge.")
+		end):SetPoint("TOPLEFT", x, -14)
+		x = x + 38
+	end
+	roundButton(self, "kofi", 32, "Support on Ko-fi", "Shows the link to Bencepo's Ko-fi page to copy. Thank you!", function()
+		UI:ShowLink(T, "Support on Ko-fi", opts.kofiUrl or KOFI_URL, "Copy with Ctrl+C. Every coffee keeps the addons going.")
+	end):SetPoint("TOPLEFT", x, -14)
+	x = x + 38
+	if not opts.noMoreLink then
+		roundButton(self, "compass", 32, "More from Bencepo", "Shows the link to all Bencepo addons to copy.", function()
+			UI:ShowLink(T, "More from Bencepo", SITE_URL, "Copy with Ctrl+C. All Bencepo addons in one place.")
+		end):SetPoint("TOPLEFT", x, -14)
+	end
+	roundButton(self, "close", 32, CLOSE or "Close", nil, function() self:Hide() end):SetPoint("TOPRIGHT", -14, -14)
+end
+
+-- A caption over a group of controls (crest windows: Cinzel in the accent colour).
+function Window:Caption(x, y, text)
+	local T = self.T
+	local fs = self:CreateFontString(nil, "OVERLAY")
+	titleFont(fs, artOf(self), 12, "GameFontNormal")
+	fs:SetPoint("TOPLEFT", x, y)
+	fs:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
+	fs:SetText(text:upper())
+	return fs
+end
+
+-- A tile: icon over a short label, for lists and tools (crest windows). Returns the button.
+function Window:Tile(x, y, width, height, icon, label, onClick, tip)
+	local T, art = self.T, artOf(self)
+	local b = CreateFrame("Button", nil, self, "BackdropTemplate")
+	b:SetSize(width, height)
+	b:SetPoint("TOPLEFT", x, y)
+	flat(b, T.panel, T.line)
+	local shade = b:CreateTexture(nil, "BORDER")
+	shade:SetPoint("TOPLEFT", 1, -1)
+	shade:SetPoint("BOTTOMRIGHT", -1, 1)
+	shade:SetColorTexture(0, 0, 0, 1)
+	if shade.SetGradient and CreateColor then
+		pcall(shade.SetGradient, shade, "VERTICAL", CreateColor(0, 0, 0, 0.35), CreateColor(0, 0, 0, 0))
+	else
+		shade:SetAlpha(0.15)
+	end
+	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	fs:SetTextColor(T.text[1], T.text[2], T.text[3])
+	fs:SetText(label)
+	if art and icon then
+		local ic = artTex(b, art, icon, "ARTWORK", 20, T.accent)
+		ic:SetPoint("CENTER", 0, 8)
+		fs:SetPoint("TOP", ic, "BOTTOM", 0, -5)
+		b.icon = ic
+	else
+		fs:SetPoint("CENTER")
+	end
+	b:SetFontString(fs)
+	b:SetScript("OnClick", function()
+		onClick()
+		self:Refresh()
+	end)
+	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
+	b:SetScript("OnLeave", function() b:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+	tooltip(b, label, tip)
+	return b
+end
+
+-- Lays tiles out in a grid: list of { icon, label, onClick, tip }; returns the height used.
+function Window:Tiles(x, y, width, cols, list, height)
+	height = height or 58
+	local gap = 8
+	local w = math.floor((width - gap * (cols - 1)) / cols)
+	local tiles = {}
+	for i, t in ipairs(list) do
+		local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+		tiles[i] = self:Tile(x + col * (w + gap), y - row * (height + gap), w, height, t[1], t[2], t[3], t[4])
+	end
+	return math.ceil(#list / cols) * (height + gap) - gap, tiles
 end
 
 function Window:Toggle() self:SetShown(not self:IsShown()) end
@@ -276,7 +464,40 @@ function Window:Text(x, y, text, width)
 end
 
 function Window:Check(x, y, label, tip, get, set)
-	local T = self.T
+	local T, art = self.T, artOf(self)
+	if art then -- crest windows: a switch, accent track and dark knob when on
+		local b = CreateFrame("Button", nil, self)
+		b:SetSize(32, 16)
+		b:SetPoint("TOPLEFT", x, y)
+		local track = artTex(b, art, "pill", "BACKGROUND")
+		track:SetAllPoints()
+		local knob = artTex(b, art, "circle", "ARTWORK", 12)
+		local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		fs:SetPoint("LEFT", b, "RIGHT", 8, 0)
+		fs:SetText(label)
+		b:SetHitRectInsets(0, -(fs:GetStringWidth() + 10), -3, -3)
+		local hover = false
+		local function paint()
+			local on = get() and true or false
+			knob:ClearAllPoints()
+			knob:SetPoint(on and "RIGHT" or "LEFT", on and -2 or 2, 0)
+			if on then
+				track:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
+				knob:SetVertexColor(T.bg[1], T.bg[2], T.bg[3], 1)
+			else
+				local c = hover and T.accent or T.line
+				track:SetVertexColor(c[1] * (hover and 0.45 or 1), c[2] * (hover and 0.45 or 1), c[3] * (hover and 0.45 or 1), 1)
+				knob:SetVertexColor(T.muted[1], T.muted[2], T.muted[3], 1)
+			end
+			fs:SetTextColor((on and T.text or T.muted)[1], (on and T.text or T.muted)[2], (on and T.text or T.muted)[3])
+		end
+		b:SetScript("OnClick", function() changed(self, set, not get()) end)
+		b:SetScript("OnEnter", function() hover = true; paint() end)
+		b:SetScript("OnLeave", function() hover = false; paint() end)
+		tooltip(b, label, tip)
+		self:OnRefresh(paint)
+		return b
+	end
 	local b = CreateFrame("Button", nil, self, "BackdropTemplate")
 	b:SetSize(16, 16)
 	b:SetPoint("TOPLEFT", x, y)
@@ -494,14 +715,18 @@ end
 
 -- Places the headings and open sections one below the other and sizes the window to fit.
 local function layoutSections(win)
-	local y = SECTION_TOP - (win.banner and (win.banner.h + SECTION_GAP) or 0)
+	local y = (win.contentTop or SECTION_TOP) - (win.banner and (win.banner.h + SECTION_GAP) or 0)
 	local w = win:GetWidth()
 	for _, sec in ipairs(win.sections) do
 		sec.head:ClearAllPoints()
 		sec.head:SetPoint("TOPLEFT", win, "TOPLEFT", 12, y)
 		sec.head:SetWidth(w - 24)
-		y = y - SECTION_HEAD
-		sec.mark:SetText(sec.open and "-" or "+")
+		y = y - SECTION_HEAD - (win.art and 6 or 0)
+		if sec.chevron then
+			sec.chevron:SetTexture(win.art .. (sec.open and "chevron_down" or "chevron_right"))
+		else
+			sec.mark:SetText(sec.open and "-" or "+")
+		end
 		sec:SetShown(sec.open)
 		if sec.open then
 			sec:ClearAllPoints()
@@ -531,9 +756,11 @@ function Window:Banner(height)
 	local b = CreateFrame("Frame", nil, win, "BackdropTemplate")
 	adopt(b, win)
 	b.h = height
-	flat(b, T.panel, T.accent)
-	b:SetPoint("TOPLEFT", win, "TOPLEFT", 12, SECTION_TOP)
-	b:SetPoint("TOPRIGHT", win, "TOPRIGHT", -12, SECTION_TOP)
+	-- crest windows: no box, the tiles and cards inside make the shape
+	if win.art then flat(b, T.bg, T.bg) else flat(b, T.panel, T.accent) end
+	local top = win.contentTop or SECTION_TOP
+	b:SetPoint("TOPLEFT", win, "TOPLEFT", 12, top)
+	b:SetPoint("TOPRIGHT", win, "TOPRIGHT", -12, top)
 	b:SetHeight(height)
 	win.banner = b
 	layoutSections(win)
@@ -543,7 +770,9 @@ end
 -- After changing a section's height (sec.h), e.g. once its rows are counted.
 function Window:Relayout() layoutSections(self.win or self) end
 
-function Window:Section(key, title, height, open)
+-- icon (minor 8, crest windows): an art icon name shown before the title; may take open's place.
+function Window:Section(key, title, height, open, icon)
+	if type(open) == "string" then open, icon = nil, open end
 	local win, T = self, self.T
 	local store = sectionStore(win)
 	if store and store[key] ~= nil then open = store[key] end
@@ -562,6 +791,18 @@ function Window:Section(key, title, height, open)
 	local mark = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	mark:SetPoint("RIGHT", -10, 0)
 	mark:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
+	if win.art then -- crest windows: icon, title in the text colour, chevron
+		head:SetHeight(SECTION_HEAD + 6)
+		if icon then
+			local ic = artTex(head, win.art, icon, "ARTWORK", 16, T.accent)
+			ic:SetPoint("LEFT", 10, 0)
+			fs:SetPoint("LEFT", ic, "RIGHT", 8, 0)
+		end
+		fs:SetTextColor(T.text[1], T.text[2], T.text[3])
+		mark:Hide()
+		sec.chevron = artTex(head, win.art, "chevron_right", "ARTWORK", 14, T.muted)
+		sec.chevron:SetPoint("RIGHT", -10, 0)
+	end
 	head:SetScript("OnClick", function()
 		sec.open = not sec.open
 		if store then store[key] = sec.open end
