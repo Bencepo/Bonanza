@@ -1957,7 +1957,7 @@ local function showExport(text, summary)
       return
     end
     local db = BonanzaSettings
-    local T = UI:Theme({ 0.498, 0.749, 0.247, 1 }, db and db.style)
+    local T = UI:Theme({ 0.498, 0.749, 0.247, 1 }, db and db.style, UI:Look(db))
     local win = UI:CreateWindow({ name = "BonanzaFrame", title = TITLE, addon = "Bonanza", compact = true,
       width = 560, height = 380, theme = T, accent = T.accent })
     exportFrame = win
@@ -1974,7 +1974,7 @@ local function showExport(text, summary)
     well:SetPoint("TOPLEFT", 12, top - 40)
     well:SetPoint("BOTTOMRIGHT", -12, 12)
     well:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    well:SetBackdropColor(T.well[1], T.well[2], T.well[3], 1)
+    LibStub("BencepoUI-1.0"):Paint(well, T.well, 1)
     well:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
     local scroll = CreateFrame("ScrollFrame", "BonanzaScroll", well, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 8, -6)
@@ -2227,7 +2227,7 @@ local function hudApplyLook()
     elseif hud.T then
       -- the logo look: the menus' dark colour, a thin line, the green fading along the top
       local T = hud.T
-      hud:SetBackdropColor(T.bg[1], T.bg[2], T.bg[3], t.alpha)
+      LibStub("BencepoUI-1.0"):Paint(hud, T.bg, t.alpha)
       hud:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], t.alpha > 0 and 1 or 0)
     else
       hud:SetBackdropColor(0, 0, 0, t.alpha)
@@ -2400,7 +2400,7 @@ local function hudCreate()
   local style = BonanzaSettings and BonanzaSettings.style
   if win.SetBackdrop and UI and UI.Theme and style ~= "blizzard" then
     -- the look of the Bonanza menu (Appearance "Blizzard" keeps the game's tooltip look)
-    win.T = UI:Theme({ 0.498, 0.749, 0.247, 1 }, style)
+    win.T = UI:Theme({ 0.498, 0.749, 0.247, 1 }, style, UI:Look(BonanzaSettings))
     win:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
     local line = win:CreateTexture(nil, "ARTWORK")
     line:SetTexture("Interface\\Buttons\\WHITE8x8")
@@ -2498,7 +2498,7 @@ local function showOptions()
   local db = BonanzaSettings
   -- colours of the logo family with Bonanza's green; the player's style (Appearance) on top
   local ACCENT = { 0.498, 0.749, 0.247, 1 }
-  local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style)
+  local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style, UI:Look(db))
   local win = UI:CreateWindow({ name = "BonanzaOptions", title = "Bonanza", addon = "Bonanza",
     width = 540, height = 300, theme = THEME, accent = ACCENT, db = db, posKey = "optPos",
     bugUrl = BUG_URL })
@@ -2659,6 +2659,7 @@ local function showOptions()
     UI:AskReload()
   end, "Colours of Bonanza's windows and tracker. Blizzard keeps the game's look for the tracker. Applies after reloading the interface.")
   appearance:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
+  appearance:WindowLook(UI:Look(db))
   optionsWin = win
   win:Show()
 end

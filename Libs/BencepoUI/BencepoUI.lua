@@ -37,7 +37,12 @@
 -- addons' own frames in the game the same look: UI:Theme, UI:Skin, UI:SkinIcon, UI:TitleFont,
 -- UI:Art, UI:Gloss; UI:StyleChoices(true) adds "Blizzard (game look)" for addons with own frames.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 18)
+-- Minor 19: a window look per addon: background opacity (live), background and accent colour.
+--   UI:ApplyStyle(theme, db.style, UI:Look(db))  -- or UI:Theme(accent, db.style, UI:Look(db))
+--   sec:WindowLook(UI:Look(db))                   -- adds the controls below a section's content
+--   UI:Paint(frameOrTexture, colour, alpha)        -- an addon's own panel that follows the opacity
+
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 19)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -88,9 +93,19 @@ local BASE = {
 	accent = { 0.878, 0.659, 0.227, 1 },
 }
 
+-- Every background painted from a theme colour is remembered (weakly), so a change of the window
+-- look (opacity, background colour) repaints it at once. c.op is the look's opacity factor.
+local painted = setmetatable({}, { __mode = "k" })
+local function alphaOf(c, a) return (a or c[4] or 1) * (c.op or 1) end
+local function remember(f, c, a)
+	local p = painted[f]
+	if p then p[1], p[2] = c, a else painted[f] = { c, a } end
+end
+
 local function paintFlat(f, bg, border)
-	f:SetBackdropColor(bg[1], bg[2], bg[3], bg[4] or 1)
+	f:SetBackdropColor(bg[1], bg[2], bg[3], alphaOf(bg))
 	f:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1)
+	remember(f, bg)
 end
 
 local function flat(f, bg, border)
@@ -1014,27 +1029,197 @@ end
 
 -- Fills theme (bg, panel, line, well, text, muted) for a style, in place: frames built afterwards
 -- use it. "logo" (or nil) keeps the theme's own colours; keys it lacks come from the logo family.
-function UI:ApplyStyle(theme, style)
+-- look (minor 19): the player's window look, see UI:Look.
+function UI:ApplyStyle(theme, style, look)
 	for k, v in pairs(LOGO_BASE) do
 		if theme[k] == nil then theme[k] = { v[1], v[2], v[3], v[4] } end
 	end
 	local preset = STYLE_PRESETS[style or "logo"]
-	if not preset then return theme end
-	for k, v in pairs(preset) do
-		local t = theme[k]
-		if type(t) == "table" then
-			for i = 1, 4 do t[i] = v[i] end
-		else
-			theme[k] = { v[1], v[2], v[3], v[4] }
+	if preset then
+		for k, v in pairs(preset) do
+			local t = theme[k]
+			if type(t) == "table" then
+				for i = 1, 4 do t[i] = v[i] end
+			else
+				theme[k] = { v[1], v[2], v[3], v[4] }
+			end
 		end
 	end
+	return UI:ApplyLook(theme, look)
+end
+
+-- Window look (minor 19) -----------------------------------------------------------------
+-- look = { opacity = 0.2..1, bg = { r, g, b }, accent = { r, g, b } }, kept in the addon's saved
+-- table; nil fields keep the style's colours. Opacity and background apply at once, the accent
+-- fully after a reload (frames keep the accent they were built with).
+
+local looks = setmetatable({}, { __mode = "k" })    -- theme -> true, for live changes
+local lookBase = setmetatable({}, { __mode = "k" }) -- look -> the style's own colours
+local FADING = { "bg", "panel", "well" }
+
+-- The look table in an addon's saved table, made on first use.
+function UI:Look(saved)
+	if type(saved) ~= "table" then return nil end
+	if type(saved.look) ~= "table" then saved.look = {} end
+	return saved.look
+end
+
+function UI:ApplyLook(theme, look)
+	if type(look) ~= "table" then return theme end
+	theme.look = look
+	theme.lookBase = theme.lookBase or {}
+	local base = theme.lookBase
+	for _, k in ipairs({ "bg", "accent" }) do
+		local c = theme[k]
+		if c and not base[k] then base[k] = { c[1], c[2], c[3] } end
+	end
+	lookBase[look] = lookBase[look] or base
+	local op = tonumber(look.opacity) or 1
+	for _, k in ipairs(FADING) do
+		if type(theme[k]) == "table" then theme[k].op = op end
+	end
+	for _, k in ipairs({ "bg", "accent" }) do
+		local c, want = theme[k], look[k] or base[k]
+		if type(c) == "table" and type(want) == "table" then c[1], c[2], c[3] = want[1], want[2], want[3] end
+	end
+	looks[theme] = true
 	return theme
+end
+
+-- Repaints every remembered background (after a look change).
+function UI:Repaint()
+	for f, p in pairs(painted) do
+		local c = p[1]
+		if f.SetBackdropColor then
+			f:SetBackdropColor(c[1], c[2], c[3], alphaOf(c, p[2]))
+		elseif f.SetColorTexture then
+			f:SetColorTexture(c[1], c[2], c[3], alphaOf(c, p[2]))
+		end
+	end
+end
+
+-- After changing look: every theme made with it follows, then everything is repainted.
+function UI:SetLook(look)
+	for theme in pairs(looks) do
+		if theme.look == look then UI:ApplyLook(theme, look) end
+	end
+	UI:Repaint()
+end
+
+-- An addon's own panel or texture in a theme colour (alpha: its own base alpha) that follows
+-- the window look.
+function UI:Paint(f, c, a)
+	if f.SetBackdropColor then
+		f:SetBackdropColor(c[1], c[2], c[3], alphaOf(c, a))
+	else
+		f:SetColorTexture(c[1], c[2], c[3], alphaOf(c, a))
+	end
+	remember(f, c, a)
+end
+
+-- The game's colour picker; onChange(r, g, b) while picking, and with the old colour on Cancel.
+local pickerDone, pickerHooked
+local function pickColor(c, onChange, onDone)
+	local r, g, b = c[1], c[2], c[3]
+	pickerDone = onDone
+	local function swatch()
+		local nr, ng, nb = ColorPickerFrame:GetColorRGB()
+		onChange(nr, ng, nb)
+	end
+	local function cancel() onChange(r, g, b) end
+	if ColorPickerFrame.SetupColorPickerAndShow then
+		ColorPickerFrame:SetupColorPickerAndShow({ r = r, g = g, b = b, hasOpacity = false,
+			swatchFunc = swatch, cancelFunc = cancel })
+	else
+		ColorPickerFrame.hasOpacity = false
+		ColorPickerFrame.func = swatch
+		ColorPickerFrame.cancelFunc = cancel
+		ColorPickerFrame:SetColorRGB(r, g, b)
+		ColorPickerFrame:Show()
+	end
+	if not pickerHooked then
+		pickerHooked = true
+		ColorPickerFrame:HookScript("OnHide", function()
+			local done = pickerDone
+			pickerDone = nil
+			if done then done() end
+		end)
+	end
+end
+
+-- A colour box with its name; get() returns { r, g, b }, set({ r, g, b }) stores it.
+function Window:Swatch(x, y, label, tip, get, set, onDone)
+	local T = self.T
+	local b = CreateFrame("Button", nil, self, "BackdropTemplate")
+	b:SetSize(30, 18)
+	b:SetPoint("TOPLEFT", x, y)
+	b:SetBackdrop(BACKDROP)
+	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	fs:SetPoint("LEFT", b, "RIGHT", 8, 0)
+	fs:SetTextColor(T.text[1], T.text[2], T.text[3])
+	fs:SetText(label)
+	b:SetHitRectInsets(0, -(fs:GetStringWidth() + 10), -3, -3)
+	fitLabel(self, b, fs, x)
+	local hover = false
+	local function paint()
+		local c = get()
+		b:SetBackdropColor(c[1], c[2], c[3], 1)
+		local l = hover and T.accent or T.line
+		b:SetBackdropBorderColor(l[1], l[2], l[3], 1)
+	end
+	b:SetScript("OnClick", function()
+		pickColor(get(), function(r, g, bl) set({ r, g, bl }) paint() end, onDone)
+	end)
+	b:SetScript("OnEnter", function() hover = true paint() end)
+	b:SetScript("OnLeave", function() hover = false paint() end)
+	tooltip(b, label, tip)
+	self:OnRefresh(paint)
+	paint()
+	return b
+end
+
+-- The window look controls (opacity, background, accent, reset) below a section's content;
+-- the section grows to fit. Call it on the Appearance section. In a window without sections pass
+-- atY (the top of the 74 px tall block); the window keeps its size then.
+function Window:WindowLook(look, atY)
+	if type(look) ~= "table" then return end
+	local win = self.win or self
+	local W = (win.opts and win.opts.width) or win:GetWidth() or 500
+	local R = math.floor(W / 2) + 8
+	local y = atY or (-(self.h or 0) - 4)
+	local function base(k)
+		local b = lookBase[look] and lookBase[look][k]
+		return b or (k == "bg" and win.T.bg) or win.T.accent
+	end
+	local accentChanged = false
+	self:Slider(16, y, "Background opacity", 20, 100, 5,
+		function() return math.floor((tonumber(look.opacity) or 1) * 100 + 0.5) end,
+		function(v) look.opacity = (v < 100) and v / 100 or nil UI:SetLook(look) end,
+		"How much of the game shows through the windows. Applies at once.", math.min(150, R - 76),
+		function(v) return v .. " %" end)
+	self:Swatch(R, y - 6, "Background colour", "Colour of the window background. Applies at once.",
+		function() return look.bg or base("bg") end,
+		function(c) look.bg = c UI:SetLook(look) end)
+	self:Swatch(R, y - 34, "Accent colour", "Colour of titles, switches and lines. Applies fully after a reload.",
+		function() return look.accent or base("accent") end,
+		function(c) look.accent = c accentChanged = true UI:SetLook(look) end,
+		function() if accentChanged then accentChanged = false UI:AskReload() end end)
+	local reset = self:Button("Reset look", 110, function()
+		local hadAccent = look.accent ~= nil
+		look.opacity, look.bg, look.accent = nil, nil, nil
+		UI:SetLook(look)
+		if hadAccent then UI:AskReload() end
+	end, "Back to the style's own colours and full opacity.", "reset")
+	reset:SetPoint("TOPLEFT", self, "TOPLEFT", 16, y - 44)
+	if atY then return end
+	self.h = (self.h or 0) + 74
+	self:Relayout()
 end
 
 -- A new style needs a reload: frames keep the colours they were built with.
 -- Never assign StaticPopupDialogs itself (it taints the game's popups and the Escape menu).
 StaticPopupDialogs["BENCEPOUI_RELOAD"] = {
-	text = "The new style applies after reloading the interface. Reload now?",
+	text = "The change applies fully after reloading the interface. Reload now?",
 	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 	OnAccept = function() ReloadUI() end,
 }
@@ -1094,8 +1279,8 @@ end
 -- The same look as the windows for an addon's frames on screen (bars, buttons, trackers).
 
 -- A theme for a style and accent: bg, panel, line, well, text, muted, accent.
-function UI:Theme(accent, style)
-	return UI:ApplyStyle({ accent = accent }, style)
+function UI:Theme(accent, style, look)
+	return UI:ApplyStyle({ accent = accent }, style, look)
 end
 
 -- The art folder of an addon (icons, shapes, Cinzel), as used by its windows.
@@ -1115,7 +1300,8 @@ function UI:Skin(f, T, opts)
 	if f.SetBackdrop then
 		f:SetBackdrop(BACKDROP)
 		local bg, line = T.bg, opts.border or T.line
-		f:SetBackdropColor(bg[1], bg[2], bg[3], opts.alpha or bg[4] or 1)
+		f:SetBackdropColor(bg[1], bg[2], bg[3], alphaOf(bg, opts.alpha))
+		remember(f, bg, opts.alpha)
 		f:SetBackdropBorderColor(line[1], line[2], line[3], line[4] or 1)
 	end
 	if opts.top and not f.bencepoTop then
