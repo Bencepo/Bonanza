@@ -203,7 +203,10 @@ end
 
 -- Rows of two texts (left, right): as many as the height allows, mouse wheel scrolls, a click
 -- and a tooltip per item. Fills its parent below y.
-local function makeList(parent, y, onClick, tooltip)
+-- big: taller rows in the normal text size (the loot window).
+local function makeList(parent, y, onClick, tooltip, big)
+  local rowH = big and 22 or ROW_H
+  local font = big and "GameFontHighlight" or "GameFontHighlightSmall"
   local list = CreateFrame("Frame", nil, parent)
   list:SetPoint("TOPLEFT", 0, y)
   list:SetPoint("BOTTOMRIGHT", 0, 2)
@@ -212,9 +215,9 @@ local function makeList(parent, y, onClick, tooltip)
     local r = list.rows[i]
     if r then return r end
     r = CreateFrame("Button", nil, list)
-    r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    r:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW_H)
-    r:SetHeight(ROW_H)
+    r:SetPoint("TOPLEFT", 0, -(i - 1) * rowH)
+    r:SetPoint("TOPRIGHT", 0, -(i - 1) * rowH)
+    r:SetHeight(rowH)
     r.bg = r:CreateTexture(nil, "BACKGROUND")
     r.bg:SetAllPoints()
     local hl = r:CreateTexture(nil, "HIGHLIGHT")
@@ -223,10 +226,10 @@ local function makeList(parent, y, onClick, tooltip)
     r.icon = r:CreateTexture(nil, "ARTWORK")
     r.icon:SetSize(13, 13)
     r.icon:SetPoint("LEFT", 10, 0)
-    r.right = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.right = r:CreateFontString(nil, "OVERLAY", font)
     r.right:SetPoint("RIGHT", -10, 0)
     r.right:SetJustifyH("RIGHT")
-    r.left = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.left = r:CreateFontString(nil, "OVERLAY", font)
     r.left:SetJustifyH("LEFT")
     r.left:SetWordWrap(false)
     r:SetScript("OnClick", function(self) if self.item and onClick then onClick(self.item) end end)
@@ -247,7 +250,7 @@ local function makeList(parent, y, onClick, tooltip)
   list.empty:SetPoint("TOPRIGHT", -16, -24)
   function list:Visible()
     local h = self:GetHeight()
-    return min(MAX_ROWS, max(1, floor((tonumber(h) or 0) / ROW_H)))
+    return min(MAX_ROWS, max(1, floor((tonumber(h) or 0) / rowH)))
   end
   list:EnableMouseWheel(true)
   list:SetScript("OnMouseWheel", function(self, delta)
@@ -268,7 +271,7 @@ local function makeList(parent, y, onClick, tooltip)
       local item = self.data[i + self.offset]
       r.item = item
       if item then
-        local x = (item.icon or item.dot) and 28 or 10
+        local x = (item.icon or item.dot) and (big and 33 or 28) or 10
         r.left:ClearAllPoints()
         r.left:SetPoint("LEFT", x, 0)
         r.left:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
@@ -281,7 +284,7 @@ local function makeList(parent, y, onClick, tooltip)
           r.icon:SetPoint("LEFT", 14, 0)
         else
           r.icon:SetTexture(item.icon)
-          r.icon:SetSize(13, 13)
+          r.icon:SetSize(big and 17 or 13, big and 17 or 13)
           r.icon:SetPoint("LEFT", 10, 0)
         end
         r.icon:SetShown(item.icon ~= nil or item.dot ~= nil)
@@ -313,10 +316,17 @@ local function makeList(parent, y, onClick, tooltip)
   return list
 end
 
+-- Name, quality and icon. An item the game has not loaded yet is requested; the loot window
+-- redraws when it arrives (GET_ITEM_INFO_RECEIVED). The icon is known at once.
 local function itemInfo(id)
   if not (C_Item and C_Item.GetItemInfo) then return nil end
   local ok, name, _, quality, _, _, _, _, _, _, texture = pcall(C_Item.GetItemInfo, id)
   if not ok then return nil end
+  if not name and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+  if not texture and C_Item.GetItemIconByID then
+    local okI, icon = pcall(C_Item.GetItemIconByID, id)
+    if okI then texture = icon end
+  end
   return name, quality, texture
 end
 
@@ -328,15 +338,20 @@ end
 
 -- Loot of a record sorted by value: list items for makeList.
 local function lootRows(items)
-  local data, best = {}, 0
+  local data, best, sum = {}, 0, 0
   for id, n in pairs(items or {}) do
     local v, src = Farm.ItemPrice(id)
     local name, q, tex = itemInfo(id)
     local total = (v or 0) * n
     best = max(best, total)
-    data[#data + 1] = { id = id, total = total, icon = tex, src = src, rightW = 58,
-      left = qualityColor(q) .. (name or ("item " .. id)) .. "|r" .. (n > 1 and (MUTED .. " x" .. n .. "|r") or ""),
-      right = v and money(total, true) or "?" }
+    sum = sum + total
+    data[#data + 1] = { id = id, total = total, icon = tex, src = src, rightW = 96, n = n, v = v,
+      left = (name and (qualityColor(q) .. name .. "|r") or (MUTED .. "loading...|r")) .. (n > 1 and (MUTED .. " x" .. n .. "|r") or "") }
+  end
+  -- the value and, small behind it, its share of the items' value
+  for _, d in ipairs(data) do
+    local share = sum > 0 and floor(d.total / sum * 100 + 0.5) or 0
+    d.right = d.v and (money(d.total, true) .. MUTED .. ("  %d%%|r"):format(share)) or "?"
   end
   tsort(data, function(a, b)
     if a.total ~= b.total then return a.total > b.total end
@@ -821,7 +836,6 @@ end
 
 local TOP = -44 -- below the compact header
 local spotsWin, refreshSpots, refreshLoot
-local BAR_GOLD, BAR_XP = { 0.929, 0.737, 0.349, 0.55 }, { 0.663, 0.545, 1, 0.55 }
 
 local function artIcon(parent, name, size, rgb, layer)
   local t = parent:CreateTexture(nil, layer or "ARTWORK")
@@ -1147,7 +1161,7 @@ local function buildLoot()
       local _, link = C_Item.GetItemInfo(item.id)
       if link then ChatEdit_InsertLink(link) end
     end
-  end, lootTooltip)
+  end, lootTooltip, true)
   list:SetPoint("BOTTOMRIGHT", 0, 30)
   local foot = text(lootWin, "GameFontDisableSmall", 14, 0, -24)
   foot:ClearAllPoints()
@@ -1162,18 +1176,19 @@ local function buildLoot()
     local on = s.running == true
     if cfg.list == "mobs" then
       list.tooltipFn = mobTooltip
-      local rows, best = mobRows(s.mobs), 0
-      for _, d in ipairs(rows) do best = max(best, d.xp) end
-      for _, d in ipairs(rows) do d.bar, d.barColor = best > 0 and d.xp / best or 0, BAR_XP end
+      local rows, sum = mobRows(s.mobs), 0
+      for _, d in ipairs(rows) do sum = sum + d.xp end
+      for _, d in ipairs(rows) do
+        d.rightW = 96
+        if d.xp > 0 and sum > 0 then d.right = d.right .. MUTED .. ("  %d%%|r"):format(floor(d.xp / sum * 100 + 0.5)) end
+      end
       list:Set(rows, on and "Kill something: the mobs and their XP show up here."
         or "Press Start (bar or card) to count gold, XP, loot and kills.")
       total:SetText(VIOLET .. num(s.xp) .. " XP|r")
       foot:SetText(("%d kills"):format(s.kills or 0))
     else
       list.tooltipFn = lootTooltip
-      local rows, best = lootRows(s.items), 0
-      for _, d in ipairs(rows) do best = max(best, d.total) end
-      for _, d in ipairs(rows) do d.bar, d.barColor, d.hl = best > 0 and d.total / best or 0, BAR_GOLD, nil end
+      local rows = lootRows(s.items)
       list:Set(rows, on and "Loot something: coins and items show up here."
         or "Press Start (bar or card) to count gold, XP, loot and kills.")
       total:SetText(r.gold > 0 and UI:Coins(r.gold, 12) or (MUTED .. "-|r"))
@@ -1234,6 +1249,19 @@ function FarmUI.CardShown() return mini ~= nil and mini:IsShown() end
 
 -- The game's Edit Mode moves the bar (Bonanza.lua); the card is dragged directly.
 function FarmUI.SetEditMode() end
+
+-- Items the game loads later (names "loading..."): the loot window redraws once they arrive.
+local itemPending = false
+local itemEvents = CreateFrame("Frame")
+itemEvents:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+itemEvents:SetScript("OnEvent", function()
+  if itemPending or not (lootWin and lootWin:IsShown()) then return end
+  itemPending = true
+  C_Timer.After(0.3, function()
+    itemPending = false
+    if refreshLoot then pcall(refreshLoot) end
+  end)
+end)
 
 function FarmUI.Refresh()
   if mini and mini:IsShown() then pcall(refreshCard) end

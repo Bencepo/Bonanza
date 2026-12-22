@@ -7,7 +7,7 @@
 - The bar is centred on its place (it grows to both sides), starts at the top centre, and shows the Bonanza logo (click: settings, drag: move); each part has its value over a symbol and a caption, both centred, with fading lines between the parts and a gradient XP bar under the level.
 - Bar parts as symbol and number: every part shows its symbol in front of the value (coin, star, level arrow, hourglass, skull, clock, map; the green flame on a hyperspawn), the full name on hover. Captions under the values are optional (Settings > Bonanza bar > Captions).
 - Spots window: a table of the spots for your level with respawn, gold and XP per hour, your spot lit, hyperspawns marked; your level or all, sort by respawn, gold or XP. Click: map pin.
-- Loot window: the session's loot as a list by value with a thin share bar, or the mobs by XP; total at the top.
+- Loot window: the session's loot as a list by value in the normal text size, each value with its share in percent behind it, or the mobs by XP; total at the top. Items the game had not loaded yet show their name as soon as it arrives (no more "item 12345").
 - The small card is off by default now (the bar shows instead); switch it on in Settings > Small card, with /bz card or Shift-click on the minimap button. Click on the card: the bar on and off, right-click: start or stop.
 - Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.
 - Simple card: a long spot name widens the card instead of being cut off.
