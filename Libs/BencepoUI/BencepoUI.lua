@@ -96,16 +96,27 @@ local BASE = {
 -- Every background painted from a theme colour is remembered (weakly), so a change of the window
 -- look (opacity, background colour) repaints it at once. c.op is the look's opacity factor.
 local painted = setmetatable({}, { __mode = "k" })
-local function alphaOf(c, a) return (a or c[4] or 1) * (c.op or 1) end
-local function remember(f, c, a)
+-- Settings windows (opts.solid) and everything in them keep full opacity.
+local function solidOf(f)
+	local o = f
+	for _ = 1, 12 do
+		if not o then return false end
+		if o.bencepoSolid then return true end
+		o = o.GetParent and o:GetParent()
+	end
+	return false
+end
+local function alphaOf(c, a, solid) return (a or c[4] or 1) * (solid and 1 or (c.op or 1)) end
+local function remember(f, c, a, solid)
 	local p = painted[f]
-	if p then p[1], p[2] = c, a else painted[f] = { c, a } end
+	if p then p[1], p[2], p[3] = c, a, solid else painted[f] = { c, a, solid } end
 end
 
 local function paintFlat(f, bg, border)
-	f:SetBackdropColor(bg[1], bg[2], bg[3], alphaOf(bg))
+	local solid = solidOf(f)
+	f:SetBackdropColor(bg[1], bg[2], bg[3], alphaOf(bg, nil, solid))
 	f:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1)
-	remember(f, bg)
+	remember(f, bg, nil, solid)
 end
 
 local function flat(f, bg, border)
@@ -178,6 +189,7 @@ function UI:ShowLink(T, title, url, note)
 		f.eb = eb
 		f.note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		f.note:SetPoint("TOPLEFT", f.well, "BOTTOMLEFT", 0, -8)
+		f.bencepoSolid = true
 		linkPopup = f
 	end
 	paintFlat(f, T.bg, T.line)
@@ -214,6 +226,9 @@ function UI:CreateWindow(opts)
 	win:SetMovable(true)
 	win:EnableMouse(true)
 	win:RegisterForDrag("LeftButton")
+	-- opts.solid: a settings window, never see-through (the window look's opacity is for the addon's
+	-- own windows)
+	win.bencepoSolid = opts.solid and true or nil
 	flat(win, T.bg, T.line)
 	win:SetScript("OnDragStart", win.StartMoving)
 	win:SetScript("OnDragStop", function(f)
@@ -1091,9 +1106,9 @@ function UI:Repaint()
 	for f, p in pairs(painted) do
 		local c = p[1]
 		if f.SetBackdropColor then
-			f:SetBackdropColor(c[1], c[2], c[3], alphaOf(c, p[2]))
+			f:SetBackdropColor(c[1], c[2], c[3], alphaOf(c, p[2], p[3]))
 		elseif f.SetColorTexture then
-			f:SetColorTexture(c[1], c[2], c[3], alphaOf(c, p[2]))
+			f:SetColorTexture(c[1], c[2], c[3], alphaOf(c, p[2], p[3]))
 		end
 	end
 end
@@ -1109,12 +1124,13 @@ end
 -- An addon's own panel or texture in a theme colour (alpha: its own base alpha) that follows
 -- the window look.
 function UI:Paint(f, c, a)
+	local solid = solidOf(f)
 	if f.SetBackdropColor then
-		f:SetBackdropColor(c[1], c[2], c[3], alphaOf(c, a))
+		f:SetBackdropColor(c[1], c[2], c[3], alphaOf(c, a, solid))
 	else
-		f:SetColorTexture(c[1], c[2], c[3], alphaOf(c, a))
+		f:SetColorTexture(c[1], c[2], c[3], alphaOf(c, a, solid))
 	end
-	remember(f, c, a)
+	remember(f, c, a, solid)
 end
 
 -- The game's colour picker; onChange(r, g, b) while picking, and with the old colour on Cancel.
@@ -1181,7 +1197,8 @@ end
 -- The window look controls (opacity, background, accent, reset) below a section's content;
 -- the section grows to fit. Call it on the Appearance section. In a window without sections pass
 -- atY (the top of the 74 px tall block); the window keeps its size then.
-function Window:WindowLook(look, atY)
+-- noOpacity: leave the opacity out (addons whose only window is the settings window).
+function Window:WindowLook(look, atY, noOpacity)
 	if type(look) ~= "table" then return end
 	local win = self.win or self
 	local W = (win.opts and win.opts.width) or win:GetWidth() or 500
@@ -1192,11 +1209,11 @@ function Window:WindowLook(look, atY)
 		return b or (k == "bg" and win.T.bg) or win.T.accent
 	end
 	local accentChanged = false
-	self:Slider(16, y, "Background opacity", 20, 100, 5,
+	if not noOpacity then self:Slider(16, y, "Window opacity", 20, 100, 5,
 		function() return math.floor((tonumber(look.opacity) or 1) * 100 + 0.5) end,
 		function(v) look.opacity = (v < 100) and v / 100 or nil UI:SetLook(look) end,
-		"How much of the game shows through the windows. Applies at once.", math.min(150, R - 76),
-		function(v) return v .. " %" end)
+		"How much of the game shows through the addon's windows. The settings window stays solid. Applies at once.",
+		math.min(150, R - 76), function(v) return v .. " %" end) end
 	self:Swatch(R, y - 6, "Background colour", "Colour of the window background. Applies at once.",
 		function() return look.bg or base("bg") end,
 		function(c) look.bg = c UI:SetLook(look) end)
@@ -1210,7 +1227,7 @@ function Window:WindowLook(look, atY)
 		UI:SetLook(look)
 		if hadAccent then UI:AskReload() end
 	end, "Back to the style's own colours and full opacity.", "reset")
-	reset:SetPoint("TOPLEFT", self, "TOPLEFT", 16, y - 44)
+	reset:SetPoint("TOPLEFT", self, "TOPLEFT", 16, noOpacity and (y - 6) or (y - 44))
 	if atY then return end
 	self.h = (self.h or 0) + 74
 	self:Relayout()
@@ -1300,8 +1317,9 @@ function UI:Skin(f, T, opts)
 	if f.SetBackdrop then
 		f:SetBackdrop(BACKDROP)
 		local bg, line = T.bg, opts.border or T.line
-		f:SetBackdropColor(bg[1], bg[2], bg[3], alphaOf(bg, opts.alpha))
-		remember(f, bg, opts.alpha)
+		local solid = solidOf(f)
+		f:SetBackdropColor(bg[1], bg[2], bg[3], alphaOf(bg, opts.alpha, solid))
+		remember(f, bg, opts.alpha, solid)
 		f:SetBackdropBorderColor(line[1], line[2], line[3], line[4] or 1)
 	end
 	if opts.top and not f.bencepoTop then

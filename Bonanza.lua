@@ -2499,7 +2499,7 @@ local function showOptions()
   -- colours of the logo family with Bonanza's green; the player's style (Appearance) on top
   local ACCENT = { 0.498, 0.749, 0.247, 1 }
   local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style, UI:Look(db))
-  local win = UI:CreateWindow({ name = "BonanzaOptions", title = "Bonanza", addon = "Bonanza",
+  local win = UI:CreateWindow({ name = "BonanzaOptions", solid = true, title = "Bonanza", addon = "Bonanza",
     width = 540, height = 300, theme = THEME, accent = ACCENT, db = db, posKey = "optPos",
     bugUrl = BUG_URL })
   local L, R = 16, 290
