@@ -260,6 +260,61 @@ describe("Bonanza farming", function()
 		assert.equal(18, sum.lo)
 	end)
 
+	it("leaves a secret addon message alone, even its length", function()
+		env.Ambiguate = function(s) return s end
+		local msg = "1P " .. table.concat({ "137", "Beren's Peril", "a", "5", "", "", "i", "l", "", "", "1e", "Ghoul" }, ";")
+		env.issecretvalue = function(v) return v == msg end
+		Farm.SetSetting("share", true)
+		Share.OnMessage(msg, "Other")
+		assert.is_nil(next(Farm.db().shared))
+	end)
+
+	it("keeps at most 2000 of other players' spots", function()
+		local shared = Farm.db().shared
+		for i = 1, 2000 do shared["1|spot" .. i] = { map = 1, sub = "spot" .. i, players = { t = { day = 1 } } } end
+		Share.Store("1|new", { map = 1, sub = "new" }, "tok")
+		assert.is_nil(shared["1|new"])
+		Share.Store("1|spot5", { map = 1, sub = "spot5", resp = 30 }, "tok")
+		assert.equal(30, shared["1|spot5"].players.tok.resp)
+	end)
+
+	it("answers no spot request it could not send", function()
+		env.Ambiguate = function(s) return s end
+		env.C_ChatInfo = { SendAddonMessage = function() return true end }
+		Farm.SetSetting("share", true)
+		Share.OnMessage("1Q", "Other") -- not in the channel: cannot send
+		env.now = env.now + 20
+		Share.Pump()
+		assert.equal(0, #Share.test.Queue())
+	end)
+
+	it("takes quest XP off the next XP update only for a few seconds", function()
+		env.xp = 0
+		env.UnitXP = function() return env.xp end
+		env.UnitXPMax = function() return 5000 end
+		env.UnitLevel = function() return 10 end
+		Farm.StartSession()
+		Farm.test.onXP() -- the starting point
+		Farm.test.onEvent(nil, "QUEST_TURNED_IN", 100, 200)
+		env.xp = 200
+		Farm.test.onXP()
+		assert.equal(0, Farm.session().xp) -- the quest's own XP
+		-- a reward that never showed as XP no longer eats the XP of a kill later on
+		Farm.test.onEvent(nil, "QUEST_TURNED_IN", 101, 300)
+		env.now = env.now + 10
+		env.xp = 250
+		Farm.test.onXP()
+		assert.equal(50, Farm.session().xp)
+	end)
+
+	it("keeps the session under the character's known realm when the client reports none", function()
+		env.BonanzaDB["Tester-Realm"] = { name = "Tester", realm = "Realm", ts = 1 }
+		env.GetRealmName = function() return "" end
+		Farm.StartSession()
+		assert.truthy(Farm.db().sessions["Tester-Realm"])
+		assert.is_nil(Farm.db().sessions["Tester-"])
+	end)
+
 	it("lists spots for the player's level, hyperspawns first", function()
 		local spot = Farm.spotRec("1411|Skull Rock")
 		spot.active = 600
