@@ -7,7 +7,7 @@
 -- through get/set functions, so it works with any saved table.
 --
 --   local win = LibStub("BencepoUI-1.0"):CreateWindow({ name = "MyAddonOptions", title = "MyAddon",
---       width = 500, height = 400, accent = { 0.3, 0.7, 1, 1 }, db = db, posKey = "optPos" })
+--       addon = "MyAddon", width = 500, height = 400, accent = { 0.3, 0.7, 1, 1 }, db = db, posKey = "optPos" })
 --   win:Check(16, -60, "Label", "Tooltip", function() return db.x end, function(v) db.x = v end)
 --   win:Toggle()
 --
@@ -23,7 +23,7 @@
 --   sec:Check(16, -6, ...)                                 -- same controls, placed inside the section
 --   local tip = win:Banner(50)                              -- always visible box above the sections
 -- Sections stack below the title in the order made; a click on a heading opens or closes it and
--- the window follows in height. Open/closed is kept in opts.db[opts.sectionKey or "uiSections"].
+-- the window follows in height. Open/closed is kept in opts.db.uiSections.
 
 -- Minor 14: UI:SkinCloseButton (a game close button in the round look, its click stays the
 -- game's own: closing panels from addon code taints them), tab skins kept outside the game's frames.
@@ -43,8 +43,13 @@
 --   UI:Paint(frameOrTexture, colour, alpha)        -- an addon's own panel that follows the opacity
 -- Minor 20: no new features: section centring runs once per window and frame, dropdowns measure
 -- each choice once, UI:Coins shows a minus sign, Window:Header (unused) is gone.
+-- Minor 21: opts.addon is required. The plain header of windows without it is gone, and with it
+-- opts.hint, opts.noMoreLink, opts.kofiUrl, opts.sectionKey, the checkbox (always a switch now)
+-- and the footer buttons. The reload prompt (UI:AskReload) and the colour picker (Window:Swatch)
+-- are popups of their own in the look of UI:ShowLink: StaticPopupDialogs and ColorPickerFrame are
+-- not touched any more.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 20)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 21)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -195,38 +200,76 @@ end
 
 local Window = {}
 
--- opts: name (global frame name, for Escape), title, subtitle, width, height, accent,
--- theme (colours as BASE), db and posKey (where the window's position is kept).
--- Popup with a link selected for Ctrl+C (addons cannot open a browser). One for all windows.
+-- Popups (minor 21: the link, the reload prompt, the colour picker): a dark box with an accent line
+-- along the top, a title and a close button; Escape closes them. One frame of each, made on first
+-- use and shared by all windows; dress() paints it in the theme of the window that opens it.
+local function popup(name, w, h)
+	local f = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
+	f:SetSize(w, h)
+	f:SetFrameStrata("FULLSCREEN_DIALOG")
+	f:SetToplevel(true)
+	f:SetClampedToScreen(true)
+	f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+	f:EnableMouse(true)
+	f:SetBackdrop(BACKDROP)
+	tinsert(UISpecialFrames, name)
+	f.top = f:CreateTexture(nil, "ARTWORK")
+	f.top:SetPoint("TOPLEFT", 1, -1)
+	f.top:SetPoint("TOPRIGHT", -1, -1)
+	f.top:SetHeight(2)
+	f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	f.title:SetPoint("TOPLEFT", 14, -12)
+	local close = CreateFrame("Button", nil, f, "BackdropTemplate")
+	close:SetSize(20, 20)
+	close:SetPoint("TOPRIGHT", -8, -8)
+	close:SetBackdrop(BACKDROP)
+	f.close = close
+	local x = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	x:SetPoint("CENTER", 0, 1)
+	x:SetText("x")
+	close:SetScript("OnClick", function() f:Hide() end)
+	f.buttons = {}
+	f.bencepoSolid = true
+	f:Hide()
+	return f
+end
+
+local function dress(f, T, title)
+	f.T = T
+	paint(f, T.bg, nil, T.line)
+	paint(f.close, T.panel, nil, T.line)
+	if f.well then paint(f.well, T.well, nil, T.line) end
+	for _, b in ipairs(f.buttons) do paint(b, T.panel, nil, T.line) end
+	f.top:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
+	f.title:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
+	f.title:SetText(title or "")
+end
+
+-- A text button of a popup; its frame line turns to the accent colour under the mouse.
+local function popupButton(f, text, width, onClick)
+	local b = CreateFrame("Button", nil, f, "BackdropTemplate")
+	b:SetSize(width, 22)
+	b:SetBackdrop(BACKDROP)
+	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	fs:SetPoint("CENTER")
+	b:SetFontString(fs)
+	b:SetText(text)
+	local need = math.ceil((fs:GetStringWidth() or 0) + 16)
+	if need > width then b:SetWidth(need) end
+	b:SetScript("OnClick", onClick)
+	b:SetScript("OnEnter", function() local c = f.T.accent b:SetBackdropBorderColor(c[1], c[2], c[3], 1) end)
+	b:SetScript("OnLeave", function() local c = f.T.line b:SetBackdropBorderColor(c[1], c[2], c[3], 1) end)
+	f.buttons[#f.buttons + 1] = b
+	return b
+end
+
+-- Popup with a link selected for Ctrl+C (addons cannot open a browser).
 local linkPopup
 function UI:ShowLink(T, title, url, note)
 	T = T or BASE
 	local f = linkPopup
 	if not f then
-		f = CreateFrame("Frame", "BencepoUILinkPopup", UIParent, "BackdropTemplate")
-		f:SetSize(420, 96)
-		f:SetFrameStrata("FULLSCREEN_DIALOG")
-		f:SetToplevel(true)
-		f:SetClampedToScreen(true)
-		f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
-		f:EnableMouse(true)
-		f:SetBackdrop(BACKDROP)
-		tinsert(UISpecialFrames, "BencepoUILinkPopup")
-		f.top = f:CreateTexture(nil, "ARTWORK")
-		f.top:SetPoint("TOPLEFT", 1, -1)
-		f.top:SetPoint("TOPRIGHT", -1, -1)
-		f.top:SetHeight(2)
-		f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		f.title:SetPoint("TOPLEFT", 14, -12)
-		local close = CreateFrame("Button", nil, f, "BackdropTemplate")
-		close:SetSize(20, 20)
-		close:SetPoint("TOPRIGHT", -8, -8)
-		close:SetBackdrop(BACKDROP)
-		f.close = close
-		local x = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		x:SetPoint("CENTER", 0, 1)
-		x:SetText("x")
-		close:SetScript("OnClick", function() f:Hide() end)
+		f = popup("BencepoUILinkPopup", 420, 96)
 		f.well = CreateFrame("Frame", nil, f, "BackdropTemplate")
 		f.well:SetPoint("TOPLEFT", 14, -36)
 		f.well:SetPoint("TOPRIGHT", -14, -36)
@@ -247,15 +290,9 @@ function UI:ShowLink(T, title, url, note)
 		f.eb = eb
 		f.note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		f.note:SetPoint("TOPLEFT", f.well, "BOTTOMLEFT", 0, -8)
-		f.bencepoSolid = true
 		linkPopup = f
 	end
-	paint(f, T.bg, nil, T.line)
-	paint(f.close, T.panel, nil, T.line)
-	paint(f.well, T.well, nil, T.line)
-	f.top:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
-	f.title:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
-	f.title:SetText(title or "")
+	dress(f, T, title)
 	f.note:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
 	f.note:SetText(note or "Copy with Ctrl+C.")
 	f.url = url
@@ -265,7 +302,15 @@ function UI:ShowLink(T, title, url, note)
 	f.eb:HighlightText()
 end
 
+-- The theme of the window shown last: popups opened without one (UI:AskReload()) use it.
+local shownT
+
+-- opts: addon (required: the folder name, for the crest header and the art), name (global frame
+-- name, for Escape), title, subtitle, width, height, accent, theme (colours as BASE), db and posKey
+-- (where the window's position is kept), bugUrl ("Report a bug" in the header), compact, logo,
+-- solid, onShow, onHide.
 function UI:CreateWindow(opts)
+	if type(opts.addon) ~= "string" then error("BencepoUI: CreateWindow needs opts.addon", 2) end
 	local T = {}
 	for k, v in pairs(BASE) do T[k] = (opts.theme and opts.theme[k]) or v end
 	if opts.accent then T.accent = opts.accent end
@@ -273,11 +318,7 @@ function UI:CreateWindow(opts)
 	local win = CreateFrame("Frame", opts.name, UIParent, "BackdropTemplate")
 	for k, f in pairs(Window) do win[k] = f end
 	win.T, win.refreshers, win.opts, win.sections = T, {}, opts, {}
-	-- opts.bugUrl adds a footer below the content with "More from Bencepo" and "Report a bug" buttons
-	-- (in the crest header of opts.addon windows they are round buttons at the top instead)
-	local footer = (opts.bugUrl and not opts.addon) and 32 or 0
-	win.footer = footer
-	win:SetSize(opts.width or 500, (opts.height or 400) + footer)
+	win:SetSize(opts.width or 500, opts.height or 400)
 	win:SetFrameStrata("DIALOG")
 	win:SetToplevel(true)
 	win:SetClampedToScreen(true)
@@ -303,71 +344,11 @@ function UI:CreateWindow(opts)
 	end
 	if opts.name then tinsert(UISpecialFrames, opts.name) end
 
-	if opts.addon then
-		win.art = "Interface\\AddOns\\" .. opts.addon .. "\\Libs\\BencepoUI\\art\\"
-		if opts.compact then win:CompactHeader(opts) else win:CrestHeader(opts) end
-	else
-		-- accent line along the top
-		local top = win:CreateTexture(nil, "ARTWORK")
-		top:SetPoint("TOPLEFT", 1, -1)
-		top:SetPoint("TOPRIGHT", -1, -1)
-		top:SetHeight(2)
-		top:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
-
-		local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-		title:SetPoint("TOPLEFT", 14, -12)
-		title:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
-		title:SetText(opts.title or "")
-		local used = 14 + title:GetStringWidth() -- room the title row takes from the left
-		if opts.subtitle then
-			local sub = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-			sub:SetPoint("LEFT", title, "RIGHT", 8, -1)
-			sub:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
-			sub:SetText(opts.subtitle)
-			used = used + 8 + sub:GetStringWidth()
-		end
-		-- the hint gets what is left of the row: shortened when it does not fit, left out when
-		-- there is hardly any room (it ran into the title and version before)
-		local hint = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		hint:SetPoint("TOPRIGHT", -38, -15)
-		hint:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
-		hint:SetJustifyH("RIGHT")
-		hint:SetWordWrap(false)
-		hint:SetText(opts.hint or "drag to move, changes apply live")
-		local room = (opts.width or 500) - 38 - used - 16
-		hint:SetWidth(math.max(room, 1))
-		hint:SetShown(room >= 80)
-
-		local close = CreateFrame("Button", nil, win, "BackdropTemplate")
-		close:SetSize(22, 22)
-		close:SetPoint("TOPRIGHT", -8, -8)
-		flat(close, T.panel, T.line)
-		local x = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		x:SetPoint("CENTER", 0, 1)
-		x:SetText("x")
-		close:SetScript("OnClick", function() win:Hide() end)
-		hoverBorder(close, T)
-
-		if opts.bugUrl then
-			local sep = win:CreateTexture(nil, "ARTWORK")
-			sep:SetPoint("BOTTOMLEFT", 1, footer)
-			sep:SetPoint("BOTTOMRIGHT", -1, footer)
-			sep:SetHeight(1)
-			sep:SetColorTexture(T.line[1], T.line[2], T.line[3], 1)
-			if not opts.noMoreLink then
-				local more = win:Button("More from Bencepo", 130, function()
-					UI:ShowLink(T, "More from Bencepo", SITE_URL, "Copy with Ctrl+C. All Bencepo addons in one place.")
-				end, "Shows the link to all Bencepo addons to copy.")
-				more:SetPoint("BOTTOMLEFT", 12, 5)
-			end
-			local bug = win:Button("Report a bug", 110, function()
-				UI:ShowLink(T, "Report a bug", opts.bugUrl, "Copy with Ctrl+C. No GitHub account? Comment on CurseForge.")
-			end, "Shows the link to the bug reports to copy.")
-			bug:SetPoint("BOTTOMRIGHT", -12, 5)
-		end
-	end
+	win.art = "Interface\\AddOns\\" .. opts.addon .. "\\Libs\\BencepoUI\\art\\"
+	if opts.compact then win:CompactHeader(opts) else win:CrestHeader(opts) end
 
 	win:SetScript("OnShow", function(f)
+		shownT = T
 		f:Refresh()
 		if opts.onShow then opts.onShow() end
 	end)
@@ -454,14 +435,12 @@ function Window:CrestHeader(opts)
 		x = x + 38
 	end
 	roundButton(self, "kofi", 32, "Support on Ko-fi", "Shows the link to Bencepo's Ko-fi page to copy. Thank you!", function()
-		UI:ShowLink(T, "Support on Ko-fi", opts.kofiUrl or KOFI_URL, "Copy with Ctrl+C. Every coffee keeps the addons going.")
+		UI:ShowLink(T, "Support on Ko-fi", KOFI_URL, "Copy with Ctrl+C. Every coffee keeps the addons going.")
 	end):SetPoint("TOPLEFT", x, -14)
 	x = x + 38
-	if not opts.noMoreLink then
-		roundButton(self, "compass", 32, "More from Bencepo", "Shows the link to all Bencepo addons to copy.", function()
-			UI:ShowLink(T, "More from Bencepo", SITE_URL, "Copy with Ctrl+C. All Bencepo addons in one place.")
-		end):SetPoint("TOPLEFT", x, -14)
-	end
+	roundButton(self, "compass", 32, "More from Bencepo", "Shows the link to all Bencepo addons to copy.", function()
+		UI:ShowLink(T, "More from Bencepo", SITE_URL, "Copy with Ctrl+C. All Bencepo addons in one place.")
+	end):SetPoint("TOPLEFT", x, -14)
 	roundButton(self, "close", 32, CLOSE or "Close", nil, function() self:Hide() end):SetPoint("TOPRIGHT", -14, -14)
 end
 
@@ -507,7 +486,7 @@ function Window:Caption(x, y, text)
 	return fs
 end
 
--- A tile: icon over a short label, for lists and tools (crest windows). Returns the button.
+-- A tile: icon (an art icon name) over a short label, for lists and tools. Returns the button.
 function Window:Tile(x, y, width, height, icon, label, onClick, tip)
 	local T, art = self.T, artOf(self)
 	local b = CreateFrame("Button", nil, self, "BackdropTemplate")
@@ -530,14 +509,10 @@ function Window:Tile(x, y, width, height, icon, label, onClick, tip)
 	fs:SetText(label)
 	-- a label on two lines lifts the icon, so nothing runs out of the tile
 	local lift = (fs:GetStringHeight() or 0) > 14 and 6 or 0
-	if art and icon then
-		local ic = artTex(b, art, icon, "ARTWORK", 20, T.accent)
-		ic:SetPoint("CENTER", 0, 8 + lift)
-		fs:SetPoint("TOP", ic, "BOTTOM", 0, -5)
-		b.icon = ic
-	else
-		fs:SetPoint("CENTER")
-	end
+	local ic = artTex(b, art, icon, "ARTWORK", 20, T.accent)
+	ic:SetPoint("CENTER", 0, 8 + lift)
+	fs:SetPoint("TOP", ic, "BOTTOM", 0, -5)
+	b.icon = ic
 	b:SetFontString(fs)
 	b:SetScript("OnClick", function()
 		onClick()
@@ -611,62 +586,41 @@ local function fitLabel(host, b, fs, x)
 	fit()
 end
 
+-- A switch: accent track and dark knob when on.
 function Window:Check(x, y, label, tip, get, set)
 	local T, art = self.T, artOf(self)
-	if art then -- crest windows: a switch, accent track and dark knob when on
-		local b = CreateFrame("Button", nil, self)
-		b:SetSize(32, 16)
-		b:SetPoint("TOPLEFT", x, y)
-		local track = artTex(b, art, "pill", "BACKGROUND")
-		track:SetAllPoints()
-		local knob = artTex(b, art, "circle", "ARTWORK", 12)
-		local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		fs:SetPoint("LEFT", b, "RIGHT", 8, 0)
-		fs:SetText(label)
-		b.label = b.label or fs
-		b:SetHitRectInsets(0, -(fs:GetStringWidth() + 10), -3, -3)
-		fitLabel(self, b, fs, x)
-		local hover = false
-		local function paint()
-			local on = get() and true or false
-			knob:ClearAllPoints()
-			knob:SetPoint(on and "RIGHT" or "LEFT", on and -2 or 2, 0)
-			if on then
-				track:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
-				knob:SetVertexColor(T.bg[1], T.bg[2], T.bg[3], 1)
-			else
-				local c = hover and T.accent or T.line
-				track:SetVertexColor(c[1] * (hover and 0.45 or 1), c[2] * (hover and 0.45 or 1), c[3] * (hover and 0.45 or 1), 1)
-				knob:SetVertexColor(T.muted[1], T.muted[2], T.muted[3], 1)
-			end
-			fs:SetTextColor((on and T.text or T.muted)[1], (on and T.text or T.muted)[2], (on and T.text or T.muted)[3])
-		end
-		b:SetScript("OnClick", function() changed(self, set, not get()) end)
-		b:SetScript("OnEnter", function() hover = true; paint() end)
-		b:SetScript("OnLeave", function() hover = false; paint() end)
-		tooltip(b, label, tip)
-		self:OnRefresh(paint)
-		return b
-	end
-	local b = CreateFrame("Button", nil, self, "BackdropTemplate")
-	b:SetSize(16, 16)
+	local b = CreateFrame("Button", nil, self)
+	b:SetSize(32, 16)
 	b:SetPoint("TOPLEFT", x, y)
-	flat(b, T.well, T.line)
-	local mark = b:CreateTexture(nil, "OVERLAY")
-	mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-	mark:SetPoint("CENTER", 1, 0)
-	mark:SetSize(20, 20)
-	mark:SetVertexColor(T.accent[1], T.accent[2], T.accent[3])
+	local track = artTex(b, art, "pill", "BACKGROUND")
+	track:SetAllPoints()
+	local knob = artTex(b, art, "circle", "ARTWORK", 12)
 	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	fs:SetPoint("LEFT", b, "RIGHT", 8, 0)
 	fs:SetText(label)
 	b.label = fs
 	b:SetHitRectInsets(0, -(fs:GetStringWidth() + 10), -3, -3)
 	fitLabel(self, b, fs, x)
+	local hover = false
+	local function paint()
+		local on = get() and true or false
+		knob:ClearAllPoints()
+		knob:SetPoint(on and "RIGHT" or "LEFT", on and -2 or 2, 0)
+		if on then
+			track:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
+			knob:SetVertexColor(T.bg[1], T.bg[2], T.bg[3], 1)
+		else
+			local c = hover and T.accent or T.line
+			track:SetVertexColor(c[1] * (hover and 0.45 or 1), c[2] * (hover and 0.45 or 1), c[3] * (hover and 0.45 or 1), 1)
+			knob:SetVertexColor(T.muted[1], T.muted[2], T.muted[3], 1)
+		end
+		fs:SetTextColor((on and T.text or T.muted)[1], (on and T.text or T.muted)[2], (on and T.text or T.muted)[3])
+	end
 	b:SetScript("OnClick", function() changed(self, set, not get()) end)
-	hoverBorder(b, T)
+	b:SetScript("OnEnter", function() hover = true; paint() end)
+	b:SetScript("OnLeave", function() hover = false; paint() end)
 	tooltip(b, label, tip)
-	self:OnRefresh(function() mark:SetShown(get() and true or false) end)
+	self:OnRefresh(paint)
 	return b
 end
 
@@ -788,16 +742,8 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 	fs:SetPoint("LEFT", 8, 0)
 	fs:SetPoint("RIGHT", -20, 0)
 	fs:SetJustifyH("LEFT")
-	local arrow = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	arrow:SetPoint("RIGHT", -7, 0)
-	arrow:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
-	arrow:SetText("v")
-	local art = artOf(self)
-	if art then -- crest windows: a chevron instead of the letter
-		arrow:SetText("")
-		local chev = artTex(b, art, "chevron_down", "ARTWORK", 12, T.muted)
-		chev:SetPoint("RIGHT", -7, 0)
-	end
+	local chev = artTex(b, artOf(self), "chevron_down", "ARTWORK", 12, T.muted)
+	chev:SetPoint("RIGHT", -7, 0)
 	local function getItems() return type(items) == "function" and items() or items end
 
 	-- the open list shows up to LIST_ROWS entries; the mouse wheel scrolls through longer ones
@@ -887,14 +833,13 @@ end
 
 -- Collapsible sections (minor 7) ---------------------------------------------------------
 
-local SECTION_TOP, SECTION_HEAD, SECTION_GAP = -40, 24, 4
+local SECTION_HEAD, SECTION_GAP = 24, 4
 
 local function sectionStore(win)
 	local o = win.opts
 	if not o.db then return nil end
-	local k = o.sectionKey or "uiSections"
-	if type(o.db[k]) ~= "table" then o.db[k] = {} end
-	return o.db[k]
+	if type(o.db.uiSections) ~= "table" then o.db.uiSections = {} end
+	return o.db.uiSections
 end
 
 -- Places the headings and open sections one below the other and sizes the window to fit.
@@ -968,18 +913,14 @@ local function centreLater(win)
 end
 
 local function layoutSections(win)
-	local y = (win.contentTop or SECTION_TOP) - (win.banner and (win.banner.h + SECTION_GAP) or 0)
+	local y = win.contentTop - (win.banner and (win.banner.h + SECTION_GAP) or 0)
 	local w = win:GetWidth()
 	for _, sec in ipairs(win.sections) do
 		sec.head:ClearAllPoints()
 		sec.head:SetPoint("TOPLEFT", win, "TOPLEFT", 12, y)
 		sec.head:SetWidth(w - 24)
-		y = y - SECTION_HEAD - (win.art and 6 or 0)
-		if sec.chevron then
-			sec.chevron:SetTexture(win.art .. (sec.open and "chevron_down" or "chevron_right"))
-		else
-			sec.mark:SetText(sec.open and "-" or "+")
-		end
+		y = y - SECTION_HEAD - 6
+		sec.chevron:SetTexture(win.art .. (sec.open and "chevron_down" or "chevron_right"))
 		sec:SetShown(sec.open)
 		if sec.open then
 			sec:ClearAllPoints()
@@ -990,7 +931,7 @@ local function layoutSections(win)
 		y = y - SECTION_GAP
 	end
 	centreLater(win)
-	win:SetHeight(-y + 8 + (win.footer or 0))
+	win:SetHeight(-y + 8)
 end
 
 -- A banner or section takes the window's controls and places them inside itself; Refresh and
@@ -1010,9 +951,9 @@ function Window:Banner(height)
 	local b = CreateFrame("Frame", nil, win, "BackdropTemplate")
 	adopt(b, win)
 	b.h = height
-	-- crest windows: no box, the tiles and cards inside make the shape
-	if win.art then flat(b, T.bg, T.bg) else flat(b, T.panel, T.accent) end
-	local top = win.contentTop or SECTION_TOP
+	-- no box: the tiles and cards inside make the shape
+	flat(b, T.bg, T.bg)
+	local top = win.contentTop
 	b:SetPoint("TOPLEFT", win, "TOPLEFT", 12, top)
 	b:SetPoint("TOPRIGHT", win, "TOPRIGHT", -12, top)
 	b:SetHeight(height)
@@ -1036,29 +977,19 @@ function Window:Section(key, title, height, open, icon)
 	sec.h, sec.open = height, open and true or false
 
 	local head = CreateFrame("Button", nil, win, "BackdropTemplate")
-	head:SetHeight(SECTION_HEAD - 2)
+	-- icon and title centred in the bar (minor 10), the title in the text colour, a chevron
+	head:SetHeight(SECTION_HEAD + 6)
 	flat(head, T.panel, T.line)
 	local fs = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	fs:SetPoint("LEFT", 10, 0)
-	fs:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
+	fs:SetPoint("CENTER", head, "CENTER", icon and 12 or 0, 0)
+	fs:SetTextColor(T.text[1], T.text[2], T.text[3])
 	fs:SetText(title)
-	local mark = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	mark:SetPoint("RIGHT", -10, 0)
-	mark:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
-	if win.art then -- crest windows: icon, title in the text colour, chevron
-		head:SetHeight(SECTION_HEAD + 6)
-		-- icon and title centred in the bar (minor 10)
-		fs:ClearAllPoints()
-		fs:SetPoint("CENTER", head, "CENTER", icon and 12 or 0, 0)
-		if icon then
-			local ic = artTex(head, win.art, icon, "ARTWORK", 16, T.accent)
-			ic:SetPoint("RIGHT", fs, "LEFT", -8, 0)
-		end
-		fs:SetTextColor(T.text[1], T.text[2], T.text[3])
-		mark:Hide()
-		sec.chevron = artTex(head, win.art, "chevron_right", "ARTWORK", 14, T.muted)
-		sec.chevron:SetPoint("RIGHT", -10, 0)
+	if icon then
+		local ic = artTex(head, win.art, icon, "ARTWORK", 16, T.accent)
+		ic:SetPoint("RIGHT", fs, "LEFT", -8, 0)
 	end
+	sec.chevron = artTex(head, win.art, "chevron_right", "ARTWORK", 14, T.muted)
+	sec.chevron:SetPoint("RIGHT", -10, 0)
 	head:SetScript("OnClick", function()
 		sec.open = not sec.open
 		if store then store[key] = sec.open end
@@ -1073,7 +1004,7 @@ function Window:Section(key, title, height, open, icon)
 		win:Refresh()
 	end)
 	hoverBorder(head, T)
-	sec.head, sec.mark = head, mark
+	sec.head = head
 
 	win.sections[#win.sections + 1] = sec
 	layoutSections(win)
@@ -1180,34 +1111,146 @@ end
 -- the window look; border: its frame line colour (hidden with the background switched off).
 function UI:Paint(f, c, a, border) paint(f, c, a, border) end
 
--- The game's colour picker; onChange(r, g, b) while picking, and with the old colour on Cancel.
-local pickerDone, pickerHooked
-local function pickColor(c, onChange, onDone)
-	local r, g, b = c[1], c[2], c[3]
-	pickerDone = onDone
-	local function swatch()
-		local nr, ng, nb = ColorPickerFrame:GetColorRGB()
-		onChange(nr, ng, nb)
+-- Colour picker (minor 21), a popup in the look of UI:ShowLink instead of the game's: presets and
+-- a hex field. onChange(r, g, b) runs on every pick, so the change shows live, and with the old
+-- colour when the picker closes without OK (Cancel, close, Escape); onDone after it closed.
+local PRESETS = { -- the logo accents of the Bencepo addons, then the backgrounds of the styles
+	{ 0.878, 0.706, 0.353 }, -- VendorFloor gold
+	{ 0.804, 0.471, 0.282 }, -- VendorFloor copper
+	{ 1.000, 0.550, 0.100 }, -- SwingCast orange
+	{ 0.898, 0.224, 0.176 }, -- SpikeSpotter red
+	{ 0.640, 0.208, 0.933 }, -- TransmogSweep purple
+	{ 0.310, 0.700, 1.000 }, -- ProcFlare blue
+	{ 0.310, 0.760, 0.970 }, -- TrinketDock blue
+	{ 0.118, 0.784, 0.235 }, -- ProfCD and StatTrim green
+	{ 0.498, 0.749, 0.247 }, -- Bonanza green
+	{ 0.949, 0.918, 0.847 }, -- logo text
+	{ 0.067, 0.055, 0.043 }, -- logo background
+	{ 0.118, 0.098, 0.071 }, -- logo panel
+	{ 0.059, 0.075, 0.094 }, -- slate background
+	{ 0.110, 0.137, 0.173 }, -- slate panel
+	{ 0.071, 0.071, 0.071 }, -- graphite background
+	{ 0.125, 0.125, 0.125 }, -- graphite panel
+}
+
+local function toHex(r, g, b)
+	return ("%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+end
+
+-- "#a335ee" or "a335ee" -> r, g, b (0..1); nil for anything else.
+local function fromHex(text)
+	local h = tostring(text or ""):match("^%s*#?(%x%x%x%x%x%x)%s*$")
+	if not h then return nil end
+	return tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255
+end
+
+local picker
+local function makePicker()
+	local f = popup("BencepoUIColorPicker", 262, 170)
+	-- frame line of a preset: accent under the mouse, the text colour on the colour picked
+	local function edge(s)
+		local c = (s.hover and f.T.accent) or (s.hex == f.hex and f.T.text) or f.T.line
+		s:SetBackdropBorderColor(c[1], c[2], c[3], 1)
 	end
-	local function cancel() onChange(r, g, b) end
-	if ColorPickerFrame.SetupColorPickerAndShow then
-		ColorPickerFrame:SetupColorPickerAndShow({ r = r, g = g, b = b, hasOpacity = false,
-			swatchFunc = swatch, cancelFunc = cancel })
-	else
-		ColorPickerFrame.hasOpacity = false
-		ColorPickerFrame.func = swatch
-		ColorPickerFrame.cancelFunc = cancel
-		ColorPickerFrame:SetColorRGB(r, g, b)
-		ColorPickerFrame:Show()
+	-- shows r, g, b as the new colour; typed: it came from the hex field, which keeps its text
+	function f.show(r, g, b, typed)
+		f.cur, f.hex = { r, g, b }, toHex(r, g, b)
+		f.new:SetColorTexture(r, g, b, 1)
+		if not typed then f.eb:SetText(f.hex) end
+		for _, s in ipairs(f.presets) do edge(s) end
 	end
-	if not pickerHooked then
-		pickerHooked = true
-		ColorPickerFrame:HookScript("OnHide", function()
-			local done = pickerDone
-			pickerDone = nil
-			if done then done() end
-		end)
+	function f.pick(r, g, b, typed)
+		f.show(r, g, b, typed)
+		f.changed = true
+		if f.onChange then f.onChange(r, g, b) end
 	end
+	f.presets = {}
+	for i, c in ipairs(PRESETS) do
+		local s = CreateFrame("Button", nil, f, "BackdropTemplate")
+		s:SetSize(24, 24)
+		s:SetPoint("TOPLEFT", 14 + ((i - 1) % 8) * 30, -36 - math.floor((i - 1) / 8) * 30)
+		s:SetBackdrop(BACKDROP)
+		s:SetBackdropColor(c[1], c[2], c[3], 1)
+		s.hex = toHex(c[1], c[2], c[3])
+		s:SetScript("OnClick", function() f.pick(c[1], c[2], c[3]) end)
+		s:SetScript("OnEnter", function() s.hover = true edge(s) end)
+		s:SetScript("OnLeave", function() s.hover = nil edge(s) end)
+		f.presets[i] = s
+	end
+	-- the hex field: a valid colour applies while typing, Enter takes it like OK
+	f.well = CreateFrame("Frame", nil, f, "BackdropTemplate")
+	f.well:SetSize(96, 24)
+	f.well:SetPoint("TOPLEFT", 14, -102)
+	f.well:SetBackdrop(BACKDROP)
+	f.sharp = f.well:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	f.sharp:SetPoint("LEFT", 7, 0)
+	f.sharp:SetText("#")
+	local eb = CreateFrame("EditBox", nil, f.well)
+	eb:SetPoint("TOPLEFT", 18, 0)
+	eb:SetPoint("BOTTOMRIGHT", -6, 0)
+	eb:SetFontObject(GameFontHighlight)
+	eb:SetAutoFocus(false)
+	eb:SetMaxLetters(7)
+	eb:SetScript("OnTextChanged", function(self, userInput)
+		if not userInput then return end
+		local r, g, b = fromHex(self:GetText())
+		if r then f.pick(r, g, b, true) end
+	end)
+	eb:SetScript("OnEnterPressed", function(self)
+		local r, g, b = fromHex(self:GetText())
+		if not r then self:SetText(f.hex) self:ClearFocus() return end
+		if toHex(r, g, b) ~= f.hex then f.pick(r, g, b, true) end
+		f.ok = true
+		f:Hide()
+	end)
+	eb:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+	eb:SetScript("OnEscapePressed", function() f:Hide() end)
+	f.eb = eb
+	-- old colour left, new colour right
+	f.preview = CreateFrame("Frame", nil, f, "BackdropTemplate")
+	f.preview:SetSize(72, 24)
+	f.preview:SetPoint("LEFT", f.well, "RIGHT", 10, 0)
+	f.preview:SetBackdrop({ edgeFile = WHITE, edgeSize = 1 })
+	f.old = f.preview:CreateTexture(nil, "ARTWORK")
+	f.old:SetPoint("TOPLEFT", 1, -1)
+	f.old:SetPoint("BOTTOMRIGHT", f.preview, "BOTTOM", 0, 1)
+	f.new = f.preview:CreateTexture(nil, "ARTWORK")
+	f.new:SetPoint("TOPLEFT", f.preview, "TOP", 0, -1)
+	f.new:SetPoint("BOTTOMRIGHT", -1, 1)
+	local cancel = popupButton(f, CANCEL or "Cancel", 80, function() f:Hide() end)
+	cancel:SetPoint("BOTTOMRIGHT", -14, 12)
+	local ok = popupButton(f, OKAY or "OK", 80, function() f.ok = true f:Hide() end)
+	ok:SetPoint("RIGHT", cancel, "LEFT", -8, 0)
+	f.cancelButton, f.okButton = cancel, ok
+	-- every way out but OK puts the old colour back
+	f:SetScript("OnHide", function()
+		local change, done, was = f.onChange, f.onDone, f.was
+		f.onChange, f.onDone = nil, nil
+		if not f.ok and f.changed and change then change(was[1], was[2], was[3]) end
+		if done then done() end
+	end)
+	return f
+end
+
+-- T: theme of the window; title: the swatch's name; c: the colour now ({ r, g, b }); anchor: the
+-- swatch, the picker opens below it.
+local function pickColor(T, title, c, onChange, onDone, anchor)
+	local f = picker or makePicker()
+	picker = f
+	if f:IsShown() then f:Hide() end -- one open for another swatch is cancelled
+	f.ok, f.changed = false, false
+	f.was = { tonumber(c and c[1]) or 1, tonumber(c and c[2]) or 1, tonumber(c and c[3]) or 1 }
+	f.onChange, f.onDone = onChange, onDone
+	dress(f, T, title)
+	f.sharp:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
+	f.preview:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
+	f.old:SetColorTexture(f.was[1], f.was[2], f.was[3], 1)
+	f.show(f.was[1], f.was[2], f.was[3])
+	if anchor then
+		f:ClearAllPoints()
+		f:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+	end
+	f:Show()
 end
 
 -- A colour box with its name; get() returns { r, g, b }, set({ r, g, b }) stores it.
@@ -1231,7 +1274,7 @@ function Window:Swatch(x, y, label, tip, get, set, onDone)
 		b:SetBackdropBorderColor(l[1], l[2], l[3], 1)
 	end
 	b:SetScript("OnClick", function()
-		pickColor(get(), function(r, g, bl) set({ r, g, bl }) paint() end, onDone)
+		pickColor(T, label, get(), function(r, g, bl) set({ r, g, bl }) paint() end, onDone, b)
 	end)
 	b:SetScript("OnEnter", function() hover = true paint() end)
 	b:SetScript("OnLeave", function() hover = false paint() end)
@@ -1256,7 +1299,8 @@ function Window:WindowLook(look, atY, noOpacity)
 		local b = lookBase[look] and lookBase[look][k]
 		return b or (k == "bg" and win.T.bg) or win.T.accent
 	end
-	local accentChanged = false
+	-- the accent before the picker's first change: no reload prompt when it is back to that (Cancel)
+	local accentWas
 	if not noOpacity then self:Slider(16, y, "Window opacity", 20, 100, 5,
 		function() return math.floor((tonumber(look.opacity) or 1) * 100 + 0.5) end,
 		function(v) look.opacity = (v < 100) and v / 100 or nil UI:SetLook(look) end,
@@ -1271,13 +1315,24 @@ function Window:WindowLook(look, atY, noOpacity)
 	end
 	self:Swatch(R, noOpacity and (y - 34) or (y - 46), "Accent colour", "Colour of titles, switches and lines. Applies fully after a reload.",
 		function() return look.accent or base("accent") end,
-		function(c) look.accent = c accentChanged = true UI:SetLook(look) end,
-		function() if accentChanged then accentChanged = false UI:AskReload() end end)
+		function(c)
+			if not accentWas then
+				local a = look.accent or base("accent")
+				accentWas = { a[1], a[2], a[3] }
+			end
+			look.accent = c
+			UI:SetLook(look)
+		end,
+		function()
+			local was, now = accentWas, look.accent or base("accent")
+			accentWas = nil
+			if was and toHex(was[1], was[2], was[3]) ~= toHex(now[1], now[2], now[3]) then UI:AskReload(win.T) end
+		end)
 	local reset = self:Button("Reset look", 110, function()
 		local hadAccent = look.accent ~= nil
 		look.opacity, look.bg, look.accent, look.noBg = nil, nil, nil, nil
 		UI:SetLook(look)
-		if hadAccent then UI:AskReload() end
+		if hadAccent then UI:AskReload(win.T) end
 	end, "Back to the style's own colours and full opacity.", "reset")
 	reset:SetPoint("TOPLEFT", self, "TOPLEFT", noOpacity and 16 or R, noOpacity and (y - 6) or (y - 74))
 	if atY then return end
@@ -1285,14 +1340,30 @@ function Window:WindowLook(look, atY, noOpacity)
 	self:Relayout()
 end
 
--- A new style needs a reload: frames keep the colours they were built with.
--- Never assign StaticPopupDialogs itself (it taints the game's popups and the Escape menu).
-StaticPopupDialogs["BENCEPOUI_RELOAD"] = {
-	text = "The change applies fully after reloading the interface. Reload now?",
-	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-	OnAccept = function() ReloadUI() end,
-}
-function UI:AskReload() StaticPopup_Show("BENCEPOUI_RELOAD") end
+-- A new style needs a reload: frames keep the colours they were built with. A popup of its own
+-- (minor 21; it was a StaticPopup before). T: optional theme, else the window shown last.
+local reloadPopup
+function UI:AskReload(T)
+	T = T or shownT or BASE
+	local f = reloadPopup
+	if not f then
+		f = popup("BencepoUIReloadPopup", 360, 104)
+		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		f.text:SetPoint("TOPLEFT", 14, -36)
+		f.text:SetPoint("TOPRIGHT", -14, -36)
+		f.text:SetJustifyH("LEFT")
+		f.text:SetText("The change applies fully after reloading the interface. Reload now?")
+		local no = popupButton(f, NO or "No", 80, function() f:Hide() end)
+		no:SetPoint("BOTTOMRIGHT", -14, 12)
+		local yes = popupButton(f, YES or "Yes", 80, function() ReloadUI() end)
+		yes:SetPoint("RIGHT", no, "LEFT", -8, 0)
+		f.noButton, f.yesButton = no, yes
+		reloadPopup = f
+	end
+	dress(f, T, RELOADUI or "Reload UI")
+	f.text:SetTextColor(T.text[1], T.text[2], T.text[3])
+	f:Show()
+end
 
 -- Sounds (minor 7) ---------------------------------------------------------------------
 -- A pick is "kit:NAME" (a game sound), "lsm:Name" (SharedMedia), "file:path" (a sound file of the
