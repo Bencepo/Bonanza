@@ -54,8 +54,12 @@
 -- takes the question as an optional second argument (an addon's translated text). A background
 -- colour of the window look also colours panels and wells (darker than it). The TrinketDock blue
 -- preset is a light silver grey (it was too close to ProcFlare's blue).
+-- Minor 23: contrast on a bright background colour: panels and wells taken from it stay dark
+-- enough (by relative luminance) for texts, icons and the round buttons' discs. Settings windows
+-- (opts.solid) keep the style's own colours completely, frame lines and discs included. With
+-- WindowLook's noOpacity there is no "Background colour" (nothing to colour) and a saved one goes.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 22)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 23)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -163,7 +167,8 @@ local function setBg(f, c, a, solid, border)
 		if border then
 			-- background switched off: the frame line goes too
 			local off = not solid and c.op == 0
-			f:SetBackdropBorderColor(border[1], border[2], border[3], off and 0 or (border[4] or 1))
+			local e = solid and border.base or border -- a settings window: the style's own line
+			f:SetBackdropBorderColor(e[1], e[2], e[3], off and 0 or (border[4] or 1))
 			setOutline(f, off)
 		end
 	elseif f.SetColorTexture then
@@ -320,6 +325,15 @@ function UI:CreateWindow(opts)
 	local T = {}
 	for k, v in pairs(BASE) do T[k] = (opts.theme and opts.theme[k]) or v end
 	if opts.accent then T.accent = opts.accent end
+	-- a settings window keeps the style's own colours completely (minor 23): copies of bg, panel
+	-- and well, so nothing in it (frame lines, discs, knobs) takes the window look's colour
+	if opts.solid then
+		for _, k in ipairs({ "bg", "panel", "well" }) do
+			local c = T[k]
+			local b = c.base or c
+			T[k] = { b[1], b[2], b[3], c[4] }
+		end
+	end
 
 	local win = CreateFrame("Frame", opts.name, UIParent, "BackdropTemplate")
 	for k, f in pairs(Window) do win[k] = f end
@@ -1069,14 +1083,19 @@ local lookBase = setmetatable({}, { __mode = "k" }) -- look -> the style's own c
 local FADING = { "bg", "panel", "well" }
 -- With a background colour of the player's own, panels and wells (lists, header bars) take it too,
 -- darker than the frame (minor 22). On a bright colour they are darkened further until their
--- brightness is at most MAX_DERIVED, so the light texts on them stay readable.
+-- relative luminance (minor 23; gamma 2.2) is at most MAX_Y: on a panel the muted texts and icons
+-- keep 3:1 and the texts 7:1, on a well (fields, the round buttons' discs) the muted ones 4.5:1.
 local DERIVED = { panel = 0.7, well = 0.35 }
-local MAX_DERIVED = 0.4
-local function derive(bg, f)
+local MAX_Y = { panel = 0.06, well = 0.024 }
+local function luminance(r, g, b)
+	return 0.2126 * r ^ 2.2 + 0.7152 * g ^ 2.2 + 0.0722 * b ^ 2.2
+end
+local function derive(bg, f, maxY)
 	local r, g, b = (tonumber(bg[1]) or 0) * f, (tonumber(bg[2]) or 0) * f, (tonumber(bg[3]) or 0) * f
-	local y = 0.2126 * r + 0.7152 * g + 0.0722 * b
-	if y > MAX_DERIVED then
-		local k = MAX_DERIVED / y
+	r, g, b = math.min(math.max(r, 0), 1), math.min(math.max(g, 0), 1), math.min(math.max(b, 0), 1)
+	local y = luminance(r, g, b)
+	if y > maxY then
+		local k = (maxY / y) ^ (1 / 2.2)
 		r, g, b = r * k, g * k, b * k
 	end
 	return r, g, b
@@ -1117,7 +1136,7 @@ function UI:ApplyLook(theme, look)
 	for k, f in pairs(DERIVED) do
 		local c, b = theme[k], base[k]
 		if type(c) == "table" and b then
-			if bg then c[1], c[2], c[3] = derive(bg, f) else c[1], c[2], c[3] = b[1], b[2], b[3] end
+			if bg then c[1], c[2], c[3] = derive(bg, f, MAX_Y[k]) else c[1], c[2], c[3] = b[1], b[2], b[3] end
 		end
 	end
 	looks[theme] = true
@@ -1370,8 +1389,8 @@ end
 -- The window look controls (opacity, background, accent, reset) below a section's content;
 -- the section grows to fit. Call it on the Appearance section. In a window without sections pass
 -- atY (the top of the block); the window keeps its size then.
--- noOpacity: leave the opacity and the background switch out (addons whose only window is the
--- settings window). The block is 104 px tall, 74 with noOpacity.
+-- noOpacity: leave the opacity, the background switch and the background colour out (addons whose
+-- only window is the settings window). The block is 104 px tall, 44 with noOpacity.
 function Window:WindowLook(look, atY, noOpacity)
 	if type(look) ~= "table" then return end
 	local win = self.win or self
@@ -1389,14 +1408,20 @@ function Window:WindowLook(look, atY, noOpacity)
 		function(v) look.opacity = (v < 100) and v / 100 or nil UI:SetLook(look) end,
 		"How much of the game shows through the addon's windows. The settings window stays solid. Applies at once.",
 		math.min(150, R - 76), function(v) return v .. " %" end) end
-	self:Swatch(R, y - 6, "Background colour", "Colour of the addon's window background (not of this settings window). Applies at once.",
-		function() return look.bg or base("bg") end,
-		function(c) look.bg = c UI:SetLook(look) end)
+	-- noOpacity (an addon whose only window is this settings window, minor 23): no background
+	-- colour either, it would have nothing to colour; one saved before goes
+	if noOpacity then
+		if look.bg then look.bg = nil UI:SetLook(look) end
+	else
+		self:Swatch(R, y - 6, "Background colour", "Colour of the addon's window background (not of this settings window). Applies at once.",
+			function() return look.bg or base("bg") end,
+			function(c) look.bg = c UI:SetLook(look) end)
+	end
 	if not noOpacity then
 		self:Check(16, y - 46, "Background", "The window background and its frame line. Off: only the content shows.",
 			function() return not look.noBg end, function(v) look.noBg = (not v) or nil UI:SetLook(look) end)
 	end
-	self:Swatch(R, noOpacity and (y - 34) or (y - 46), "Accent colour", "Colour of titles, switches and lines. Applies fully after a reload.",
+	self:Swatch(R, noOpacity and (y - 8) or (y - 46), "Accent colour", "Colour of titles, switches and lines. Applies fully after a reload.",
 		function() return look.accent or base("accent") end,
 		function(c)
 			if not accentWas then
@@ -1419,7 +1444,7 @@ function Window:WindowLook(look, atY, noOpacity)
 	end, "Back to the style's own colours and full opacity.", "reset")
 	reset:SetPoint("TOPLEFT", self, "TOPLEFT", noOpacity and 16 or R, noOpacity and (y - 6) or (y - 74))
 	if atY then return end
-	self.h = (self.h or 0) + (noOpacity and 74 or 104)
+	self.h = (self.h or 0) + (noOpacity and 44 or 104)
 	self:Relayout()
 end
 
