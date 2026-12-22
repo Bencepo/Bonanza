@@ -828,21 +828,23 @@ function FarmUI.ApplyCardLook()
   pcall(refreshCard)
 end
 
--- The game's colour picker for a ring colour setting; cancel puts the old colour back.
-function FarmUI.PickColor(key, default)
+-- BencepoUI's own colour picker for a ring colour setting (the game's ColorPickerFrame is left
+-- alone). Cancel puts the old colour back, also none (coin colours, default XP colour); OK keeps
+-- the colour shown, the start colour too. T: theme of the options window; anchor: the button.
+function FarmUI.PickColor(key, default, title, T, anchor)
   local cur = Farm.Setting(key, nil)
   local old = type(cur) == "table" and cur or nil
   local start = old or default
-  local cpf = ColorPickerFrame
-  local function set() local r, g, b = cpf:GetColorRGB() Farm.SetSetting(key, { r, g, b }) FarmUI.ApplyCardLook() end
-  local function cancel() Farm.SetSetting(key, old) FarmUI.ApplyCardLook() end
-  if cpf.SetupColorPickerAndShow then
-    cpf:SetupColorPickerAndShow({ r = start[1], g = start[2], b = start[3], swatchFunc = set, cancelFunc = cancel })
-  else
-    cpf.func, cpf.cancelFunc = set, cancel
-    cpf:SetColorRGB(start[1], start[2], start[3])
-    cpf:Show()
-  end
+  LibStub("BencepoUI-1.0"):PickColor(T, title, { start[1], start[2], start[3] },
+    function(r, g, b) Farm.SetSetting(key, { r, g, b }) FarmUI.ApplyCardLook() end,
+    function(ok)
+      if not ok then
+        Farm.SetSetting(key, old)
+      elseif type(Farm.Setting(key, nil)) ~= "table" then
+        Farm.SetSetting(key, { start[1], start[2], start[3] })
+      end
+      FarmUI.ApplyCardLook()
+    end, false, anchor)
 end
 FarmUI.XP_RGB, FarmUI.GOLD_RGB = XP_RGB, GOLD_RGB
 
