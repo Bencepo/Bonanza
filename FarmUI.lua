@@ -723,40 +723,28 @@ local function wireCard(frame)
   frame:Hide()
 end
 
--- A ring that fills clockwise from the top like the XP bar: 64 pieces that touch, so it reads as
--- one band, over a faint full ring (plain textures: the cooldown swipe drew no colour in Forever).
-local function progressRing(parent, radius, rgb, thick, trackTex)
-  local SEG = 64
-  local track = parent:CreateTexture(nil, "BORDER")
-  track:SetTexture(trackTex)
-  track:SetSize(128, 128)
-  track:SetPoint("CENTER")
-  track:SetVertexColor(0.20, 0.16, 0.11, 0.8)
-  local segs = {}
-  local len = 2 * math.pi * radius / SEG + 1
-  for i = 1, SEG do
-    local a = (i - 0.5) / SEG * 2 * math.pi
-    local t = parent:CreateTexture(nil, "ARTWORK")
-    t:SetTexture("Interface\\Buttons\\WHITE8x8")
-    t:SetSize(len, thick)
-    t:SetPoint("CENTER", parent, "CENTER", radius * math.sin(a), radius * math.cos(a))
-    t:SetRotation(-a)
-    t:Hide()
-    segs[i] = t
-  end
-  local ring = { lit = -1, rgb = rgb }
+-- A ring that fills clockwise from the top like the XP bar: one pre-drawn arc out of 64 steps
+-- (an 8 x 8 atlas of smooth arcs with round ends and a soft glow), tinted.
+local function progressRing(parent, atlas, rgb)
+  local t = parent:CreateTexture(nil, "ARTWORK")
+  t:SetTexture(atlas)
+  t:SetSize(132, 132)
+  t:SetPoint("CENTER")
+  local ring = { step = -1 }
   function ring:SetColor(c)
     self.rgb = c
-    for _, t in ipairs(segs) do t:SetVertexColor(c[1], c[2], c[3], 1) end
+    t:SetVertexColor(c[1], c[2], c[3], 1)
   end
   function ring:SetValue(frac)
-    frac = max(0, min(1, frac or 0))
-    local lit = floor(frac * SEG + 0.5)
-    if lit == self.lit then return end
-    self.lit = lit
-    for i, t in ipairs(segs) do t:SetShown(i <= lit) end
+    local k = floor(max(0, min(1, frac or 0)) * 63 + 0.5)
+    if k == self.step then return end
+    self.step = k
+    local col, row = k % 8, floor(k / 8)
+    t:SetTexCoord(col / 8, (col + 1) / 8, row / 8, (row + 1) / 8)
+    t:SetShown(k > 0)
   end
   ring:SetColor(rgb)
+  ring:SetValue(0)
   return ring
 end
 
@@ -767,29 +755,19 @@ local function buildRound()
   local c = CreateFrame("Button", "BonanzaRadar", UIParent)
   c:SetSize(132, 132)
   c.round = true
-  local disc = c:CreateTexture(nil, "BACKGROUND")
-  disc:SetTexture(art .. "circle")
-  disc:SetSize(132, 132)
-  disc:SetPoint("CENTER")
-  disc:SetVertexColor(THEME.well[1], THEME.well[2], THEME.well[3], 0.95)
-  local rim = c:CreateTexture(nil, "BACKGROUND", nil, 1)
-  rim:SetTexture(art .. "ring")
-  rim:SetSize(132, 132)
-  rim:SetPoint("CENTER")
-  rim:SetVertexColor(GOLD_RGB[1], GOLD_RGB[2], GOLD_RGB[3], 1)
-  local rim2 = c:CreateTexture(nil, "BACKGROUND", nil, 2)
-  rim2:SetTexture(art .. "ring")
-  rim2:SetSize(130, 130)
-  rim2:SetPoint("CENTER")
-  rim2:SetVertexColor(GOLD_RGB[1], GOLD_RGB[2], GOLD_RGB[3], 1)
+  -- the face: dark disc, bevelled gold rim, grooves for the two rings, tick marks
+  local face = c:CreateTexture(nil, "BACKGROUND")
+  face:SetTexture(art .. "radar_face")
+  face:SetSize(132, 132)
+  face:SetPoint("CENTER")
   local glow = c:CreateTexture(nil, "BACKGROUND", nil, -1)
   glow:SetTexture(art .. "glow")
   glow:SetBlendMode("ADD")
   glow:SetSize(190, 190)
   glow:SetPoint("CENTER")
   glow:SetVertexColor(THEME.accent[1], THEME.accent[2], THEME.accent[3], 0.18)
-  c.outer = progressRing(c, 58, GOLD_RGB, 6, art .. "donut_outer")
-  c.inner = progressRing(c, 46, XP_RGB, 6, art .. "donut_inner")
+  c.outer = progressRing(c, art .. "arc_outer", GOLD_RGB)
+  c.inner = progressRing(c, art .. "arc_inner", XP_RGB)
   -- the values above the rings
   local mid = CreateFrame("Frame", nil, c)
   mid:SetAllPoints()
@@ -807,13 +785,8 @@ local function buildRound()
   per:SetPoint("CENTER", 0, -20)
   per:SetText("per hour")
   -- the respawn symbol on a small dark button at the rim
-  local badge = mid:CreateTexture(nil, "ARTWORK")
-  badge:SetTexture(art .. "circle")
-  badge:SetSize(24, 24)
-  badge:SetPoint("CENTER", c, "CENTER", 44, 44)
-  badge:SetVertexColor(THEME.well[1], THEME.well[2], THEME.well[3], 1)
-  c.resp = respawnIcon(mid, 14)
-  c.resp:SetPoint("CENTER", badge, "CENTER")
+  c.resp = respawnIcon(mid, 13)
+  c.resp:SetPoint("CENTER", c, "CENTER", 0, 31)
   c.run = mid:CreateTexture(nil, "OVERLAY") -- the beam shows the running session
   c.run:Hide()
   return c
