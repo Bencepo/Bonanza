@@ -311,7 +311,9 @@ local function makeList(parent, y, onClick, tooltip, big)
         r.left:ClearAllPoints()
         r.left:SetPoint("LEFT", x, 0)
         r.left:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
-        r.right:SetWidth(item.rightW or 60)
+        -- big rows: the value takes the room it needs, the name gives way
+        r.right:SetWidth(big and 0 or (item.rightW or 60))
+        r.right:SetWordWrap(false)
         r.left:SetText(item.left or "")
         r.right:SetText(item.right or "")
         if item.dot then
@@ -985,6 +987,48 @@ local function newWindow(name, title, posKey, w, h)
   return f
 end
 
+-- A small text-size slider for a window's bottom right ("Aa" and a short bar), the same setting
+-- as Settings > Farming > Text in Spots and Loot.
+local function sizeSlider(f)
+  local label = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  label:SetText("Aa")
+  local sl = CreateFrame("Slider", nil, f, "BackdropTemplate")
+  sl:SetOrientation("HORIZONTAL")
+  sl:SetSize(56, 6)
+  sl:SetPoint("BOTTOMRIGHT", -24, 15)
+  sl:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+  sl:SetBackdropColor(THEME.well[1], THEME.well[2], THEME.well[3], 1)
+  sl:SetBackdropBorderColor(THEME.line[1], THEME.line[2], THEME.line[3], 1)
+  sl:SetThumbTexture("Interface\\Buttons\\WHITE8x8")
+  local thumb = sl:GetThumbTexture()
+  thumb:SetSize(6, 12)
+  thumb:SetVertexColor(THEME.accent[1], THEME.accent[2], THEME.accent[3], 1)
+  sl:SetMinMaxValues(10, 20)
+  sl:SetValueStep(1)
+  sl:SetObeyStepOnDrag(true)
+  sl:SetHitRectInsets(-4, -4, -8, -8)
+  sl:SetValue(textSize())
+  label:SetPoint("RIGHT", sl, "LEFT", -6, 0)
+  sl:SetScript("OnValueChanged", function(_, v)
+    v = floor(v + 0.5)
+    if v == textSize() then return end
+    Farm.SetSetting("windowText", v)
+    FarmUI.Refresh()
+  end)
+  sl:EnableMouseWheel(true)
+  sl:SetScript("OnMouseWheel", function(self, delta) self:SetValue(min(20, max(10, textSize() + delta))) end)
+  sl:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine(("Text size: %d pt"):format(textSize()))
+    GameTooltip:AddLine("For the Spots and Loot windows. Drag or use the mouse wheel.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  sl:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  f:HookScript("OnShow", function() sl:SetValue(textSize()) end)
+  f.sizeSlider = sl
+  return sl
+end
+
 ---------------------------------------------------------------- the spots window
 -- A table: spot (name, zone and levels), respawn, gold and XP per hour. Your spot is lit, a
 -- hyperspawn has the green flame. Click: map pin.
@@ -1040,7 +1084,7 @@ local function buildSpots()
   local hint = text(spotsWin, "GameFontDisableSmall", 14, 0, -24)
   hint:ClearAllPoints()
   hint:SetPoint("BOTTOMLEFT", 14, 12)
-  hint:SetPoint("BOTTOMRIGHT", -24, 12)
+  hint:SetPoint("BOTTOMRIGHT", -110, 12)
   hint:SetText("Click: map pin. Dots: yours green, others violet.")
   local empty = body:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   empty:SetPoint("TOPLEFT", 16, -20)
@@ -1087,6 +1131,7 @@ local function buildSpots()
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
     r.sub = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    r.sub:SetWordWrap(false)
     r.sub:SetPoint("TOPLEFT", 14, -17)
     r.sub:SetJustifyH("LEFT")
     r.cols = {}
@@ -1195,6 +1240,7 @@ local function buildSpots()
     body:Draw()
   end
   addGrip(spotsWin, 300, 240, 560, 800, "spotsSize", function() body:Draw() end)
+  sizeSlider(spotsWin)
   spotsWin:HookScript("OnShow", function() cfg.spotsOpen = true refreshSpots() end)
   spotsWin:HookScript("OnHide", function() cfg.spotsOpen = nil end)
   spotsWin:Hide()
@@ -1225,7 +1271,7 @@ local function buildLoot()
   local foot = text(lootWin, "GameFontDisableSmall", 14, 0, -24)
   foot:ClearAllPoints()
   foot:SetPoint("BOTTOMLEFT", 14, 12)
-  foot:SetPoint("BOTTOMRIGHT", -24, 12)
+  foot:SetPoint("BOTTOMRIGHT", -110, 12)
 
   refreshLoot = function()
     if not lootWin:IsShown() then return end
@@ -1255,6 +1301,7 @@ local function buildLoot()
     end
   end
   addGrip(lootWin, 260, 200, 520, 800, "lootSize", function() list:Draw() end)
+  sizeSlider(lootWin)
   lootWin:HookScript("OnShow", function() cfg.lootOpen = true refreshLoot() end)
   lootWin:HookScript("OnHide", function() cfg.lootOpen = nil end)
   lootWin:Hide()
@@ -1326,6 +1373,9 @@ FarmUI.TextSize = textSize
 
 function FarmUI.Refresh()
   if mini and mini:IsShown() then pcall(refreshCard) end
+  for _, w in ipairs({ spotsWin, lootWin }) do
+    if w and w.sizeSlider and w.sizeSlider:GetValue() ~= textSize() then w.sizeSlider:SetValue(textSize()) end
+  end
   if refreshSpots then pcall(refreshSpots) end
   if refreshLoot then pcall(refreshLoot) end
 end
