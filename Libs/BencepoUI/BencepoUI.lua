@@ -25,13 +25,14 @@
 -- Sections stack below the title in the order made; a click on a heading opens or closes it and
 -- the window follows in height. Open/closed is kept in opts.db[opts.sectionKey or "uiSections"].
 
+-- Minor 11: UI:RoundButton and UI:ArtTex for the addons' own windows.
 -- Minor 10: section titles centred, dropdowns stay inside the window (chevron in crest windows).
 -- Minor 9: no text is cut off (buttons, tiles and dropdowns grow or wrap to fit their text),
 -- compact header for small windows (opts.compact with opts.addon) and helpers that give the
 -- addons' own frames in the game the same look: UI:Theme, UI:Skin, UI:SkinIcon, UI:TitleFont,
 -- UI:Art, UI:Gloss; UI:StyleChoices(true) adds "Blizzard (game look)" for addons with own frames.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 10)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 11)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -1054,4 +1055,14 @@ function UI:Gloss(bar)
 		g:SetAlpha(0.08)
 	end
 	return g
+end
+
+-- A round icon button like the menus' (minor 11). parent needs .T (theme) and .art (UI:Art(addon)).
+function UI:RoundButton(parent, icon, size, title, tip, onClick)
+	return roundButton(parent, icon, size, title, tip, onClick)
+end
+
+-- An icon from the art folder, tinted (minor 11): UI:ArtTex(frame, art, name, layer, size, rgba).
+function UI:ArtTex(frame, art, name, layer, size, color)
+	return artTex(frame, art, name, layer, size, color)
 end

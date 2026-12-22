@@ -378,15 +378,59 @@ local function heroCard(label, rgb, icon)
   return c
 end
 
+-- The respawn as an icon: a green flame on a hyperspawn, a clock once a respawn is measured,
+-- an hourglass while measuring; the details on hover.
+local function respawnIcon(parent, size)
+  local f = CreateFrame("Frame", nil, parent)
+  f:SetSize(size, size)
+  f.icon = f:CreateTexture(nil, "ARTWORK")
+  f.icon:SetAllPoints()
+  f.glow = f:CreateTexture(nil, "BACKGROUND")
+  f.glow:SetTexture(UI:Art("Bonanza") .. "glow")
+  f.glow:SetBlendMode("ADD")
+  f.glow:SetSize(size * 2.6, size * 2.6)
+  f.glow:SetPoint("CENTER")
+  f.glow:SetVertexColor(0.373, 0.827, 0.604, 0.55)
+  f:EnableMouse(true)
+  f:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    local resp, n = self.resp, self.n
+    if self.hyper then
+      GameTooltip:AddLine("Hyperspawn", 0.373, 0.827, 0.604)
+      GameTooltip:AddLine(("The mobs here come back after %d seconds (median of %d kills): farm right here."):format(floor(resp + 0.5), n), 1, 1, 1, true)
+    elseif resp then
+      GameTooltip:AddLine("Respawn")
+      GameTooltip:AddLine(("The mobs here come back after %s (median of %d kills). A hyperspawn is %d s or less."):format(
+        resp < 120 and ("%d s"):format(floor(resp + 0.5)) or ("%d min"):format(floor(resp / 60 + 0.5)), n, Farm.Setting("hyperSec", Farm.HYPER_SEC)), 1, 1, 1, true)
+    else
+      GameTooltip:AddLine("Measuring the respawn")
+      GameTooltip:AddLine(("Bonanza times how fast the mobs here come back: %d of 3 kills so far."):format(n or 0), 1, 1, 1, true)
+    end
+    GameTooltip:Show()
+  end)
+  f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  function f:Set(resp, n)
+    self.resp, self.n, self.hyper = resp, n, Farm.IsHyper(resp, n)
+    local art = UI:Art("Bonanza")
+    if self.hyper then
+      self.icon:SetTexture(art .. "flame")
+      self.icon:SetVertexColor(0.373, 0.827, 0.604, 1)
+    elseif resp then
+      self.icon:SetTexture(art .. "clock")
+      self.icon:SetVertexColor(THEME.muted[1], THEME.muted[2], THEME.muted[3], 1)
+    else
+      self.icon:SetTexture(art .. "hourglass")
+      self.icon:SetVertexColor(THEME.muted[1], THEME.muted[2], THEME.muted[3], 0.7)
+    end
+    self.glow:SetShown(self.hyper)
+    self:SetShown(self.hyper or resp ~= nil or (n and n > 0) or false)
+  end
+  return f
+end
+
 local function buildHeader()
-  local badge = CreateFrame("Frame", nil, win)
-  badge:SetPoint("RIGHT", win.headClose, "LEFT", -8, 0)
-  badge:SetSize(60, 16)
-  badge.bg = badge:CreateTexture(nil, "BACKGROUND")
-  badge.bg:SetAllPoints()
-  badge.text = badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  badge.text:SetPoint("CENTER")
-  head.badge = badge
+  head.badge = respawnIcon(win, 16)
+  head.badge:SetPoint("RIGHT", win.headClose, "LEFT", -40, 0)
   head.gold = heroCard("GOLD / HOUR", GOLD_RGB, "coin")
   head.xp = heroCard("XP / HOUR", XP_RGB, "star")
   head.caption = text(win, "GameFontDisableSmall", 12, -94, -12)
@@ -419,19 +463,169 @@ local function refreshHeader()
   if spot then lo, hi = Farm.SpotLevels(spot) end
   if lo then parts[#parts + 1] = "lvl " .. (lo == hi and lo or (lo .. "-" .. hi)) end
   head.caption:SetText(table.concat(parts, " · "))
-  local resp, n = Farm.Respawn(spot)
-  local b = head.badge
-  if Farm.IsHyper(resp, n) then
-    b.bg:SetColorTexture(0.373, 0.827, 0.604, 1)
-    b.text:SetText(("|cff10251aHYPER %ds|r"):format(floor(resp + 0.5)))
-  elseif resp then
-    b.bg:SetColorTexture(0, 0, 0, 0)
-    b.text:SetText(MUTED .. "respawn|r " .. (resp < 120 and ("%ds"):format(floor(resp + 0.5)) or ("%dm"):format(floor(resp / 60 + 0.5))))
-  else
-    b.bg:SetColorTexture(0, 0, 0, 0)
-    b.text:SetText(MUTED .. (n and n > 0 and ("measuring %d/3"):format(n) or "") .. "|r")
+  head.badge:Set(Farm.Respawn(spot))
+end
+
+---------------------------------------------------------------------------
+-- The compact card (default): spot, respawn icon, gold and XP per hour. Hover: the rest.
+-- Click: the full window. Right-click: start / stop the session. Drag: move.
+---------------------------------------------------------------------------
+
+local mini
+
+local function spotLine()
+  local key, spot = Farm.CurrentSpot()
+  local _, map, zone = Farm.whereAmI()
+  if (not zone or zone == "") and map and C_Map and C_Map.GetMapInfo then
+    local info = C_Map.GetMapInfo(map)
+    zone = info and info.name or ""
   end
-  b:SetWidth(max(30, b.text:GetStringWidth() + 10))
+  local title = spot and (spot.sub ~= nil and spot.sub ~= "" and spot.sub or Farm.SpotMobTitle(spot))
+  local lo, hi
+  if spot then lo, hi = Farm.SpotLevels(spot) end
+  local sub = zone or ""
+  if lo then sub = sub .. (sub ~= "" and " · " or "") .. "lvl " .. (lo == hi and lo or (lo .. "-" .. hi)) end
+  return title or (zone ~= "" and zone) or "Bonanza", (title and sub) or (lo and ("lvl " .. (lo == hi and lo or (lo .. "-" .. hi))) or ""), spot, key
+end
+
+local function refreshCard()
+  if not mini or not mini:IsShown() then return end
+  local s = Farm.session()
+  local r = Farm.Rates(s)
+  local title, sub, spot = spotLine()
+  mini.title:SetText(title)
+  mini.sub:SetText(sub)
+  mini.gold.value:SetText(r.gph and money(r.gph, true) or (MUTED .. "-|r"))
+  mini.xp.value:SetText(r.xph and (VIOLET .. num(r.xph) .. "|r") or (MUTED .. "-|r"))
+  mini.resp:Set(Farm.Respawn(spot))
+  mini.run:SetShown(Farm.Running())
+end
+
+local function cardTooltip(self)
+  local s = Farm.session()
+  local r = Farm.Rates(s)
+  local title, sub = spotLine()
+  GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+  GameTooltip:AddLine(title)
+  if sub ~= "" then GameTooltip:AddLine(sub, THEME.muted[1], THEME.muted[2], THEME.muted[3]) end
+  GameTooltip:AddLine(" ")
+  local xp, xpMax = UnitXP("player") or 0, UnitXPMax("player") or 0
+  local toNext = r.xph and r.xph > 0 and xpMax > xp and (xpMax - xp) / r.xph * 3600
+  GameTooltip:AddDoubleLine("Kills/h", r.kph and num(r.kph) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Next level", toNext and hm(toNext) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Total", r.gold > 0 and money(r.gold, true) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
+  GameTooltip:AddDoubleLine("Session", Farm.Running() and hm(s.active or 0) or "stopped", 0.7, 0.7, 0.7, 1, 1, 1)
+  GameTooltip:AddLine(" ")
+  GameTooltip:AddLine("Click: full window. Right-click: start or stop. Drag: move.", 0.6, 0.6, 0.6, true)
+  GameTooltip:Show()
+end
+
+local function valueCard(parent, label, rgb)
+  local c = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+  c:SetHeight(32)
+  c:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+  c:SetBackdropColor(THEME.panel[1], THEME.panel[2], THEME.panel[3], 1)
+  c:SetBackdropBorderColor(THEME.line[1], THEME.line[2], THEME.line[3], 1)
+  local strip = c:CreateTexture(nil, "ARTWORK")
+  strip:SetPoint("TOPLEFT", 1, -1)
+  strip:SetPoint("BOTTOMLEFT", 1, 1)
+  strip:SetWidth(2)
+  strip:SetColorTexture(rgb[1], rgb[2], rgb[3], 1)
+  c.label = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  c.label:SetPoint("TOPLEFT", 8, -4)
+  c.label:SetText(label)
+  c.value = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  c.value:SetPoint("TOPLEFT", 8, -16)
+  c.value:SetPoint("RIGHT", -4, 0)
+  c.value:SetJustifyH("LEFT")
+  c.value:SetWordWrap(false)
+  c:EnableMouse(false)
+  return c
+end
+
+local function buildCard()
+  local cfg = Farm.db().settings
+  mini = CreateFrame("Button", "BonanzaCard", UIParent, "BackdropTemplate")
+  mini:SetSize(240, 92)
+  mini:SetFrameStrata("MEDIUM")
+  mini:SetClampedToScreen(true)
+  mini:SetMovable(true)
+  mini:RegisterForDrag("LeftButton")
+  mini:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  mini:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+  mini:SetBackdropColor(THEME.bg[1], THEME.bg[2], THEME.bg[3], 0.94)
+  mini:SetBackdropBorderColor(THEME.line[1], THEME.line[2], THEME.line[3], 1)
+  local top = mini:CreateTexture(nil, "ARTWORK")
+  top:SetPoint("TOPLEFT", 1, -1)
+  top:SetPoint("TOPRIGHT", -1, -1)
+  top:SetHeight(2)
+  top:SetColorTexture(1, 1, 1, 1)
+  local a = THEME.accent
+  if not (CreateColor and pcall(top.SetGradient, top, "HORIZONTAL", CreateColor(a[1], a[2], a[3], 1), CreateColor(a[1], a[2], a[3], 0))) then
+    top:SetColorTexture(a[1], a[2], a[3], 0.8)
+  end
+  local logo = mini:CreateTexture(nil, "ARTWORK")
+  logo:SetTexture("Interface\\AddOns\\Bonanza\\Icons\\logo")
+  logo:SetSize(24, 24)
+  logo:SetPoint("TOPLEFT", 10, -9)
+  mini.resp = respawnIcon(mini, 16)
+  mini.resp:SetPoint("TOPRIGHT", -12, -13)
+  -- a small green dot while the session runs
+  mini.run = mini:CreateTexture(nil, "OVERLAY")
+  mini.run:SetTexture(UI:Art("Bonanza") .. "circle")
+  mini.run:SetSize(7, 7)
+  mini.run:SetVertexColor(a[1], a[2], a[3], 1)
+  mini.run:SetPoint("BOTTOMRIGHT", logo, "BOTTOMRIGHT", 2, -2)
+  mini.title = mini:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  mini.title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 8, 1)
+  mini.title:SetPoint("RIGHT", mini.resp, "LEFT", -6, 0)
+  mini.title:SetJustifyH("LEFT")
+  mini.title:SetWordWrap(false)
+  mini.sub = mini:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  mini.sub:SetPoint("TOPLEFT", mini.title, "BOTTOMLEFT", 0, -2)
+  mini.sub:SetPoint("RIGHT", mini.resp, "LEFT", -6, 0)
+  mini.sub:SetJustifyH("LEFT")
+  mini.sub:SetWordWrap(false)
+  mini.gold = valueCard(mini, "GOLD / HOUR", GOLD_RGB)
+  mini.xp = valueCard(mini, "XP / HOUR", XP_RGB)
+  mini.gold:SetPoint("BOTTOMLEFT", 10, 10)
+  mini.gold:SetPoint("RIGHT", mini, "CENTER", -3, 0)
+  mini.xp:SetPoint("BOTTOMRIGHT", -10, 10)
+  mini.xp:SetPoint("LEFT", mini, "CENTER", 3, 0)
+  local pos = cfg.cardPos
+  if type(pos) == "table" and pos[1] then
+    mini:SetPoint(pos[1], UIParent, pos[2] or pos[1], tonumber(pos[3]) or 0, tonumber(pos[4]) or 0)
+  else
+    mini:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -220, -200)
+  end
+  mini:SetScript("OnDragStart", function(self) self.dragged = true self:StartMoving() end)
+  mini:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local p, _, rp, x, y = self:GetPoint(1)
+    cfg.cardPos = { p, rp, x, y }
+  end)
+  mini:SetScript("OnClick", function(self, button)
+    if self.dragged then self.dragged = nil return end
+    if button == "RightButton" then
+      if Farm.Running() then Farm.StopSession() else Farm.StartSession() end
+      refreshCard()
+      if GameTooltip:GetOwner() == self then cardTooltip(self) end
+      return
+    end
+    cfg.full = true
+    self:Hide()
+    if win then win:Show() end
+  end)
+  mini:SetScript("OnEnter", cardTooltip)
+  mini:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  mini:SetScript("OnShow", function() cfg.closed = nil refreshCard() end)
+  mini:SetScript("OnHide", function() GameTooltip:Hide() end)
+  local tick = 0
+  mini:SetScript("OnUpdate", function(_, dt)
+    tick = tick + dt
+    if tick >= 1 then tick = 0 refreshCard() end
+  end)
+  mini:Hide()
 end
 
 ---------------------------------------------------------------------------
@@ -645,6 +839,7 @@ local function selectTab(name)
 end
 
 local function refreshAll()
+  pcall(refreshCard)
   pcall(refreshHeader)
   if current and pages[current].refresh then pcall(pages[current].refresh) end
 end
@@ -659,7 +854,7 @@ local function build()
     height = HEAD_H + BODY_H + TABS_H, theme = THEME, accent = THEME.accent, db = cfg, posKey = "farmPos",
     onShow = function() cfg.closed = nil; Share.AskOnce() end,
     -- win is still nil while CreateWindow hides the new window: that hide is no closing
-    onHide = function() if win and not win:IsShown() then cfg.closed = true end end })
+    onHide = function() if win and not win:IsShown() and not win.collapsing then cfg.closed = true end end })
   if not cfg.farmPos then
     win:ClearAllPoints()
     win:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -220, -200)
@@ -669,6 +864,16 @@ local function build()
     win:SetSize(max(MIN_W, min(MAX_W, size[1])), max(MIN_H, min(MAX_H, size[2])))
   end
   buildHeader()
+  buildCard()
+  -- back to the compact card
+  local collapse = UI:RoundButton(win, "chevron_down", 22, "Compact", "Back to the small card.", function()
+    cfg.full = nil
+    win.collapsing = true
+    win:Hide()
+    win.collapsing = nil
+    mini:Show()
+  end)
+  collapse:SetPoint("RIGHT", win.headClose, "LEFT", -8, 0)
   pages = {}
   local TABS = { { "session", "Session", "hourglass" }, { "spots", "Spots", "map" }, { "options", "Options", "gear" } }
   local tabButtons = {}
@@ -811,11 +1016,20 @@ function FarmUI.Toggle(tab)
     print("|cffff5555Bonanza:|r the farm window did not load.")
     return
   end
+  local cfg = Farm.db().settings
   if tab then
+    cfg.full = true
+    mini:Hide()
     win:Show()
     selectTab(tab)
+  elseif win:IsShown() or mini:IsShown() then
+    win:Hide()
+    mini:Hide()
+    cfg.closed = true
+  elseif cfg.full then
+    win:Show()
   else
-    win:Toggle()
+    mini:Show()
   end
 end
 
@@ -839,6 +1053,7 @@ end
 
 function FarmUI.Refresh()
   if win and win:IsShown() then refreshAll() end
+  if mini and mini:IsShown() then pcall(refreshCard) end
 end
 
 Farm.onChange = FarmUI.Refresh

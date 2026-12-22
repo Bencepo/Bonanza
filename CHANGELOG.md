@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compact by default: a small card with the spot, gold per hour and XP per hour. Hover shows kills per hour, time to the next level, total and session time; a click opens the full window, right-click starts or stops the session, drag moves it. The chevron in the full window goes back to the card.
+- The respawn is an icon instead of "HYPER 22s": a green flame on a hyperspawn, a clock once the respawn is measured, an hourglass while measuring; the details on hover.
 - Section titles are centred; dropdowns stay inside the window (a long choice uses a smaller font) and show a chevron.
 - Spots without a place name are named after their mobs ("Murloc Streamrunners", "Defias", "Timber Wolves") instead of "near 57, 37".
 - The farm window in the look of the menu: logo and name at the top, gold per hour and XP per hour side by side (no more Gold/XP switch, both are always shown), Kills/h, Next level and Total as cards, the tabs as tiles with icons. It is a bit wider (280 instead of 236).
