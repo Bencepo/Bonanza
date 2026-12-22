@@ -777,25 +777,27 @@ end
 
 -- The round card (default), like the Bonanza radar: a dark disc in a gold rim, outer ring gold per
 -- hour against your best spot, inner ring the way to the next level, values in the middle.
-local function buildRound()
+-- The radar card: round (disc) or square (the same design with rounded corners).
+local function buildRound(square)
   local art = UI:Art("Bonanza")
-  local c = CreateFrame("Button", "BonanzaRadar", UIParent)
+  local sq = square and "sq" or ""
+  local c = CreateFrame("Button", square and "BonanzaRadarSquare" or "BonanzaRadar", UIParent)
   c:SetSize(132, 132)
   c.round = true
-  -- the face: dark disc, bevelled gold rim, grooves for the two rings, tick marks
+  -- the face: dark plate, bevelled gold rim, grooves for the two rings, tick marks
   local face = c:CreateTexture(nil, "BACKGROUND")
-  face:SetTexture(art .. "radar_face")
+  face:SetTexture(art .. "radar_face" .. (square and "_sq" or ""))
   face:SetSize(132, 132)
   face:SetPoint("CENTER")
   local glow = c:CreateTexture(nil, "BACKGROUND", nil, -1)
-  glow:SetTexture(art .. "glow")
+  glow:SetTexture(art .. (square and "glow_sq" or "glow"))
   glow:SetBlendMode("ADD")
-  glow:SetSize(190, 190)
+  glow:SetSize(square and 240 or 190, square and 240 or 190)
   glow:SetPoint("CENTER")
   glow:SetVertexColor(THEME.accent[1], THEME.accent[2], THEME.accent[3], 0.18)
   c.glow = glow
-  c.outer = progressRing(c, art .. "arc_outer", GOLD_RGB)
-  c.inner = progressRing(c, art .. "arc_inner", XP_RGB)
+  c.outer = progressRing(c, art .. "arc" .. sq .. "_outer", GOLD_RGB)
+  c.inner = progressRing(c, art .. "arc" .. sq .. "_inner", XP_RGB)
   -- the values above the rings
   local mid = CreateFrame("Frame", nil, c)
   mid:SetAllPoints()
@@ -821,29 +823,32 @@ local function buildRound()
 end
 
 local cards = {}
--- The card of the chosen shape ("round" or "square"); a change shows the new one where the old was.
+-- The card of the chosen shape: "round" and "square" are the radar, "simple" the small panel.
+-- A change shows the new one where the old was.
 local function useShape(shape)
-  shape = shape == "square" and "square" or "round"
+  shape = (shape == "square" or shape == "simple") and shape or "round"
   local was = mini and mini:IsShown()
   if mini then mini:Hide() end
   if not cards[shape] then
-    cards[shape] = shape == "square" and buildSquare() or buildRound()
+    if shape == "simple" then cards[shape] = buildSquare() else cards[shape] = buildRound(shape == "square") end
     wireCard(cards[shape])
   end
   mini = cards[shape]
-  if shape == "round" then FarmUI.ApplyCardLook() end
+  if shape ~= "simple" then FarmUI.ApplyCardLook() end
   if was then mini:Show() end
 end
 FarmUI.useShape = useShape
 
--- The parts of the round card that can be switched off or recoloured (Bonanza options > Small card).
+-- The parts of the radar cards that can be switched off or recoloured (Bonanza options > Small card).
 function FarmUI.ApplyCardLook()
-  local c = cards.round
-  if c then
-    c.glow:SetShown(Farm.Setting("cardGlow", true) ~= false)
-    c.outer:SetEnabled(Farm.Setting("cardGoldRing", true) ~= false)
-    c.inner:SetEnabled(Farm.Setting("cardXPRing", true) ~= false)
-    c.outer.rgb, c.inner.rgb = nil, nil -- recoloured at the next refresh
+  for _, key in ipairs({ "round", "square" }) do
+    local c = cards[key]
+    if c then
+      c.glow:SetShown(Farm.Setting("cardGlow", true) ~= false)
+      c.outer:SetEnabled(Farm.Setting("cardGoldRing", true) ~= false)
+      c.inner:SetEnabled(Farm.Setting("cardXPRing", true) ~= false)
+      c.outer.rgb, c.inner.rgb = nil, nil -- recoloured at the next refresh
+    end
   end
   pcall(refreshCard)
 end

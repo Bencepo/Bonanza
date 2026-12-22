@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Small card shapes: Radar, round; Radar, square (the same radar with rounded corners); Simple (the small panel).
 - The farm window's settings moved into the Bonanza menu (new section Farming): the farm window keeps Session and Spots, and a gear in its header opens the menu. The small card shows a gear while the mouse is over it.
 - The round card has a pre-drawn face (bevelled gold rim, grooves for the rings, tick marks) and smooth rings with round ends and a soft glow.
 - New section Options > Small card: shape, and every part of the round card on or off (glow, radar beam, gold ring, XP ring, respawn symbol); the gold ring in coin colours or your own colour, the XP ring in your own colour.

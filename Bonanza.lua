@@ -2624,16 +2624,16 @@ local function showOptions()
       "Auction prices come from Auctionator or VendorFloor. Gear and bound items count at the vendor price.")
   end
 
-  -- the small card of the farm window: shape and every part of the round one
+  -- the small card of the farm window: shape and every part of the radar
   if FarmUI and Farm and FarmUI.ApplyCardLook then
     local function on(key) return function() return Farm.Setting(key, true) ~= false end end
     local function set(key) return function(v) Farm.SetSetting(key, v and true or false) FarmUI.ApplyCardLook() end end
     local card = win:Section("card", "Small card", 186, "target")
-    card:Dropdown(L, -6, "Shape", 200, { { "round", "Round (radar)" }, { "square", "Square" } },
+    card:Dropdown(L, -6, "Shape", 200, { { "round", "Radar, round" }, { "square", "Radar, square" }, { "simple", "Simple" } },
       function() return Farm.Setting("cardShape", "round") end,
       function(v) Farm.SetSetting("cardShape", v) if FarmUI.useShape then FarmUI.useShape(v) end end,
-      "The small card that shows while the farm window is collapsed.")
-    card:Check(L, -58, "Glow", "The soft glow around the round card.", on("cardGlow"), set("cardGlow"))
+      "The small card that shows while the farm window is collapsed. Both radars show the same rings; Simple is a small panel with the two values.")
+    card:Check(L, -58, "Glow", "The soft glow around the radar card.", on("cardGlow"), set("cardGlow"))
     card:Check(R, -58, "Radar beam", "The beam that turns while the session runs.", on("cardBeam"), set("cardBeam"))
     card:Check(L, -82, "Gold ring", "The outer ring: gold per hour.", on("cardGoldRing"), set("cardGoldRing"))
     card:Check(R, -82, "XP ring", "The inner ring: the way to the next level.", on("cardXPRing"), set("cardXPRing"))
