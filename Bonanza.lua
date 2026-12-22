@@ -3037,7 +3037,7 @@ local function showOptions()
   local FarmUI, Farm = ns.FarmUI, ns.Farm
   if Farm and ns.Share then
     local Share = ns.Share
-    local farm = win:Section("farm", "Farming", 118, "map")
+    local farm = win:Section("farm", "Farming", 160, "map")
     farm:Check(L, -8, "Share spots", "Sends what Bonanza measured at your spots (respawn, gold and XP per hour, "
       .. "levels, position) over a hidden addon channel and receives other Bonanza players' spots. Nothing about "
       .. "your gold, items or character.", function() return Share.Enabled() end, function(v) Share.Set(v) end)
@@ -3045,7 +3045,7 @@ local function showOptions()
       function() return Farm.Setting("announce", true) end, function(v) Farm.SetSetting("announce", v) end)
     farm:Check(L, -32, "Start on kill or loot", "The session starts by itself with the first kill, loot or XP, so you never need to press Start.",
       function() return Farm.Setting("autoStart", true) end, function(v) Farm.SetSetting("autoStart", v) end)
-    farm:Check(R, -32, "Spots of all levels", "The Spots tab shows every spot, not only those for your level.",
+    farm:Check(R, -32, "Spots of all levels", "The Spots window shows every spot, not only those for your level.",
       function() return Farm.db().settings.spotsAll == true end, function(v) Farm.db().settings.spotsAll = v end)
     farm:Slider(L, -60, "Hyperspawn up to", 15, 120, 5, function() return Farm.Setting("hyperSec", Farm.HYPER_SEC) end,
       function(v) Farm.SetSetting("hyperSec", v) end,
@@ -3054,6 +3054,9 @@ local function showOptions()
     farm:Dropdown(R, -58, "Value items at", 200, { { "ah", "Auction, else vendor" }, { "vendor", "Vendor price" } },
       function() return Farm.Setting("valueAt", "ah") end, function(v) Farm.SetSetting("valueAt", v) end,
       "Auction prices come from Auctionator or VendorFloor. Gear and bound items count at the vendor price.")
+    farm:Slider(L, -104, "Text in Spots and Loot", 10, 20, 1, function() return FarmUI.TextSize and FarmUI.TextSize() or 13 end,
+      function(v) Farm.SetSetting("windowText", v) FarmUI.Refresh() end,
+      "Text size of the Spots and Loot windows; rows and columns grow with it.", 180, function(v) return v .. " pt" end)
   end
 
   -- the small card of the farm window: shape and every part of the radar

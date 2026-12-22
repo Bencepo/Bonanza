@@ -82,11 +82,20 @@ local STATUS_TEXT = { confirmed = "Confirmed fast by Blizzard and players.", rep
 
 -- All spots: own, other players', starting list. Each: name, lo, hi, resp, n, gph, xph, source,
 -- map, x, y, note.
+-- A grinding spot: a measured respawn, or enough kills at a steady pace. Places where XP came
+-- from somewhere else (towns, quest hubs) are left out.
+function FarmUI.IsGrindSpot(s)
+  if #(s.samples or {}) > 0 then return true end
+  if (s.kills or 0) < 15 then return false end
+  local r = Farm.Rates(s)
+  return (r.kph or 0) >= 40
+end
+
 function FarmUI.AllSpots()
   local out, have = {}, {}
   local d = Farm.db()
   for key, s in pairs(d.spots) do
-    if type(s) == "table" and ((s.active or 0) >= 120 or #(s.samples or {}) > 0) then
+    if type(s) == "table" and FarmUI.IsGrindSpot(s) then
       local lo, hi = Farm.SpotLevels(s)
       local resp, n = Farm.Respawn(s)
       local r = Farm.Rates(s)
@@ -203,9 +212,19 @@ end
 
 -- Rows of two texts (left, right): as many as the height allows, mouse wheel scrolls, a click
 -- and a tooltip per item. Fills its parent below y.
--- big: taller rows in the normal text size (the loot window).
+-- The text size of the Spots and Loot windows (Bonanza menu > Farming), 10 to 20.
+local function textSize()
+  local v = tonumber(Farm.Setting("windowText", 13)) or 13
+  return max(10, min(20, floor(v)))
+end
+local function sizeFont(fs, size)
+  local path, _, flags = fs:GetFont()
+  if path then fs:SetFont(path, size, flags) end
+end
+
+-- big: rows in the windows' text size (the loot window), else small rows.
 local function makeList(parent, y, onClick, tooltip, big)
-  local rowH = big and 22 or ROW_H
+  local rowH = big and (textSize() + 9) or ROW_H
   local font = big and "GameFontHighlight" or "GameFontHighlightSmall"
   local list = CreateFrame("Frame", nil, parent)
   list:SetPoint("TOPLEFT", 0, y)
@@ -232,6 +251,10 @@ local function makeList(parent, y, onClick, tooltip, big)
     r.left = r:CreateFontString(nil, "OVERLAY", font)
     r.left:SetJustifyH("LEFT")
     r.left:SetWordWrap(false)
+    if big then
+      sizeFont(r.left, textSize())
+      sizeFont(r.right, textSize())
+    end
     r:SetScript("OnClick", function(self) if self.item and onClick then onClick(self.item) end end)
     r:SetScript("OnEnter", function(self)
       local tip = list.tooltipFn or tooltip
@@ -265,13 +288,26 @@ local function makeList(parent, y, onClick, tooltip, big)
     self:Draw()
   end
   function list:Draw()
+    -- the windows' text size: fonts, row heights and places follow a change
+    if big and self.size ~= textSize() then
+      self.size = textSize()
+      rowH = self.size + 9
+      for i, r in ipairs(self.rows) do
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 0, -(i - 1) * rowH)
+        r:SetPoint("TOPRIGHT", 0, -(i - 1) * rowH)
+        r:SetHeight(rowH)
+        sizeFont(r.left, self.size)
+        sizeFont(r.right, self.size)
+      end
+    end
     local n = self:Visible()
     for i = 1, n do
       local r = row(i)
       local item = self.data[i + self.offset]
       r.item = item
       if item then
-        local x = (item.icon or item.dot) and (big and 33 or 28) or 10
+        local x = (item.icon or item.dot) and (big and rowH + 10 or 28) or 10
         r.left:ClearAllPoints()
         r.left:SetPoint("LEFT", x, 0)
         r.left:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
@@ -284,7 +320,7 @@ local function makeList(parent, y, onClick, tooltip, big)
           r.icon:SetPoint("LEFT", 14, 0)
         else
           r.icon:SetTexture(item.icon)
-          r.icon:SetSize(big and 17 or 13, big and 17 or 13)
+          r.icon:SetSize(big and rowH - 5 or 13, big and rowH - 5 or 13)
           r.icon:SetPoint("LEFT", 10, 0)
         end
         r.icon:SetShown(item.icon ~= nil or item.dot ~= nil)
@@ -323,11 +359,14 @@ local function itemInfo(id)
   local ok, name, _, quality, _, _, _, _, _, _, texture = pcall(C_Item.GetItemInfo, id)
   if not ok then return nil end
   if not name and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
-  if not texture and C_Item.GetItemIconByID then
-    local okI, icon = pcall(C_Item.GetItemIconByID, id)
-    if okI then texture = icon end
+  local icon
+  if texture then
+    icon = texture
+  elseif C_Item.GetItemIconByID then
+    local okI, ic = pcall(C_Item.GetItemIconByID, id)
+    if okI then icon = ic end
   end
-  return name, quality, texture
+  return name, quality, icon
 end
 
 local function qualityColor(q)
@@ -950,7 +989,7 @@ end
 -- A table: spot (name, zone and levels), respawn, gold and XP per hour. Your spot is lit, a
 -- hyperspawn has the green flame. Click: map pin.
 
-local SPOT_ROW = 30
+local function spotRowH() return textSize() * 2 + 6 end
 local function buildSpots()
   local cfg = Farm.db().settings
   spotsWin = newWindow("BonanzaSpotsWindow", "Spots", "spotsPos", 360, 380)
@@ -977,16 +1016,19 @@ local function buildSpots()
   end
   local spotHead = text(spotsWin, "GameFontDisableSmall", 14, TOP - 44, 120)
   spotHead:SetText("SPOT")
+  -- column widths grow with the text size
+  local function colW(i) return floor(COLS[i][2] * textSize() / 12 + 0.5) end
   local function placeCols(parent, list, y, anchor)
     local x = -12
     for i = #COLS, 1, -1 do
+      list[i]:SetWidth(colW(i))
       list[i]:ClearAllPoints()
       if anchor then
         list[i]:SetPoint("RIGHT", anchor, "RIGHT", x, 0)
       else
         list[i]:SetPoint("TOPRIGHT", parent, "TOPRIGHT", x, y)
       end
-      x = x - COLS[i][2] - 6
+      x = x - colW(i) - 6
     end
   end
   placeCols(spotsWin, heads, TOP - 44)
@@ -998,7 +1040,8 @@ local function buildSpots()
   local hint = text(spotsWin, "GameFontDisableSmall", 14, 0, -24)
   hint:ClearAllPoints()
   hint:SetPoint("BOTTOMLEFT", 14, 12)
-  hint:SetText("Click: map pin.  Green dot: measured by you, violet: by other players.")
+  hint:SetPoint("BOTTOMRIGHT", -24, 12)
+  hint:SetText("Click: map pin. Dots: yours green, others violet.")
   local empty = body:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   empty:SetPoint("TOPLEFT", 16, -20)
   empty:SetPoint("TOPRIGHT", -16, -20)
@@ -1021,9 +1064,7 @@ local function buildSpots()
     local r = body.rows[i]
     if r then return r end
     r = CreateFrame("Button", nil, body)
-    r:SetHeight(SPOT_ROW)
-    r:SetPoint("TOPLEFT", 0, -(i - 1) * SPOT_ROW)
-    r:SetPoint("TOPRIGHT", 0, -(i - 1) * SPOT_ROW)
+    r:SetHeight(spotRowH())
     r.bg = r:CreateTexture(nil, "BACKGROUND")
     r.bg:SetAllPoints()
     local hl = r:CreateTexture(nil, "HIGHLIGHT")
@@ -1069,12 +1110,29 @@ local function buildSpots()
     body.rows[i] = r
     return r
   end
-  local function visible() return max(1, floor((body:GetHeight() or 200) / SPOT_ROW)) end
+  local function visible() return max(1, floor((body:GetHeight() or 200) / spotRowH())) end
   function body:Draw()
     local n = visible()
     local here = select(1, Farm.CurrentSpot())
+    local size, rh = textSize(), spotRowH()
     for i = 1, n do
       local r = row(i)
+      -- place and fonts follow the windows' text size
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", 0, -(i - 1) * rh)
+      r:SetPoint("TOPRIGHT", 0, -(i - 1) * rh)
+      r:SetHeight(rh)
+      if r.size ~= size then
+        r.size = size
+        sizeFont(r.name, size)
+        sizeFont(r.sub, size - 2)
+        for _, fs in ipairs(r.cols) do sizeFont(fs, size - 1) end
+        placeCols(r, r.cols, 0, r)
+        r.icon:SetSize(size - 2, size - 2)
+        r.sub:ClearAllPoints()
+        r.sub:SetPoint("TOPLEFT", 14, -(size + 6))
+        r.sub:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
+      end
       local s = self.data[i + self.offset]
       r.spot = s
       if s then
@@ -1083,7 +1141,7 @@ local function buildSpots()
         r.icon:SetShown(hyper)
         r.icon:SetVertexColor(0.373, 0.827, 0.604, 1)
         r.name:ClearAllPoints()
-        r.name:SetPoint("TOPLEFT", hyper and 30 or 14, -4)
+        r.name:SetPoint("TOPLEFT", hyper and (size + 18) or 14, -4)
         r.name:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
         r.name:SetText((s.name or ""):gsub(" %(.*%)$", ""))
         local lv = s.lo and ("lvl " .. (s.lo == s.hi and s.lo or (s.lo .. "-" .. (s.hi or s.lo)))) or ""
@@ -1127,6 +1185,7 @@ local function buildSpots()
     if not spotsWin:IsShown() then return end
     which:Refresh()
     sort:Refresh()
+    placeCols(spotsWin, heads, TOP - 44)
     local sortBy = cfg.spotSort or "respawn"
     local level = UnitLevel("player") or 1
     which.buttons[1].text:SetText(("Level %d"):format(level))
@@ -1262,6 +1321,8 @@ itemEvents:SetScript("OnEvent", function()
     if refreshLoot then pcall(refreshLoot) end
   end)
 end)
+
+FarmUI.TextSize = textSize
 
 function FarmUI.Refresh()
   if mini and mini:IsShown() then pcall(refreshCard) end
