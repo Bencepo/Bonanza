@@ -724,32 +724,37 @@ local function wireCard(frame)
   frame:Hide()
 end
 
--- A ring that fills clockwise from the top: a cooldown swipe with a ring texture, held still.
-local function progressRing(parent, tex, size, rgb)
-  local track = parent:CreateTexture(nil, "BORDER")
-  track:SetTexture(tex)
-  track:SetSize(size, size)
-  track:SetPoint("CENTER")
-  track:SetVertexColor(0.165, 0.133, 0.094, 1)
-  local cd = CreateFrame("Cooldown", nil, parent, "CooldownFrameTemplate")
-  cd:SetSize(size, size)
-  cd:SetPoint("CENTER")
-  cd:SetSwipeTexture(tex)
-  cd:SetSwipeColor(rgb[1], rgb[2], rgb[3], 1)
-  cd:SetDrawEdge(false)
-  if cd.SetDrawBling then cd:SetDrawBling(false) end
-  if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
-  cd:SetReverse(true)
-  cd.noCooldownCount = true
-  local LONG = 1e7 -- so long that the ring does not move between updates
-  function cd:SetValue(frac)
-    frac = max(0, min(1, frac or 0))
-    if frac <= 0 then self:Clear() return end
-    if frac >= 1 then frac = 0.9999 end
-    -- reversed swipe: the elapsed part is drawn, from the top clockwise
-    self:SetCooldown(GetTime() - frac * LONG, LONG)
+-- A ring of short segments that light up clockwise from the top (64 per ring): plain textures,
+-- so the colours always show (the cooldown swipe trick drew no colour in Forever).
+local function progressRing(parent, radius, rgb, thick)
+  local SEG = 64
+  local segs = {}
+  local len = 2 * math.pi * radius / SEG - 1.2
+  for i = 1, SEG do
+    local a = (i - 0.5) / SEG * 2 * math.pi
+    local t = parent:CreateTexture(nil, "ARTWORK")
+    t:SetTexture("Interface\\Buttons\\WHITE8x8")
+    t:SetSize(len, thick)
+    t:SetPoint("CENTER", parent, "CENTER", radius * math.sin(a), radius * math.cos(a))
+    t:SetRotation(-a)
+    segs[i] = t
   end
-  return cd
+  local ring = { value = -1 }
+  function ring:SetValue(frac)
+    frac = max(0, min(1, frac or 0))
+    local lit = floor(frac * SEG + 0.5)
+    if lit == self.value then return end
+    self.value = lit
+    for i, t in ipairs(segs) do
+      if i <= lit then
+        t:SetVertexColor(rgb[1], rgb[2], rgb[3], 1)
+      else
+        t:SetVertexColor(0.20, 0.16, 0.11, 1)
+      end
+    end
+  end
+  ring:SetValue(0)
+  return ring
 end
 
 -- The round card (default), like the Bonanza radar: a dark disc in a gold rim, outer ring gold per
@@ -768,19 +773,24 @@ local function buildRound()
   rim:SetTexture(art .. "ring")
   rim:SetSize(132, 132)
   rim:SetPoint("CENTER")
-  rim:SetVertexColor(GOLD_RGB[1], GOLD_RGB[2], GOLD_RGB[3], 0.9)
+  rim:SetVertexColor(GOLD_RGB[1], GOLD_RGB[2], GOLD_RGB[3], 1)
+  local rim2 = c:CreateTexture(nil, "BACKGROUND", nil, 2)
+  rim2:SetTexture(art .. "ring")
+  rim2:SetSize(130, 130)
+  rim2:SetPoint("CENTER")
+  rim2:SetVertexColor(GOLD_RGB[1], GOLD_RGB[2], GOLD_RGB[3], 1)
   local glow = c:CreateTexture(nil, "BACKGROUND", nil, -1)
   glow:SetTexture(art .. "glow")
   glow:SetBlendMode("ADD")
   glow:SetSize(190, 190)
   glow:SetPoint("CENTER")
   glow:SetVertexColor(THEME.accent[1], THEME.accent[2], THEME.accent[3], 0.18)
-  c.outer = progressRing(c, art .. "donut_outer", 128, GOLD_RGB)
-  c.inner = progressRing(c, art .. "donut_inner", 128, XP_RGB)
+  c.outer = progressRing(c, 57, GOLD_RGB, 6)
+  c.inner = progressRing(c, 46, XP_RGB, 5)
   -- the values above the rings
   local mid = CreateFrame("Frame", nil, c)
   mid:SetAllPoints()
-  mid:SetFrameLevel(c.inner:GetFrameLevel() + 2)
+  mid:SetFrameLevel(c:GetFrameLevel() + 2)
   c.beam = mid:CreateTexture(nil, "BACKGROUND")
   c.beam:SetTexture(art .. "sweep")
   c.beam:SetSize(128, 128)
