@@ -512,11 +512,36 @@ local function spotLine()
   return title or (zone ~= "" and zone) or "Bonanza", (title and sub) or (lo and ("lvl " .. (lo == hi and lo or (lo .. "-" .. hi))) or ""), spot, key
 end
 
+-- Gold per hour of the best own spot (for the round card's outer ring), worked out every 30 s.
+local bestGph, bestAt = 0, 0
+local function bestSpotGph()
+  if GetTime() - bestAt < 30 then return bestGph end
+  bestAt, bestGph = GetTime(), 0
+  for _, spot in pairs(Farm.db().spots or {}) do
+    if type(spot) == "table" then
+      local ok, r = pcall(Farm.Rates, spot)
+      if ok and r and r.gph and r.gph > bestGph then bestGph = r.gph end
+    end
+  end
+  return bestGph
+end
+
+local function refreshRound(r, spot)
+  mini.gold:SetText(r.gph and UI:Coins(r.gph, 12) or (MUTED .. "-|r"))
+  mini.xp:SetText(r.xph and (VIOLET .. num(r.xph) .. " XP|r") or (MUTED .. "-|r"))
+  local best = max(bestSpotGph(), r.gph or 0)
+  mini.outer:SetValue(best > 0 and (r.gph or 0) / best or 0)
+  local xp, xpMax = UnitXP("player") or 0, UnitXPMax("player") or 0
+  mini.inner:SetValue(xpMax > 0 and xp / xpMax or 0)
+  mini.resp:Set(Farm.Respawn(spot))
+end
+
 local function refreshCard()
   if not mini or not mini:IsShown() then return end
   local s = Farm.session()
   local r = Farm.Rates(s)
   local title, sub, spot = spotLine()
+  if mini.round then return refreshRound(r, spot) end
   mini.title:SetText(title)
   -- the level next to the spot (the zone is in the tooltip), the row kept centred and inside
   local lvl = sub:match("lvl [%d%-]+") or ""
@@ -593,8 +618,7 @@ local function valueCard(parent, label, rgb)
   return c
 end
 
-local function buildCard()
-  local cfg = Farm.db().settings
+local function buildSquare()
   mini = CreateFrame("Button", "BonanzaCard", UIParent, "BackdropTemplate")
   mini:SetSize(220, 62)
   mini:SetFrameStrata("MEDIUM")
@@ -644,19 +668,30 @@ local function buildCard()
   mini.gold:SetPoint("RIGHT", mini, "CENTER", -3, 0)
   mini.xp:SetPoint("BOTTOMRIGHT", -8, 8)
   mini.xp:SetPoint("LEFT", mini, "CENTER", 3, 0)
+  return mini
+end
+
+-- Position, clicks, tooltip and the second ticker, the same for both shapes.
+local function wireCard(frame)
+  local cfg = Farm.db().settings
+  frame:SetFrameStrata("MEDIUM")
+  frame:SetClampedToScreen(true)
+  frame:SetMovable(true)
+  frame:RegisterForDrag("LeftButton")
+  frame:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   local pos = cfg.cardPos
   if type(pos) == "table" and pos[1] then
-    mini:SetPoint(pos[1], UIParent, pos[2] or pos[1], tonumber(pos[3]) or 0, tonumber(pos[4]) or 0)
+    frame:SetPoint(pos[1], UIParent, pos[2] or pos[1], tonumber(pos[3]) or 0, tonumber(pos[4]) or 0)
   else
-    mini:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -220, -200)
+    frame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -220, -200)
   end
-  mini:SetScript("OnDragStart", function(self) self.dragged = true self:StartMoving() end)
-  mini:SetScript("OnDragStop", function(self)
+  frame:SetScript("OnDragStart", function(self) self.dragged = true self:StartMoving() end)
+  frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
     local p, _, rp, x, y = self:GetPoint(1)
     cfg.cardPos = { p, rp, x, y }
   end)
-  mini:SetScript("OnClick", function(self, button)
+  frame:SetScript("OnClick", function(self, button)
     if self.dragged then self.dragged = nil return end
     if button == "RightButton" then
       if Farm.Running() then Farm.StopSession() else Farm.StartSession() end
@@ -668,16 +703,126 @@ local function buildCard()
     self:Hide()
     if win then win:Show() end
   end)
-  mini:SetScript("OnEnter", cardTooltip)
-  mini:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  mini:SetScript("OnShow", function() cfg.closed = nil refreshCard() end)
-  mini:SetScript("OnHide", function() GameTooltip:Hide() end)
-  local tick = 0
-  mini:SetScript("OnUpdate", function(_, dt)
+  frame:SetScript("OnEnter", cardTooltip)
+  frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  frame:SetScript("OnShow", function() cfg.closed = nil refreshCard() end)
+  frame:SetScript("OnHide", function() GameTooltip:Hide() end)
+  local tick, angle = 0, 0
+  frame:SetScript("OnUpdate", function(self, dt)
     tick = tick + dt
     if tick >= 1 then tick = 0 refreshCard() end
+    -- the radar beam turns while the session runs
+    if self.beam then
+      local on = Farm.Running()
+      self.beam:SetShown(on)
+      if on then
+        angle = (angle - dt * 1.6) % (2 * math.pi)
+        self.beam:SetRotation(angle)
+      end
+    end
   end)
-  mini:Hide()
+  frame:Hide()
+end
+
+-- A ring that fills clockwise from the top: a cooldown swipe with a ring texture, held still.
+local function progressRing(parent, tex, size, rgb)
+  local track = parent:CreateTexture(nil, "BORDER")
+  track:SetTexture(tex)
+  track:SetSize(size, size)
+  track:SetPoint("CENTER")
+  track:SetVertexColor(0.165, 0.133, 0.094, 1)
+  local cd = CreateFrame("Cooldown", nil, parent, "CooldownFrameTemplate")
+  cd:SetSize(size, size)
+  cd:SetPoint("CENTER")
+  cd:SetSwipeTexture(tex)
+  cd:SetSwipeColor(rgb[1], rgb[2], rgb[3], 1)
+  cd:SetDrawEdge(false)
+  if cd.SetDrawBling then cd:SetDrawBling(false) end
+  if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
+  cd:SetReverse(true)
+  cd.noCooldownCount = true
+  local LONG = 1e7 -- so long that the ring does not move between updates
+  function cd:SetValue(frac)
+    frac = max(0, min(1, frac or 0))
+    if frac <= 0 then self:Clear() return end
+    if frac >= 1 then frac = 0.9999 end
+    -- reversed swipe: the elapsed part is drawn, from the top clockwise
+    self:SetCooldown(GetTime() - frac * LONG, LONG)
+  end
+  return cd
+end
+
+-- The round card (default), like the Bonanza radar: a dark disc in a gold rim, outer ring gold per
+-- hour against your best spot, inner ring the way to the next level, values in the middle.
+local function buildRound()
+  local art = UI:Art("Bonanza")
+  local c = CreateFrame("Button", "BonanzaRadar", UIParent)
+  c:SetSize(132, 132)
+  c.round = true
+  local disc = c:CreateTexture(nil, "BACKGROUND")
+  disc:SetTexture(art .. "circle")
+  disc:SetSize(132, 132)
+  disc:SetPoint("CENTER")
+  disc:SetVertexColor(THEME.well[1], THEME.well[2], THEME.well[3], 0.95)
+  local rim = c:CreateTexture(nil, "BACKGROUND", nil, 1)
+  rim:SetTexture(art .. "ring")
+  rim:SetSize(132, 132)
+  rim:SetPoint("CENTER")
+  rim:SetVertexColor(GOLD_RGB[1], GOLD_RGB[2], GOLD_RGB[3], 0.9)
+  local glow = c:CreateTexture(nil, "BACKGROUND", nil, -1)
+  glow:SetTexture(art .. "glow")
+  glow:SetBlendMode("ADD")
+  glow:SetSize(190, 190)
+  glow:SetPoint("CENTER")
+  glow:SetVertexColor(THEME.accent[1], THEME.accent[2], THEME.accent[3], 0.18)
+  c.outer = progressRing(c, art .. "donut_outer", 128, GOLD_RGB)
+  c.inner = progressRing(c, art .. "donut_inner", 128, XP_RGB)
+  -- the values above the rings
+  local mid = CreateFrame("Frame", nil, c)
+  mid:SetAllPoints()
+  mid:SetFrameLevel(c.inner:GetFrameLevel() + 2)
+  c.beam = mid:CreateTexture(nil, "BACKGROUND")
+  c.beam:SetTexture(art .. "sweep")
+  c.beam:SetSize(128, 128)
+  c.beam:SetPoint("CENTER")
+  c.beam:SetVertexColor(THEME.accent[1], THEME.accent[2], THEME.accent[3], 0.55)
+  c.gold = mid:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  c.gold:SetPoint("CENTER", 0, 11)
+  c.xp = mid:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  c.xp:SetPoint("CENTER", 0, -5)
+  local per = mid:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  per:SetPoint("CENTER", 0, -20)
+  per:SetText("per hour")
+  -- the respawn symbol on a small dark button at the rim
+  local badge = mid:CreateTexture(nil, "ARTWORK")
+  badge:SetTexture(art .. "circle")
+  badge:SetSize(24, 24)
+  badge:SetPoint("CENTER", c, "CENTER", 44, 44)
+  badge:SetVertexColor(THEME.well[1], THEME.well[2], THEME.well[3], 1)
+  c.resp = respawnIcon(mid, 14)
+  c.resp:SetPoint("CENTER", badge, "CENTER")
+  c.run = mid:CreateTexture(nil, "OVERLAY") -- the beam shows the running session
+  c.run:Hide()
+  return c
+end
+
+local cards = {}
+-- The card of the chosen shape ("round" or "square"); a change shows the new one where the old was.
+local function useShape(shape)
+  shape = shape == "square" and "square" or "round"
+  local was = mini and mini:IsShown()
+  if mini then mini:Hide() end
+  if not cards[shape] then
+    cards[shape] = shape == "square" and buildSquare() or buildRound()
+    wireCard(cards[shape])
+  end
+  mini = cards[shape]
+  if was then mini:Show() end
+end
+FarmUI.useShape = useShape
+
+local function buildCard()
+  useShape(Farm.Setting("cardShape", "round"))
 end
 
 ---------------------------------------------------------------------------
@@ -902,6 +1047,11 @@ local function buildOptions(page)
   win.Dropdown(page, 12, -130, "Value items at", 150, { { "ah", "Auction, else vendor" }, { "vendor", "Vendor price" } },
     function() return Farm.Setting("valueAt", "ah") end, function(v) Farm.SetSetting("valueAt", v) end,
     "Auction prices come from Auctionator or VendorFloor. Gear and bound items count at the vendor price.")
+  win.Dropdown(page, 12, -176, "Small card", 150, { { "round", "Round (radar)" }, { "square", "Square" } },
+    function() return Farm.Setting("cardShape", "round") end, function(v)
+      Farm.SetSetting("cardShape", v)
+      useShape(v)
+    end, "The shape of the small card that shows when the window is collapsed.")
   page.refresh = function()
     online:SetText(Share.Enabled() and (("%d online"):format(Share.Online())) or "")
   end
