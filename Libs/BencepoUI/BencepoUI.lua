@@ -25,7 +25,12 @@
 -- Sections stack below the title in the order made; a click on a heading opens or closes it and
 -- the window follows in height. Open/closed is kept in opts.db[opts.sectionKey or "uiSections"].
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 8)
+-- Minor 9: no text is cut off (buttons, tiles and dropdowns grow or wrap to fit their text),
+-- compact header for small windows (opts.compact with opts.addon) and helpers that give the
+-- addons' own frames in the game the same look: UI:Theme, UI:Skin, UI:SkinIcon, UI:TitleFont,
+-- UI:Art, UI:Gloss; UI:StyleChoices(true) adds "Blizzard (game look)" for addons with own frames.
+
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 9)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -205,7 +210,7 @@ function UI:CreateWindow(opts)
 
 	if opts.addon then
 		win.art = "Interface\\AddOns\\" .. opts.addon .. "\\Libs\\BencepoUI\\art\\"
-		win:CrestHeader(opts)
+		if opts.compact then win:CompactHeader(opts) else win:CrestHeader(opts) end
 	else
 		-- accent line along the top
 		local top = win:CreateTexture(nil, "ARTWORK")
@@ -366,6 +371,35 @@ function Window:CrestHeader(opts)
 	roundButton(self, "close", 32, CLOSE or "Close", nil, function() self:Hide() end):SetPoint("TOPRIGHT", -14, -14)
 end
 
+-- Compact header (minor 9) for small windows: logo and name in a row, close button on the right,
+-- a gold line under it. opts.compact = true or a number (header height, default 40).
+function Window:CompactHeader(opts)
+	local T, art = self.T, self.art
+	local h = type(opts.compact) == "number" and opts.compact or 40
+	local glow = artTex(self, art, "glow", "BACKGROUND", 72, { T.accent[1], T.accent[2], T.accent[3], 0.25 })
+	glow:SetPoint("CENTER", self, "TOPLEFT", 24, -h / 2)
+	local logo = self:CreateTexture(nil, "ARTWORK")
+	logo:SetTexture(opts.logo or ("Interface\\AddOns\\" .. opts.addon .. "\\Icons\\logo"))
+	logo:SetSize(h - 14, h - 14)
+	logo:SetPoint("LEFT", self, "TOPLEFT", 10, -h / 2)
+	local title = self:CreateFontString(nil, "OVERLAY")
+	titleFont(title, art, 15)
+	title:SetPoint("LEFT", logo, "RIGHT", 8, 1)
+	title:SetTextColor(T.text[1], T.text[2], T.text[3])
+	title:SetText(opts.title or opts.addon)
+	self.headTitle = title
+	local close = roundButton(self, "close", 22, CLOSE or "Close", nil, function() self:Hide() end)
+	close:SetPoint("RIGHT", self, "TOPRIGHT", -9, -h / 2)
+	self.headClose = close
+	local line = self:CreateTexture(nil, "ARTWORK")
+	line:SetTexture(WHITE)
+	line:SetHeight(1)
+	line:SetPoint("TOPLEFT", 1, -h)
+	line:SetPoint("TOPRIGHT", -1, -h)
+	fade(line, T.accent, 0.7, 0.05)
+	self.contentTop = -h - 8
+end
+
 -- A caption over a group of controls (crest windows: Cinzel in the accent colour).
 function Window:Caption(x, y, text)
 	local T = self.T
@@ -395,10 +429,14 @@ function Window:Tile(x, y, width, height, icon, label, onClick, tip)
 	end
 	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	fs:SetTextColor(T.text[1], T.text[2], T.text[3])
+	fs:SetWidth(width - 10)
+	fs:SetWordWrap(true)
 	fs:SetText(label)
+	-- a label on two lines lifts the icon, so nothing runs out of the tile
+	local lift = (fs:GetStringHeight() or 0) > 14 and 6 or 0
 	if art and icon then
 		local ic = artTex(b, art, icon, "ARTWORK", 20, T.accent)
-		ic:SetPoint("CENTER", 0, 8)
+		ic:SetPoint("CENTER", 0, 8 + lift)
 		fs:SetPoint("TOP", ic, "BOTTOM", 0, -5)
 		b.icon = ic
 	else
@@ -475,6 +513,7 @@ function Window:Check(x, y, label, tip, get, set)
 		local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		fs:SetPoint("LEFT", b, "RIGHT", 8, 0)
 		fs:SetText(label)
+		b.label = b.label or fs
 		b:SetHitRectInsets(0, -(fs:GetStringWidth() + 10), -3, -3)
 		local hover = false
 		local function paint()
@@ -510,6 +549,7 @@ function Window:Check(x, y, label, tip, get, set)
 	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	fs:SetPoint("LEFT", b, "RIGHT", 8, 0)
 	fs:SetText(label)
+	b.label = fs
 	b:SetHitRectInsets(0, -(fs:GetStringWidth() + 10), -3, -3)
 	b:SetScript("OnClick", function() changed(self, set, not get()) end)
 	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
@@ -576,6 +616,9 @@ function Window:Button(text, width, onClick, tip)
 	fs:SetPoint("CENTER", 0, 0)
 	b:SetFontString(fs)
 	b:SetText(text)
+	-- never cut the text: the button grows to fit it
+	local need = math.ceil((fs:GetStringWidth() or 0) + 16)
+	if need > (width or 100) then b:SetWidth(need) end
 	b:SetScript("OnClick", function()
 		onClick()
 		self:Refresh()
@@ -691,11 +734,16 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
 	b:SetScript("OnLeave", function() b:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
 	tooltip(b, label, tip)
+	-- the box grows to the longest choice, so the chosen one is never cut off
+	local widest = 0
 	self:OnRefresh(function()
 		local cur, text = get(), ""
 		for _, it in ipairs(getItems()) do
-			if it[1] == cur then text = it[2]; break end
+			fs:SetText(it[2])
+			widest = math.max(widest, fs:GetStringWidth() or 0)
+			if it[1] == cur then text = it[2] end
 		end
+		if widest + 30 > b:GetWidth() then b:SetWidth(math.ceil(widest + 30)) end
 		fs:SetText(text)
 	end)
 	return b
@@ -838,8 +886,12 @@ local STYLE_PRESETS = {
 		well = { 0.047, 0.047, 0.047, 1 }, text = { 0.925, 0.925, 0.925, 1 }, muted = { 0.580, 0.580, 0.580, 1 } },
 }
 
-function UI:StyleChoices()
-	return { { "logo", "Logo" }, { "slate", "Slate (blue grey)" }, { "graphite", "Graphite (neutral)" } }
+-- withBlizzard: addons with frames of their own in the game add "Blizzard (game look)": those frames
+-- then keep the game's look, the windows the logo colours.
+function UI:StyleChoices(withBlizzard)
+	local list = { { "logo", "Logo" }, { "slate", "Slate (blue grey)" }, { "graphite", "Graphite (neutral)" } }
+	if withBlizzard then list[#list + 1] = { "blizzard", "Blizzard (game look)" } end
+	return list
 end
 
 -- Fills theme (bg, panel, line, well, text, muted) for a style, in place: frames built afterwards
@@ -918,4 +970,74 @@ function UI:PlaySound(pick, fallback, channel)
 		return
 	end
 	if fallback and SOUNDKIT and SOUNDKIT[fallback] then PlaySound(SOUNDKIT[fallback], channel) end
+end
+
+-- Own frames in the game (minor 9) ---------------------------------------------------------
+-- The same look as the windows for an addon's frames on screen (bars, buttons, trackers).
+
+-- A theme for a style and accent: bg, panel, line, well, text, muted, accent.
+function UI:Theme(accent, style)
+	return UI:ApplyStyle({ accent = accent }, style)
+end
+
+-- The art folder of an addon (icons, shapes, Cinzel), as used by its windows.
+function UI:Art(addon) return "Interface\\AddOns\\" .. addon .. "\\Libs\\BencepoUI\\art\\" end
+
+-- Cinzel for a title where the client can show it, else fallback (a font object name).
+function UI:TitleFont(fs, addon, size, fallback) titleFont(fs, addon and UI:Art(addon), size, fallback) end
+
+-- Dark flat panel with a thin line border; opts: alpha (background), border (colour), top (accent
+-- line along the top edge). Works on any frame (BackdropTemplate is mixed in where missing).
+function UI:Skin(f, T, opts)
+	opts = opts or {}
+	if not f.SetBackdrop and BackdropTemplateMixin and Mixin then
+		Mixin(f, BackdropTemplateMixin)
+		if f.OnBackdropSizeChanged then f:HookScript("OnSizeChanged", f.OnBackdropSizeChanged) end
+	end
+	if f.SetBackdrop then
+		f:SetBackdrop(BACKDROP)
+		local bg, line = T.bg, opts.border or T.line
+		f:SetBackdropColor(bg[1], bg[2], bg[3], opts.alpha or bg[4] or 1)
+		f:SetBackdropBorderColor(line[1], line[2], line[3], line[4] or 1)
+	end
+	if opts.top and not f.bencepoTop then
+		local t = f:CreateTexture(nil, "ARTWORK")
+		t:SetTexture(WHITE)
+		t:SetPoint("TOPLEFT", 1, -1)
+		t:SetPoint("TOPRIGHT", -1, -1)
+		t:SetHeight(1)
+		fade(t, T.accent, 0.9, 0.15)
+		f.bencepoTop = t
+	end
+	return f
+end
+
+-- An icon in the logo look: edges trimmed, a 1 px frame in the line colour around it. Returns the
+-- frame; frame:SetColor(rgba) recolours it (e.g. the accent while something is ready or active).
+function UI:SkinIcon(tex, parent, T)
+	tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+	f:SetPoint("TOPLEFT", tex, "TOPLEFT", -1, 1)
+	f:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT", 1, -1)
+	f:SetFrameLevel((parent:GetFrameLevel() or 1) + 1)
+	f:SetBackdrop({ edgeFile = WHITE, edgeSize = 1 })
+	function f:SetColor(c) self:SetBackdropBorderColor(c[1], c[2], c[3], c[4] or 1) end
+	f:SetColor(T.line)
+	return f
+end
+
+-- Bar texture of the logo look (flat) and a soft light along the top of a bar.
+UI.BAR = WHITE
+function UI:Gloss(bar)
+	local g = bar:CreateTexture(nil, "OVERLAY")
+	g:SetTexture(WHITE)
+	g:SetPoint("TOPLEFT")
+	g:SetPoint("TOPRIGHT")
+	g:SetHeight(math.max(1, math.floor((bar:GetHeight() or 8) / 2)))
+	if g.SetGradient and CreateColor then
+		pcall(g.SetGradient, g, "VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, 0.14))
+	else
+		g:SetAlpha(0.08)
+	end
+	return g
 end

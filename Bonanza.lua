@@ -1951,46 +1951,40 @@ end
 local exportFrame
 local function showExport(text, summary)
   if not exportFrame then
-    local win = CreateFrame("Frame", "BonanzaFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    exportFrame = win
-    -- Esc closes the window even when the text box does not have the focus
-    tinsert(UISpecialFrames, "BonanzaFrame")
-    win:SetSize(560, 360)
-    win:SetPoint("CENTER")
-    win:SetFrameStrata("DIALOG")
-    win:SetMovable(true)
-    win:EnableMouse(true)
-    win:RegisterForDrag("LeftButton")
-    win:SetScript("OnDragStart", win.StartMoving)
-    win:SetScript("OnDragStop", win.StopMovingOrSizing)
-    if win.SetBackdrop then
-      win:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16,
-        insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+    local UI = LibStub and LibStub("BencepoUI-1.0", true)
+    if not (UI and UI.Art) then
+      print("|cffff5555Bonanza:|r the export window did not load.")
+      return
     end
-    win.title = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    win.title:SetPoint("TOPLEFT", 14, -12)
-    win.title:SetText(TITLE)
+    local db = BonanzaSettings
+    local T = UI:Theme({ 0.498, 0.749, 0.247, 1 }, db and db.style)
+    local win = UI:CreateWindow({ name = "BonanzaFrame", title = TITLE, addon = "Bonanza", compact = true,
+      width = 560, height = 380, theme = T, accent = T.accent })
+    exportFrame = win
+    local top = win.contentTop
+    local bug = win:Button("Report a bug", 110, showBugReport, "Shows the link to the bug reports to copy.")
+    bug:SetPoint("TOPRIGHT", -14, top)
     win.info = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    win.info:SetPoint("TOPLEFT", 14, -30)
-    win.info:SetPoint("RIGHT", -40, 0)
+    win.info:SetPoint("TOPLEFT", 14, top - 2)
+    win.info:SetPoint("RIGHT", bug, "LEFT", -10, 0)
     win.info:SetJustifyH("LEFT")
-    local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -2, -2)
-    local bug = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-    bug:SetSize(110, 22)
-    bug:SetPoint("TOPRIGHT", -32, -8)
-    bug:SetText("Report a bug")
-    bug:SetScript("OnClick", showBugReport)
-    win.info:SetPoint("RIGHT", bug, "LEFT", -8, 0)
-    local scroll = CreateFrame("ScrollFrame", "BonanzaScroll", win, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 14, -64)
-    scroll:SetPoint("BOTTOMRIGHT", -34, 14)
+    win.info:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
+    -- the text in a dark well, like the menus' input fields
+    local well = CreateFrame("Frame", nil, win, "BackdropTemplate")
+    well:SetPoint("TOPLEFT", 12, top - 40)
+    well:SetPoint("BOTTOMRIGHT", -12, 12)
+    well:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    well:SetBackdropColor(T.well[1], T.well[2], T.well[3], 1)
+    well:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
+    local scroll = CreateFrame("ScrollFrame", "BonanzaScroll", well, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 8, -6)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 6)
     local edit = CreateFrame("EditBox", nil, scroll)
     edit:SetMultiLine(true)
     edit:SetAutoFocus(false)
     edit:SetFontObject(ChatFontNormal)
-    edit:SetWidth(500)
+    edit:SetTextColor(T.text[1], T.text[2], T.text[3])
+    edit:SetWidth(490)
     edit:SetMaxLetters(0)
     edit:SetScript("OnEscapePressed", function() win:Hide() end)
     -- keep the text unchanged and selected so Ctrl+C always copies everything
@@ -2193,7 +2187,14 @@ hudUpdate = function()
       hud.rowAlign[i] = align
     end
     if hud.rowText[i] ~= l.text then
-      fs:SetText(l.text)
+      local shown = l.text
+      if hud.T then
+        -- "Label: value": the label in the menus' muted colour, the value bright
+        local m = hud.T.muted
+        local lab, rest = shown:match("^([^:|]+:)(.*)$")
+        if lab then shown = ("|cff%02x%02x%02x%s|r%s"):format(m[1] * 255, m[2] * 255, m[3] * 255, lab, rest) end
+      end
+      fs:SetText(shown)
       hud.rowText[i] = l.text
       changed = true
     end
@@ -2223,12 +2224,18 @@ local function hudApplyLook()
       -- the look of Edit Mode's own frames: blue, with the name
       hud:SetBackdropColor(0.25, 0.55, 1, 0.35)
       hud:SetBackdropBorderColor(0.35, 0.65, 1, 1)
+    elseif hud.T then
+      -- the logo look: the menus' dark colour, a thin line, the green fading along the top
+      local T = hud.T
+      hud:SetBackdropColor(T.bg[1], T.bg[2], T.bg[3], t.alpha)
+      hud:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], t.alpha > 0 and 1 or 0)
     else
       hud:SetBackdropColor(0, 0, 0, t.alpha)
       hud:SetBackdropBorderColor(1, 1, 1, t.alpha > 0 and 1 or 0)
     end
   end
   if hud.editLabel then hud.editLabel:SetShown(editMode) end
+  if hud.topLine then hud.topLine:SetShown(not editMode and t.alpha > 0) end
   local o = tonumber(t.opacity) or 1
   if editMode or o >= 1 then
     hud.over = true
@@ -2389,7 +2396,25 @@ local function hudCreate()
     hud = self
     hudPlace()
   end)
-  if win.SetBackdrop then
+  local UI = LibStub and LibStub("BencepoUI-1.0", true)
+  local style = BonanzaSettings and BonanzaSettings.style
+  if win.SetBackdrop and UI and UI.Theme and style ~= "blizzard" then
+    -- the look of the Bonanza menu (Appearance "Blizzard" keeps the game's tooltip look)
+    win.T = UI:Theme({ 0.498, 0.749, 0.247, 1 }, style)
+    win:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    local line = win:CreateTexture(nil, "ARTWORK")
+    line:SetTexture("Interface\\Buttons\\WHITE8x8")
+    line:SetPoint("TOPLEFT", 1, -1)
+    line:SetPoint("TOPRIGHT", -1, -1)
+    line:SetHeight(2)
+    local a = win.T.accent
+    if line.SetGradient and CreateColor then
+      pcall(line.SetGradient, line, "HORIZONTAL", CreateColor(a[1], a[2], a[3], 0.9), CreateColor(a[1], a[2], a[3], 0.1))
+    else
+      line:SetVertexColor(a[1], a[2], a[3], 0.7)
+    end
+    win.topLine = line
+  elseif win.SetBackdrop then
     win:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
       edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
       insets = { left = 3, right = 3, top = 3, bottom = 3 } })
@@ -2513,8 +2538,13 @@ local function showOptions()
   -- lines: on/off, order (arrows) and font size (- / +); the rows follow the chosen order
   local lines = win:Section("lines", "Tracker lines", 20 + #HUD_LINES * 24 + 30, "list")
   local sizeHead = lines:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  sizeHead:SetPoint("TOPLEFT", L + 172, -4)
-  sizeHead:SetText("Order    Size")
+  -- the controls sit at the right edge, so long line names keep their room
+  local COL = 380
+  sizeHead:SetPoint("TOPLEFT", COL + 4, -4)
+  sizeHead:SetText("Order")
+  local sizeHead2 = lines:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  sizeHead2:SetPoint("TOPLEFT", COL + 70, -4)
+  sizeHead2:SetText("Size")
   local rows = {}
   local function small(text, tip, onClick)
     local b = lines:Button(text, 20, onClick, tip)
@@ -2545,7 +2575,7 @@ local function showOptions()
       r.check:ClearAllPoints()
       r.check:SetPoint("TOPLEFT", L, y)
       r.up:ClearAllPoints()
-      r.up:SetPoint("TOPLEFT", L + 168, y + 1)
+      r.up:SetPoint("TOPLEFT", COL, y + 1)
       r.down:ClearAllPoints()
       r.down:SetPoint("LEFT", r.up, "RIGHT", 2, 0)
       r.minus:ClearAllPoints()
@@ -2573,11 +2603,11 @@ local function showOptions()
 
   local function style() return db.style or "logo" end
   local appearance = win:Section("style", "Appearance", 56, "palette")
-  appearance:Dropdown(L, -6, "Style", 200, UI:StyleChoices(), style, function(v)
+  appearance:Dropdown(L, -6, "Style", 200, UI:StyleChoices(true), style, function(v)
     if v == style() then return end
     db.style = v
     UI:AskReload()
-  end, "Colours of Bonanza's windows (options and farm window). Applies after reloading the interface.")
+  end, "Colours of Bonanza's windows and tracker. Blizzard keeps the game's look for the tracker. Applies after reloading the interface.")
   appearance:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
   optionsWin = win
   win:Show()

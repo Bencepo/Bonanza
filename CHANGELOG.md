@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The farm window in the look of the menu: logo and name at the top, gold per hour and XP per hour side by side (no more Gold/XP switch, both are always shown), Kills/h, Next level and Total as cards, the tabs as tiles with icons. It is a bit wider (280 instead of 236).
+- The tracker and the export window in the new look: the menu's dark colour with a thin line and a green line at the top, line labels muted and values bright. Appearance > Style "Blizzard (game look)" keeps the old tracker.
+- Options > Tracker lines: the order and size buttons sit at the right edge, so the line names are no longer covered.
+- No text in the windows is cut off any more: buttons, tiles and dropdowns grow or wrap to fit their text.
 - New look of the settings window: the logo large at the top with the name in Cinzel, Report a bug, Ko-fi and the website as round buttons, the main actions as tiles with icons, sections with icons and switches instead of tick boxes.
 - The options window keeps Export, Farm window and Reset tracker position on top; the settings below are in sections that open and close with a click on their heading (Tracker window, Tracker lines, General, Appearance), all closed at first. The window is only as tall as the open sections.
 - Colours of the Bencepo logo family (warm black, Bonanza green). Options > Appearance > Style: Logo, Slate or Graphite, for the options and the farm window; applies after a reload.
