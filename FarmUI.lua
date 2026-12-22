@@ -560,14 +560,10 @@ local function refreshCard()
   -- the level next to the spot (the zone is in the tooltip), the row kept centred and inside
   local lvl = sub:match("lvl [%d%-]+") or ""
   mini.sub:SetText(lvl)
-  local room = mini:GetWidth() - 2 * 26
+  -- a long spot name widens the card instead of being cut off
+  mini.title:SetWidth(0)
   local w = 18 + 6 + (mini.title:GetStringWidth() or 0) + (lvl ~= "" and 5 + (mini.sub:GetStringWidth() or 0) or 0)
-  if w > room then
-    mini.title:SetWidth(room - (w - (mini.title:GetStringWidth() or 0)))
-    w = room
-  else
-    mini.title:SetWidth(0)
-  end
+  mini:SetWidth(max(220, math.ceil(w) + 2 * 26))
   mini.headRow:SetWidth(w)
   mini.gold.value:SetText(r.gph and UI:Coins(r.gph, 12) or (MUTED .. "-|r"))
   mini.xp.value:SetText(r.xph and (VIOLET .. num(r.xph) .. " XP|r") or (MUTED .. "-|r"))
