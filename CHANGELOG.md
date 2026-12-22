@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The farm window's settings moved into the Bonanza menu (new section Farming): the farm window keeps Session and Spots, and a gear in its header opens the menu. The small card shows a gear while the mouse is over it.
 - The round card has a pre-drawn face (bevelled gold rim, grooves for the rings, tick marks) and smooth rings with round ends and a soft glow.
 - New section Options > Small card: shape, and every part of the round card on or off (glow, radar beam, gold ring, XP ring, respawn symbol); the gold ring in coin colours or your own colour, the XP ring in your own colour.
 - The small card is round by default, like the Bonanza radar: a dark disc in a gold rim, the outer ring shows your gold per hour in coin colours (copper under 5 gold, silver from 5 to 25, gold above) and fills within its step, the inner ring fills with the way to the next level like the XP bar, gold and XP per hour in the middle; a radar beam turns while the session runs. Options > "Small card" switches to the square card.

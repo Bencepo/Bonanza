@@ -2601,8 +2601,30 @@ local function showOptions()
   general:Check(R, -8, "Session recap in chat", "When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant.",
     recap.on, function(v) BonanzaSettings.recap = v end)
 
-  -- the small card of the farm window: shape and every part of the round one
+  -- farming (was the Options tab of the farm window)
   local FarmUI, Farm = ns.FarmUI, ns.Farm
+  if Farm and ns.Share then
+    local Share = ns.Share
+    local farm = win:Section("farm", "Farming", 118, "map")
+    farm:Check(L, -8, "Share spots", "Sends what Bonanza measured at your spots (respawn, gold and XP per hour, "
+      .. "levels, position) over a hidden addon channel and receives other Bonanza players' spots. Nothing about "
+      .. "your gold, items or character.", function() return Share.Enabled() end, function(v) Share.Set(v) end)
+    farm:Check(R, -8, "Chat line on a hyperspawn", "Prints a line when the spot you are at turns out to be a hyperspawn.",
+      function() return Farm.Setting("announce", true) end, function(v) Farm.SetSetting("announce", v) end)
+    farm:Check(L, -32, "Start on kill or loot", "The session starts by itself with the first kill, loot or XP, so you never need to press Start.",
+      function() return Farm.Setting("autoStart", true) end, function(v) Farm.SetSetting("autoStart", v) end)
+    farm:Check(R, -32, "Spots of all levels", "The Spots tab shows every spot, not only those for your level.",
+      function() return Farm.db().settings.spotsAll == true end, function(v) Farm.db().settings.spotsAll = v end)
+    farm:Slider(L, -60, "Hyperspawn up to", 15, 120, 5, function() return Farm.Setting("hyperSec", Farm.HYPER_SEC) end,
+      function(v) Farm.SetSetting("hyperSec", v) end,
+      "A spot counts as a hyperspawn when its median respawn is at most this long (3 samples or more).", 180,
+      function(v) return v .. " s" end)
+    farm:Dropdown(R, -58, "Value items at", 200, { { "ah", "Auction, else vendor" }, { "vendor", "Vendor price" } },
+      function() return Farm.Setting("valueAt", "ah") end, function(v) Farm.SetSetting("valueAt", v) end,
+      "Auction prices come from Auctionator or VendorFloor. Gear and bound items count at the vendor price.")
+  end
+
+  -- the small card of the farm window: shape and every part of the round one
   if FarmUI and Farm and FarmUI.ApplyCardLook then
     local function on(key) return function() return Farm.Setting(key, true) ~= false end end
     local function set(key) return function(v) Farm.SetSetting(key, v and true or false) FarmUI.ApplyCardLook() end end
@@ -2639,6 +2661,14 @@ local function showOptions()
   appearance:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
   optionsWin = win
   win:Show()
+end
+
+-- The farm window and its small card open the menu (shown, not toggled).
+if ns.FarmUI then
+  ns.FarmUI.openMenu = function()
+    if optionsWin and optionsWin:IsShown() then optionsWin:Raise() return end
+    showOptions()
+  end
 end
 
 local function hudToggle()

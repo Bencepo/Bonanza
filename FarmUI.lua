@@ -454,7 +454,7 @@ end
 
 local function buildHeader()
   head.badge = respawnIcon(win, 16)
-  head.badge:SetPoint("RIGHT", win.headClose, "LEFT", -40, 0)
+  head.badge:SetPoint("LEFT", win, "TOPLEFT", 14, -19)
   head.gold = heroCard("Gold per hour: coins and loot at auction or vendor prices", GOLD_RGB, "gold")
   head.xp = heroCard("XP per hour", XP_RGB, "star")
   head.caption = text(win, "GameFontDisableSmall", 12, -94, -12)
@@ -582,7 +582,7 @@ local function cardTooltip(self)
   if mini and mini.round then
     GameTooltip:AddLine("Outer ring: gold per hour, copper under 5g, silver up to 25g, gold above. Inner ring: the way to the next level.", 0.6, 0.6, 0.6, true)
   end
-  GameTooltip:AddLine("Click: full window. Right-click: start or stop. Drag: move.", 0.6, 0.6, 0.6, true)
+  GameTooltip:AddLine("Click: full window. Right-click: start or stop. Drag: move. The gear: settings.", 0.6, 0.6, 0.6, true)
   GameTooltip:Show()
 end
 
@@ -677,9 +677,24 @@ local function buildSquare()
   return mini
 end
 
+-- The Bonanza menu (settings window in Bonanza.lua), opened, not toggled.
+function FarmUI.OpenMenu()
+  if FarmUI.openMenu then pcall(FarmUI.openMenu) end
+end
+
 -- Position, clicks, tooltip and the second ticker, the same for both shapes.
 local function wireCard(frame)
   local cfg = Farm.db().settings
+  -- a small gear while the mouse is over the card: the Bonanza menu
+  frame.T, frame.art = THEME, UI:Art("Bonanza")
+  local gear = UI:RoundButton(frame, "gear", 22, "Settings", "Opens the Bonanza menu.", function() FarmUI.OpenMenu() end)
+  if frame.round then
+    gear:SetPoint("CENTER", frame, "CENTER", 47, -47)
+  else
+    gear:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, 4)
+  end
+  gear:SetFrameLevel(frame:GetFrameLevel() + 10)
+  gear:Hide()
   frame:SetFrameStrata("MEDIUM")
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
@@ -717,6 +732,7 @@ local function wireCard(frame)
   frame:SetScript("OnUpdate", function(self, dt)
     tick = tick + dt
     if tick >= 1 then tick = 0 refreshCard() end
+    gear:SetShown(self:IsMouseOver(4, -4, -4, 4) or gear:IsMouseOver())
     -- the radar beam turns while the session runs
     if self.beam then
       local on = Farm.Running() and Farm.Setting("cardBeam", true) ~= false
@@ -1057,35 +1073,6 @@ local function buildSpots(page)
   end
 end
 
-local function buildOptions(page)
-  local cfg = Farm.db().settings
-  win.Check(page, 12, -8, "Share spots", "Sends what Bonanza measured at your spots (respawn, gold and XP per hour, "
-    .. "levels, position) over a hidden addon channel and receives other Bonanza players' spots. Nothing about "
-    .. "your gold, items or character.", function() return Share.Enabled() end, function(v) Share.Set(v) end)
-  local online = text(page, "GameFontDisableSmall", 130, -10, -10)
-  win.Check(page, 12, -30, "Chat line on a hyperspawn", "Prints a line when the spot you are at turns out to be a hyperspawn.",
-    function() return Farm.Setting("announce", true) end, function(v) Farm.SetSetting("announce", v) end)
-  win.Check(page, 12, -52, "Spots of all levels", "The Spots tab shows every spot, not only those for your level.",
-    function() return cfg.spotsAll == true end, function(v) cfg.spotsAll = v end)
-  win.Check(page, 12, -74, "Start on kill or loot", "The session starts by itself with the first kill, loot or XP, so you never need to press Start.",
-    function() return Farm.Setting("autoStart", true) end, function(v) Farm.SetSetting("autoStart", v) end)
-  win.Slider(page, 12, -98, "Hyperspawn up to", 15, 120, 5, function() return Farm.Setting("hyperSec", Farm.HYPER_SEC) end,
-    function(v) Farm.SetSetting("hyperSec", v) end,
-    "A spot counts as a hyperspawn when its median respawn is at most this long (3 samples or more).", 150,
-    function(v) return v .. " s" end)
-  win.Dropdown(page, 12, -130, "Value items at", 150, { { "ah", "Auction, else vendor" }, { "vendor", "Vendor price" } },
-    function() return Farm.Setting("valueAt", "ah") end, function(v) Farm.SetSetting("valueAt", v) end,
-    "Auction prices come from Auctionator or VendorFloor. Gear and bound items count at the vendor price.")
-  win.Dropdown(page, 12, -176, "Small card", 150, { { "round", "Round (radar)" }, { "square", "Square" } },
-    function() return Farm.Setting("cardShape", "round") end, function(v)
-      Farm.SetSetting("cardShape", v)
-      useShape(v)
-    end, "The shape of the small card that shows when the window is collapsed.")
-  page.refresh = function()
-    online:SetText(Share.Enabled() and (("%d online"):format(Share.Online())) or "")
-  end
-end
-
 ---------------------------------------------------------------------------
 -- the window
 ---------------------------------------------------------------------------
@@ -1135,8 +1122,11 @@ local function build()
     mini:Show()
   end)
   collapse:SetPoint("RIGHT", win.headClose, "LEFT", -8, 0)
+  local gear = UI:RoundButton(win, "gear", 22, "Settings", "Opens the Bonanza menu.", function() FarmUI.OpenMenu() end)
+  gear:SetPoint("RIGHT", collapse, "LEFT", -8, 0)
   pages = {}
-  local TABS = { { "session", "Session", "hourglass" }, { "spots", "Spots", "map" }, { "options", "Options", "gear" } }
+  -- the settings live in the Bonanza menu (gear in the header), so two tabs
+  local TABS = { { "session", "Session", "hourglass" }, { "spots", "Spots", "map" } }
   local tabButtons = {}
   for _, t in ipairs(TABS) do
     local p = CreateFrame("Frame", nil, win)
@@ -1192,7 +1182,6 @@ local function build()
   end
   buildSession(pages.session)
   buildSpots(pages.spots)
-  buildOptions(pages.options)
   win:OnRefresh(refreshAll)
 
   -- resizing: drag the grip at the bottom right; the content follows the size
@@ -1266,7 +1255,7 @@ local function build()
     if acc < 1 then return end
     acc = 0
     pcall(refreshHeader)
-    if current == "session" or current == "options" then pcall(pages[current].refresh) end
+    if current == "session" then pcall(pages[current].refresh) end
   end)
   selectTab(cfg.tab == "loot" and "session" or (cfg.tab or "session"))
   return win
