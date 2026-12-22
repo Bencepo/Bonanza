@@ -2354,8 +2354,19 @@ function Bar.logo()
   return f
 end
 
+-- Readable on any background: with a faint or no background the texts get an outline and the
+-- symbols a dark backing.
+function Bar.faint()
+  local bg = hud.T and hud.T.bg
+  return (tonumber(hudSettings().alpha) or 1) < 0.35 or (bg and bg.op == 0) or false
+end
+function Bar.flags()
+  return Bar.faint() and "OUTLINE" or hud.fontFlags
+end
+
 function Bar.draw(lines)
   hud.cells = hud.cells or {}
+  local faint = Bar.faint()
   for _, fs in ipairs(hud.rows) do fs:Hide() end
   hud.rowCount = 0
   local font = hud.font
@@ -2429,7 +2440,14 @@ function Bar.draw(lines)
     else
       c.row:Show()
       local size = lineSize(l.key) + 3
-      if font then c.value:SetFont(font, size, hud.fontFlags) end
+      if font then c.value:SetFont(font, size, Bar.flags()) end
+      if faint then
+        local cf, cs = c.cap:GetFont()
+        if cf then c.cap:SetFont(cf, cs, "OUTLINE") end
+      elseif c.capFlagsSet then
+        c.cap:SetFontObject("GameFontDisableSmall")
+      end
+      c.capFlagsSet = faint
       c.value:SetWidth(0)
       c.value:SetText(l.value or l.text)
       local info = HUD_INFO[l.key]
@@ -2444,6 +2462,15 @@ function Bar.draw(lines)
       c.icon:SetSize(isize, isize)
       c.icon:SetShown(name ~= nil)
       c.glow:SetShown(name ~= nil and ic and ic[2] ~= nil or (l.key == "spotName" and Bar.hyper) or false)
+      -- a dark backing behind the symbol when the background is faint
+      if not c.back then
+        c.back = c.row:CreateTexture(nil, "BACKGROUND", nil, -1)
+        c.back:SetTexture(Bar.ART .. "glow")
+        c.back:SetPoint("CENTER", c.icon, "CENTER")
+      end
+      c.back:SetSize(isize * 2.2, isize * 2.2)
+      c.back:SetVertexColor(0, 0, 0, 0.7)
+      c.back:SetShown(faint and name ~= nil)
       c.glow:SetSize(isize * 3, isize * 3)
       if name then
         c.icon:SetTexture(Bar.ART .. name)
@@ -2562,8 +2589,11 @@ hudUpdate = function()
       changed = true
     end
     local size = lineSize(l.key)
-    if font and hud.rowSize[i] ~= size then
-      fs:SetFont(font, size, hud.fontFlags)
+    local flags = Bar.flags()
+    hud.rowFlags = hud.rowFlags or {}
+    if font and (hud.rowSize[i] ~= size or hud.rowFlags[i] ~= flags) then
+      hud.rowFlags[i] = flags
+      fs:SetFont(font, size, flags)
       hud.rowSize[i] = size
       changed = true
     end

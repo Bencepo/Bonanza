@@ -107,6 +107,40 @@ local function solidOf(f)
 	return false
 end
 local function alphaOf(c, a, solid) return (a or c[4] or 1) * (solid and 1 or (c.op or 1)) end
+-- Without a background the texts get an outline, so they stay readable on any part of the game
+-- world; the old font flags come back when the background is switched on again.
+local fontFlags = setmetatable({}, { __mode = "k" }) -- font string -> its own flags
+local outlined = setmetatable({}, { __mode = "k" })  -- frame -> outline on
+local function outlineTree(f, on, depth)
+	for _, r in ipairs({ f:GetRegions() }) do
+		if r.GetObjectType and r:GetObjectType() == "FontString" then
+			local font, size, flags = r:GetFont()
+			if font then
+				if on then
+					if fontFlags[r] == nil then fontFlags[r] = flags or "" end
+					if not (flags or ""):find("OUTLINE") then r:SetFont(font, size, "OUTLINE") end
+				elseif fontFlags[r] ~= nil then
+					r:SetFont(font, size, fontFlags[r])
+					fontFlags[r] = nil
+				end
+			end
+		end
+	end
+	if (depth or 0) < 8 then
+		for _, ch in ipairs({ f:GetChildren() }) do outlineTree(ch, on, (depth or 0) + 1) end
+	end
+end
+local function setOutline(f, on)
+	if (outlined[f] or false) == on then return end
+	outlined[f] = on
+	outlineTree(f, on)
+	-- parts made later (lists, rows) get it when the frame shows again
+	if on and f.HookScript and not f.bencepoOutlineHook then
+		f.bencepoOutlineHook = true
+		f:HookScript("OnShow", function(self) if outlined[self] then outlineTree(self, true) end end)
+	end
+end
+
 -- c.base: the style's own colour before the window look changed it; settings windows keep it.
 local function setBg(f, c, a, solid, border)
 	local b = solid and c.base or c
@@ -117,6 +151,7 @@ local function setBg(f, c, a, solid, border)
 			-- background switched off: the frame line goes too
 			local off = not solid and c.op == 0
 			f:SetBackdropBorderColor(border[1], border[2], border[3], off and 0 or (border[4] or 1))
+			setOutline(f, off)
 		end
 	elseif f.SetColorTexture then
 		f:SetColorTexture(b[1], b[2], b[3], alpha)
