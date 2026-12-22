@@ -37,7 +37,7 @@
 -- addons' own frames in the game the same look: UI:Theme, UI:Skin, UI:SkinIcon, UI:TitleFont,
 -- UI:Art, UI:Gloss; UI:StyleChoices(true) adds "Blizzard (game look)" for addons with own frames.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 17)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 18)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -1032,7 +1032,7 @@ function UI:ApplyStyle(theme, style)
 end
 
 -- A new style needs a reload: frames keep the colours they were built with.
-StaticPopupDialogs = StaticPopupDialogs or {}
+-- Never assign StaticPopupDialogs itself (it taints the game's popups and the Escape menu).
 StaticPopupDialogs["BENCEPOUI_RELOAD"] = {
 	text = "The new style applies after reloading the interface. Reload now?",
 	button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,

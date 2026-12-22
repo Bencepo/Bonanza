@@ -376,7 +376,7 @@ if StaticPopupDialogs then StaticPopupDialogs["BONANZA_SHARE"] = {
     .. "position) and get theirs, so the spot list shows hyperspawns before you get there. Nothing about "
     .. "your gold, items or character. Others see your character name as the sender, as with any addon "
     .. "message.\n\nYou can change this at any time in the Settings tab.",
-  button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = false, preferredIndex = 3,
+  button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, noCancelOnEscape = true, preferredIndex = 3,
   OnAccept = function() Share.Set(true) end,
   OnCancel = function() Share.Set(false) end,
 } end
