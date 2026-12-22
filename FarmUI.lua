@@ -85,12 +85,14 @@ local STATUS_TEXT = { confirmed = "Confirmed fast by Blizzard and players.", rep
 -- A grinding spot: your own kills there (15 or more) with a measured respawn or a steady pace
 -- (40 kills an hour). Capitals and other rest areas never count: things die there too (guards,
 -- critters, duels), but nobody grinds there.
-local CAPITALS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
+-- capitals and battlegrounds (Alterac Valley, Warsong Gulch, Arathi Basin)
+local CAPITALS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true,
+  [1459] = true, [1460] = true, [1461] = true }
 local CAPITAL_NAMES = { Orgrimmar = true, ["Thunder Bluff"] = true, Undercity = true, ["Stormwind City"] = true,
-  Ironforge = true, Darnassus = true }
+  Ironforge = true, Darnassus = true, ["Warsong Gulch"] = true, ["Arathi Basin"] = true, ["Alterac Valley"] = true }
 FarmUI.CAPITALS = CAPITALS
 function FarmUI.IsGrindSpot(s)
-  if s.rest or s.hub or (s.map and CAPITALS[s.map]) or CAPITAL_NAMES[s.zone or ""] then return false end
+  if s.rest or s.hub or s.pvp or (s.map and CAPITALS[s.map]) or CAPITAL_NAMES[s.zone or ""] then return false end
   if (s.kills or 0) < 15 then return false end
   if #(s.samples or {}) > 0 then return true end
   local r = Farm.Rates(s)

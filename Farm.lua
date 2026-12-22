@@ -182,6 +182,11 @@ local function spotRec(key)
       items = {}, mobs = {}, samples = {}, first = now() }
     spots[key] = s
   end
+  -- a battleground or arena: player kills, no grinding spot
+  if IsInInstance and not s.pvp then
+    local ok, _, kind = pcall(IsInInstance)
+    if ok and (kind == "pvp" or kind == "arena") then s.pvp = true end
+  end
   -- a rest area (city, town with an inn): no grinding spot, whatever dies there
   if IsResting and not s.rest then
     local ok, resting = pcall(IsResting)
