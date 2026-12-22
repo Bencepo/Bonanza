@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
+- Shared settings window (BencepoUI 21): the colour boxes of the window look (background and accent colour) open a small colour picker in the addon's look, with 16 presets and a hex field, instead of the game's. The prompt to reload after a style or accent change is a small window in the same look.
 - Readable without a background: with the bar's or the window's background faint or off, the texts get an outline and the symbols a dark backing.
 - The Bonanza bar replaces the tracker and the big farm window: spot with respawn, gold and XP per hour, level with a bar to the next one, time to the level, kills per hour, farming time and buttons (Start / Stop, Loot, Spots, menu) side by side. Every part can be switched on or off, moved and sized like the tracker's lines; layout "Bar" or "List" (stacked like the old tracker), size, background, opacity, lock and hide in combat as before. /bz or right-click on the minimap button turns it on and off.
 - The bar is centred on its place (it grows to both sides), starts at the top centre, and shows the Bonanza logo (click: settings, drag: move); each part has its value over a symbol and a caption, both centred, with fading lines between the parts and a gradient XP bar under the level.
