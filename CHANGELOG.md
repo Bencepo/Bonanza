@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The small card is round by default, like the Bonanza radar: a dark disc in a gold rim, the outer ring fills with your gold per hour against your best spot, the inner ring with the way to the next level, gold and XP per hour in the middle; a radar beam turns while the session runs. Options > "Small card" switches to the square card.
+- The small card is round by default, like the Bonanza radar: a dark disc in a gold rim, the outer ring shows your gold per hour in coin colours (copper under 5 gold, silver from 5 to 25, gold above) and fills within its step, the inner ring fills with the way to the next level like the XP bar, gold and XP per hour in the middle; a radar beam turns while the session runs. Options > "Small card" switches to the square card.
 - New: the session starts by itself with the first kill, loot, coins or XP from a kill (Options > "Start on kill or loot", on by default).
 - Fix: respawns and kills from nameplates stopped in combat with a Lua error (Forever hides the creature type there); hidden values are no longer compared.
 - The compact card is smaller (220 × 62): logo, spot and level centred on top, gold and XP per hour each centred in its half; the zone is in the tooltip.

@@ -512,25 +512,21 @@ local function spotLine()
   return title or (zone ~= "" and zone) or "Bonanza", (title and sub) or (lo and ("lvl " .. (lo == hi and lo or (lo .. "-" .. hi))) or ""), spot, key
 end
 
--- Gold per hour of the best own spot (for the round card's outer ring), worked out every 30 s.
-local bestGph, bestAt = 0, 0
-local function bestSpotGph()
-  if GetTime() - bestAt < 30 then return bestGph end
-  bestAt, bestGph = GetTime(), 0
-  for _, spot in pairs(Farm.db().spots or {}) do
-    if type(spot) == "table" then
-      local ok, r = pcall(Farm.Rates, spot)
-      if ok and r and r.gph and r.gph > bestGph then bestGph = r.gph end
-    end
-  end
-  return bestGph
-end
+local COIN_TIERS = {
+  { from = 0, to = 5, rgb = { 0.78, 0.47, 0.25 } },   -- copper
+  { from = 5, to = 25, rgb = { 0.80, 0.82, 0.86 } },  -- silver
+  { from = 25, to = 50, rgb = { 0.93, 0.74, 0.35 } }, -- gold
+}
 
 local function refreshRound(r, spot)
   mini.gold:SetText(r.gph and UI:Coins(r.gph, 12) or (MUTED .. "-|r"))
   mini.xp:SetText(r.xph and (VIOLET .. num(r.xph) .. " XP|r") or (MUTED .. "-|r"))
-  local best = max(bestSpotGph(), r.gph or 0)
-  mini.outer:SetValue(best > 0 and (r.gph or 0) / best or 0)
+  -- the gold ring in coin colours: copper under 5 gold an hour, silver from 5 to 25, gold above;
+  -- it fills within its step (gold: full at 50 gold an hour)
+  local g = (r.gph or 0) / 10000
+  local tier = g < 5 and COIN_TIERS[1] or g < 25 and COIN_TIERS[2] or COIN_TIERS[3]
+  if mini.outer.rgb ~= tier.rgb then mini.outer:SetColor(tier.rgb) end
+  mini.outer:SetValue((g - tier.from) / (tier.to - tier.from))
   local xp, xpMax = UnitXP("player") or 0, UnitXPMax("player") or 0
   mini.inner:SetValue(xpMax > 0 and xp / xpMax or 0)
   mini.resp:Set(Farm.Respawn(spot))
@@ -576,6 +572,9 @@ local function cardTooltip(self)
   GameTooltip:AddDoubleLine("Total", r.gold > 0 and money(r.gold, true) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
   GameTooltip:AddDoubleLine("Session", Farm.Running() and hm(s.active or 0) or "stopped", 0.7, 0.7, 0.7, 1, 1, 1)
   GameTooltip:AddLine(" ")
+  if mini and mini.round then
+    GameTooltip:AddLine("Outer ring: gold per hour, copper under 5g, silver up to 25g, gold above. Inner ring: the way to the next level.", 0.6, 0.6, 0.6, true)
+  end
   GameTooltip:AddLine("Click: full window. Right-click: start or stop. Drag: move.", 0.6, 0.6, 0.6, true)
   GameTooltip:Show()
 end
@@ -724,12 +723,17 @@ local function wireCard(frame)
   frame:Hide()
 end
 
--- A ring of short segments that light up clockwise from the top (64 per ring): plain textures,
--- so the colours always show (the cooldown swipe trick drew no colour in Forever).
-local function progressRing(parent, radius, rgb, thick)
+-- A ring that fills clockwise from the top like the XP bar: 64 pieces that touch, so it reads as
+-- one band, over a faint full ring (plain textures: the cooldown swipe drew no colour in Forever).
+local function progressRing(parent, radius, rgb, thick, trackTex)
   local SEG = 64
+  local track = parent:CreateTexture(nil, "BORDER")
+  track:SetTexture(trackTex)
+  track:SetSize(128, 128)
+  track:SetPoint("CENTER")
+  track:SetVertexColor(0.20, 0.16, 0.11, 0.8)
   local segs = {}
-  local len = 2 * math.pi * radius / SEG - 1.2
+  local len = 2 * math.pi * radius / SEG + 1
   for i = 1, SEG do
     local a = (i - 0.5) / SEG * 2 * math.pi
     local t = parent:CreateTexture(nil, "ARTWORK")
@@ -737,23 +741,22 @@ local function progressRing(parent, radius, rgb, thick)
     t:SetSize(len, thick)
     t:SetPoint("CENTER", parent, "CENTER", radius * math.sin(a), radius * math.cos(a))
     t:SetRotation(-a)
+    t:Hide()
     segs[i] = t
   end
-  local ring = { value = -1 }
+  local ring = { lit = -1, rgb = rgb }
+  function ring:SetColor(c)
+    self.rgb = c
+    for _, t in ipairs(segs) do t:SetVertexColor(c[1], c[2], c[3], 1) end
+  end
   function ring:SetValue(frac)
     frac = max(0, min(1, frac or 0))
     local lit = floor(frac * SEG + 0.5)
-    if lit == self.value then return end
-    self.value = lit
-    for i, t in ipairs(segs) do
-      if i <= lit then
-        t:SetVertexColor(rgb[1], rgb[2], rgb[3], 1)
-      else
-        t:SetVertexColor(0.20, 0.16, 0.11, 1)
-      end
-    end
+    if lit == self.lit then return end
+    self.lit = lit
+    for i, t in ipairs(segs) do t:SetShown(i <= lit) end
   end
-  ring:SetValue(0)
+  ring:SetColor(rgb)
   return ring
 end
 
@@ -785,8 +788,8 @@ local function buildRound()
   glow:SetSize(190, 190)
   glow:SetPoint("CENTER")
   glow:SetVertexColor(THEME.accent[1], THEME.accent[2], THEME.accent[3], 0.18)
-  c.outer = progressRing(c, 57, GOLD_RGB, 6)
-  c.inner = progressRing(c, 46, XP_RGB, 5)
+  c.outer = progressRing(c, 58, GOLD_RGB, 6, art .. "donut_outer")
+  c.inner = progressRing(c, 46, XP_RGB, 6, art .. "donut_inner")
   -- the values above the rings
   local mid = CreateFrame("Frame", nil, c)
   mid:SetAllPoints()
