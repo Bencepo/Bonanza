@@ -187,6 +187,23 @@ describe("Bonanza farming", function()
 		assert.equal(1, n)
 	end)
 
+	it("keeps watching nameplates when the game hides the creature type (secret value)", function()
+		local secret = {}
+		env.issecretvalue = function(v) return v == secret end
+		env.UnitCanAttack = function() return true end
+		env.UnitIsPlayer = function() return false end
+		env.UnitCreatureType = function() return secret end
+		env.UnitIsTapDenied = function() return false end
+		env.UnitLevel = function() return 10 end
+		env.UnitIsDead = function() return false end
+		env.UnitGUID = function() return guid(3197, env.now - 500) end
+		Farm.StartSession()
+		Farm.test.onPlateAdded("nameplate1")
+		env.UnitIsDead = function() return true end
+		Farm.test.onPlateRemoved("nameplate1")
+		assert.equal(1, Farm.session().kills)
+	end)
+
 	it("sends a spot and reads it back", function()
 		local spot = Farm.spotRec("1411|Skull Rock")
 		spot.active, spot.copper, spot.xp, spot.x, spot.y = 1800, 50000, 20000, 55.2, 10.4

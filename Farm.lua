@@ -594,10 +594,19 @@ local seen = {}     -- guid -> true: mobs already seen alive (a respawn is a new
 local seenN = 0
 local deaths = {}   -- spot key -> npcID -> list of death times not paired with a respawn yet
 
+-- A unit query's answer, or nil when the game hides it (secret values can't even be compared).
+local function plain(f, ...)
+  if not f then return nil end
+  local v = f(...)
+  if isSecret(v) then return nil end
+  return v
+end
+
+-- Enemy NPC worth counting. Hidden answers (in combat some are secret) don't rule a mob out.
 local function isFoe(unit)
-  if not UnitCanAttack or not UnitCanAttack("player", unit) then return false end
-  if UnitIsPlayer and UnitIsPlayer(unit) then return false end
-  local ct = UnitCreatureType and UnitCreatureType(unit)
+  if plain(UnitCanAttack, "player", unit) == false then return false end
+  if plain(UnitIsPlayer, unit) then return false end
+  local ct = plain(UnitCreatureType, unit)
   if ct == "Critter" or ct == "Non-combat Pet" or ct == "Totem" then return false end
   return true
 end
@@ -617,7 +626,8 @@ Farm.median = median
 function Farm.Respawn(spot)
   local list = {}
   for _, smp in ipairs(spot and spot.samples or {}) do
-    if type(smp) == "table" then list[#list + 1] = smp[1] else list[#list + 1] = smp end
+    -- samples of the first test builds without the GUID spawn time ({ sec, layer, 0 }) don't count
+    if type(smp) ~= "table" then list[#list + 1] = smp elseif smp[3] ~= 0 then list[#list + 1] = smp[1] end
   end
   return median(list), #list
 end
@@ -659,7 +669,6 @@ local function rememberSeen(guid)
   return true
 end
 
-local plateSince = 0 -- the time nameplates started to be watched (first seen = upper bound)
 
 local function onPlateAdded(unit)
   if type(unit) ~= "string" or not isFoe(unit) then return end
@@ -679,19 +688,15 @@ local function onPlateAdded(unit)
     m.min = min(m.min or level, level)
     m.max = max(m.max or level, level)
   end
-  if UnitIsDead(unit) then return end
+  if plain(UnitIsDead, unit) then return end
   if not rememberSeen(guid) then return end
   local serverNow = GetServerTime and GetServerTime() or now()
   local born = spawnTime(spawnUID, serverNow)
-  local exact = born ~= nil
-  if born then
-    born = born - serverNow + now() -- server time to local time
-  else
-    -- first seen: only an upper bound, and only once the plates were watched a while
-    if now() - plateSince < 60 then return end
-    born = now()
-  end
-  pairRespawn(key, npcID, born, layer, exact)
+  log(false, "mob %s: spawn %s, server time %d", guid, tostring(born and (serverNow - born) .. " s ago"), serverNow)
+  -- Without the spawn time from the GUID no sample: the moment a nameplate first shows says
+  -- nothing about when the mob spawned (it may have stood out of range for minutes).
+  if not born then return end
+  pairRespawn(key, npcID, born - serverNow + now(), layer, true)
 end
 
 local function onPlateRemoved(unit)
@@ -840,10 +845,8 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
   elseif event == "PLAYER_ENTERING_WORLD" then
     spotCache = nil
     wipe(plates)
-    plateSince = now()
   elseif event == "PLAYER_LOGIN" then
     db()
-    plateSince = now()
     xpLast, xpMaxLast, levelLast = UnitXP("player"), UnitXPMax("player"), UnitLevel("player")
     pcall(Farm.Prune)
     if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, function() pcall(Farm.Tick) end) end
