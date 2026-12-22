@@ -107,16 +107,30 @@ local function solidOf(f)
 	return false
 end
 local function alphaOf(c, a, solid) return (a or c[4] or 1) * (solid and 1 or (c.op or 1)) end
-local function remember(f, c, a, solid)
+-- c.base: the style's own colour before the window look changed it; settings windows keep it.
+local function setBg(f, c, a, solid, border)
+	local b = solid and c.base or c
+	local alpha = alphaOf(c, a, solid)
+	if f.SetBackdropColor then
+		f:SetBackdropColor(b[1], b[2], b[3], alpha)
+		if border then
+			-- background switched off: the frame line goes too
+			local off = not solid and c.op == 0
+			f:SetBackdropBorderColor(border[1], border[2], border[3], off and 0 or (border[4] or 1))
+		end
+	elseif f.SetColorTexture then
+		f:SetColorTexture(b[1], b[2], b[3], alpha)
+	end
+end
+local function remember(f, c, a, solid, border)
 	local p = painted[f]
-	if p then p[1], p[2], p[3] = c, a, solid else painted[f] = { c, a, solid } end
+	if p then p[1], p[2], p[3], p[4] = c, a, solid, border else painted[f] = { c, a, solid, border } end
 end
 
 local function paintFlat(f, bg, border)
 	local solid = solidOf(f)
-	f:SetBackdropColor(bg[1], bg[2], bg[3], alphaOf(bg, nil, solid))
-	f:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1)
-	remember(f, bg, nil, solid)
+	setBg(f, bg, nil, solid, border)
+	remember(f, bg, nil, solid, border)
 end
 
 local function flat(f, bg, border)
@@ -1093,6 +1107,9 @@ function UI:ApplyLook(theme, look)
 	for _, k in ipairs(FADING) do
 		if type(theme[k]) == "table" then theme[k].op = op end
 	end
+	-- look.noBg: the window background off (panels and wells keep the opacity)
+	if look.noBg and type(theme.bg) == "table" then theme.bg.op = 0 end
+	if type(theme.bg) == "table" and base.bg then theme.bg.base = base.bg end
 	for _, k in ipairs({ "bg", "accent" }) do
 		local c, want = theme[k], look[k] or base[k]
 		if type(c) == "table" and type(want) == "table" then c[1], c[2], c[3] = want[1], want[2], want[3] end
@@ -1103,14 +1120,7 @@ end
 
 -- Repaints every remembered background (after a look change).
 function UI:Repaint()
-	for f, p in pairs(painted) do
-		local c = p[1]
-		if f.SetBackdropColor then
-			f:SetBackdropColor(c[1], c[2], c[3], alphaOf(c, p[2], p[3]))
-		elseif f.SetColorTexture then
-			f:SetColorTexture(c[1], c[2], c[3], alphaOf(c, p[2], p[3]))
-		end
-	end
+	for f, p in pairs(painted) do setBg(f, p[1], p[2], p[3], p[4]) end
 end
 
 -- After changing look: every theme made with it follows, then everything is repainted.
@@ -1122,15 +1132,11 @@ function UI:SetLook(look)
 end
 
 -- An addon's own panel or texture in a theme colour (alpha: its own base alpha) that follows
--- the window look.
-function UI:Paint(f, c, a)
+-- the window look; border: its frame line colour (hidden with the background switched off).
+function UI:Paint(f, c, a, border)
 	local solid = solidOf(f)
-	if f.SetBackdropColor then
-		f:SetBackdropColor(c[1], c[2], c[3], alphaOf(c, a, solid))
-	else
-		f:SetColorTexture(c[1], c[2], c[3], alphaOf(c, a, solid))
-	end
-	remember(f, c, a, solid)
+	setBg(f, c, a, solid, border)
+	remember(f, c, a, solid, border)
 end
 
 -- The game's colour picker; onChange(r, g, b) while picking, and with the old colour on Cancel.
@@ -1196,8 +1202,9 @@ end
 
 -- The window look controls (opacity, background, accent, reset) below a section's content;
 -- the section grows to fit. Call it on the Appearance section. In a window without sections pass
--- atY (the top of the 74 px tall block); the window keeps its size then.
--- noOpacity: leave the opacity out (addons whose only window is the settings window).
+-- atY (the top of the block); the window keeps its size then.
+-- noOpacity: leave the opacity and the background switch out (addons whose only window is the
+-- settings window). The block is 104 px tall, 74 with noOpacity.
 function Window:WindowLook(look, atY, noOpacity)
 	if type(look) ~= "table" then return end
 	local win = self.win or self
@@ -1214,22 +1221,26 @@ function Window:WindowLook(look, atY, noOpacity)
 		function(v) look.opacity = (v < 100) and v / 100 or nil UI:SetLook(look) end,
 		"How much of the game shows through the addon's windows. The settings window stays solid. Applies at once.",
 		math.min(150, R - 76), function(v) return v .. " %" end) end
-	self:Swatch(R, y - 6, "Background colour", "Colour of the window background. Applies at once.",
+	self:Swatch(R, y - 6, "Background colour", "Colour of the addon's window background (not of this settings window). Applies at once.",
 		function() return look.bg or base("bg") end,
 		function(c) look.bg = c UI:SetLook(look) end)
-	self:Swatch(R, y - 34, "Accent colour", "Colour of titles, switches and lines. Applies fully after a reload.",
+	if not noOpacity then
+		self:Check(16, y - 46, "Background", "The window background and its frame line. Off: only the content shows.",
+			function() return not look.noBg end, function(v) look.noBg = (not v) or nil UI:SetLook(look) end)
+	end
+	self:Swatch(R, noOpacity and (y - 34) or (y - 46), "Accent colour", "Colour of titles, switches and lines. Applies fully after a reload.",
 		function() return look.accent or base("accent") end,
 		function(c) look.accent = c accentChanged = true UI:SetLook(look) end,
 		function() if accentChanged then accentChanged = false UI:AskReload() end end)
 	local reset = self:Button("Reset look", 110, function()
 		local hadAccent = look.accent ~= nil
-		look.opacity, look.bg, look.accent = nil, nil, nil
+		look.opacity, look.bg, look.accent, look.noBg = nil, nil, nil, nil
 		UI:SetLook(look)
 		if hadAccent then UI:AskReload() end
 	end, "Back to the style's own colours and full opacity.", "reset")
-	reset:SetPoint("TOPLEFT", self, "TOPLEFT", 16, noOpacity and (y - 6) or (y - 44))
+	reset:SetPoint("TOPLEFT", self, "TOPLEFT", noOpacity and 16 or R, noOpacity and (y - 6) or (y - 74))
 	if atY then return end
-	self.h = (self.h or 0) + 74
+	self.h = (self.h or 0) + (noOpacity and 74 or 104)
 	self:Relayout()
 end
 
@@ -1318,7 +1329,7 @@ function UI:Skin(f, T, opts)
 		f:SetBackdrop(BACKDROP)
 		local bg, line = T.bg, opts.border or T.line
 		local solid = solidOf(f)
-		f:SetBackdropColor(bg[1], bg[2], bg[3], alphaOf(bg, opts.alpha, solid))
+		setBg(f, bg, opts.alpha, solid)
 		remember(f, bg, opts.alpha, solid)
 		f:SetBackdropBorderColor(line[1], line[2], line[3], line[4] or 1)
 	end

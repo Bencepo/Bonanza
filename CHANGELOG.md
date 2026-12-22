@@ -7,7 +7,7 @@
 - Spots window: a table of the spots for your level with respawn, gold and XP per hour, your spot lit, hyperspawns marked; your level or all, sort by respawn, gold or XP. Click: map pin.
 - Loot window: the session's loot as a list by value with a thin share bar, or the mobs by XP; total at the top.
 - The small card is off by default now (the bar shows instead); switch it on in Settings > Small card, with /bz card or Shift-click on the minimap button. Click on the card: the bar on and off, right-click: start or stop.
-- Appearance > window look: opacity of the addon's windows and background colour (apply at once; the settings window stays solid) and an accent colour of your own (applies after a reload), with Reset look.
+- Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.
 - Simple card: a long spot name widens the card instead of being cut off.
 - Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).
 - Settings: the options of a section are centred from top to bottom; with one column also from left to right.
