@@ -41,8 +41,10 @@
 --   UI:ApplyStyle(theme, db.style, UI:Look(db))  -- or UI:Theme(accent, db.style, UI:Look(db))
 --   sec:WindowLook(UI:Look(db))                   -- adds the controls below a section's content
 --   UI:Paint(frameOrTexture, colour, alpha)        -- an addon's own panel that follows the opacity
+-- Minor 20: no new features: section centring runs once per window and frame, dropdowns measure
+-- each choice once, UI:Coins shows a minus sign, Window:Header (unused) is gone.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 19)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 20)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -162,15 +164,22 @@ local function remember(f, c, a, solid, border)
 	if p then p[1], p[2], p[3], p[4] = c, a, solid, border else painted[f] = { c, a, solid, border } end
 end
 
-local function paintFlat(f, bg, border)
+-- Paints f in a theme colour (a: its own alpha) and keeps it for repaints after a look change.
+local function paint(f, c, a, border)
 	local solid = solidOf(f)
-	setBg(f, bg, nil, solid, border)
-	remember(f, bg, nil, solid, border)
+	setBg(f, c, a, solid, border)
+	remember(f, c, a, solid, border)
 end
 
 local function flat(f, bg, border)
 	f:SetBackdrop(BACKDROP)
-	paintFlat(f, bg, border)
+	paint(f, bg, nil, border)
+end
+
+-- The frame line of a flat control turns to the accent colour while the mouse is over it.
+local function hoverBorder(b, T)
+	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
+	b:SetScript("OnLeave", function() b:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
 end
 
 local function tooltip(frame, title, text)
@@ -241,9 +250,9 @@ function UI:ShowLink(T, title, url, note)
 		f.bencepoSolid = true
 		linkPopup = f
 	end
-	paintFlat(f, T.bg, T.line)
-	paintFlat(f.close, T.panel, T.line)
-	paintFlat(f.well, T.well, T.line)
+	paint(f, T.bg, nil, T.line)
+	paint(f.close, T.panel, nil, T.line)
+	paint(f.well, T.well, nil, T.line)
 	f.top:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
 	f.title:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
 	f.title:SetText(title or "")
@@ -337,8 +346,7 @@ function UI:CreateWindow(opts)
 		x:SetPoint("CENTER", 0, 1)
 		x:SetText("x")
 		close:SetScript("OnClick", function() win:Hide() end)
-		close:SetScript("OnEnter", function() close:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
-		close:SetScript("OnLeave", function() close:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+		hoverBorder(close, T)
 
 		if opts.bugUrl then
 			local sep = win:CreateTexture(nil, "ARTWORK")
@@ -421,17 +429,17 @@ function Window:CrestHeader(opts)
 	y = y - 10
 	local w = (opts.width or 500) / 2 - 40
 	local left = self:CreateTexture(nil, "ARTWORK")
-	left:SetTexture("Interface\\Buttons\\WHITE8x8")
+	left:SetTexture(WHITE)
 	left:SetSize(w, 1)
 	left:SetPoint("TOPRIGHT", self, "TOP", -9, y)
 	fade(left, T.accent, 0, 0.6)
 	local right = self:CreateTexture(nil, "ARTWORK")
-	right:SetTexture("Interface\\Buttons\\WHITE8x8")
+	right:SetTexture(WHITE)
 	right:SetSize(w, 1)
 	right:SetPoint("TOPLEFT", self, "TOP", 9, y)
 	fade(right, T.accent, 0.6, 0)
 	local gem = self:CreateTexture(nil, "ARTWORK")
-	gem:SetTexture("Interface\\Buttons\\WHITE8x8")
+	gem:SetTexture(WHITE)
 	gem:SetSize(6, 6)
 	gem:SetPoint("CENTER", self, "TOP", 0, y)
 	gem:SetRotation(math.rad(45))
@@ -535,8 +543,7 @@ function Window:Tile(x, y, width, height, icon, label, onClick, tip)
 		onClick()
 		self:Refresh()
 	end)
-	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
-	b:SetScript("OnLeave", function() b:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+	hoverBorder(b, T)
 	tooltip(b, label, tip)
 	return b
 end
@@ -567,15 +574,6 @@ function Window:OnRefresh(fn) self.refreshers[#self.refreshers + 1] = fn end
 local function changed(win, set, value)
 	set(value)
 	win:Refresh()
-end
-
-function Window:Header(x, y, text)
-	local T = self.T
-	local h = self:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	h:SetPoint("TOPLEFT", x, y)
-	h:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
-	h:SetText(text)
-	return h
 end
 
 function Window:Text(x, y, text, width)
@@ -666,8 +664,7 @@ function Window:Check(x, y, label, tip, get, set)
 	b:SetHitRectInsets(0, -(fs:GetStringWidth() + 10), -3, -3)
 	fitLabel(self, b, fs, x)
 	b:SetScript("OnClick", function() changed(self, set, not get()) end)
-	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
-	b:SetScript("OnLeave", function() b:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+	hoverBorder(b, T)
 	tooltip(b, label, tip)
 	self:OnRefresh(function() mark:SetShown(get() and true or false) end)
 	return b
@@ -749,8 +746,7 @@ function Window:Button(text, width, onClick, tip, icon)
 		onClick()
 		self:Refresh()
 	end)
-	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
-	b:SetScript("OnLeave", function() b:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+	hoverBorder(b, T)
 	tooltip(b, text, tip)
 	return b
 end
@@ -863,16 +859,19 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 		list:SetSize(math.max(b:GetWidth(), 160), n * 18 + 8)
 		list:Show()
 	end)
-	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
-	b:SetScript("OnLeave", function() b:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+	hoverBorder(b, T)
 	tooltip(b, label, tip)
-	-- the box grows to the longest choice, so the chosen one is never cut off
-	local widest = 0
+	-- the box grows to the longest choice, so the chosen one is never cut off; each text is
+	-- measured once (a refresh follows every change in the window, sound lists can be long)
+	local widest, measured = 0, {}
 	self:OnRefresh(function()
 		local cur, text = get(), ""
 		for _, it in ipairs(getItems()) do
-			fs:SetText(it[2])
-			widest = math.max(widest, fs:GetStringWidth() or 0)
+			if it[2] ~= nil and not measured[it[2]] then
+				measured[it[2]] = true
+				fs:SetText(it[2])
+				widest = math.max(widest, fs:GetStringWidth() or 0)
+			end
 			if it[1] == cur then text = it[2] end
 		end
 		-- grows only as far as the window allows; a longer choice then uses the small font
@@ -956,6 +955,18 @@ local function centreSection(sec)
 	end
 end
 
+-- One centring pass per window a frame later, however often the layout ran in between (building
+-- a window lays it out once per section).
+local centring = setmetatable({}, { __mode = "k" })
+local function centreLater(win)
+	if centring[win] or not (C_Timer and C_Timer.After) then return end
+	centring[win] = true
+	C_Timer.After(0, function()
+		centring[win] = nil
+		for _, sec in ipairs(win.sections) do centreSection(sec) end
+	end)
+end
+
 local function layoutSections(win)
 	local y = (win.contentTop or SECTION_TOP) - (win.banner and (win.banner.h + SECTION_GAP) or 0)
 	local w = win:GetWidth()
@@ -975,10 +986,10 @@ local function layoutSections(win)
 			sec:SetPoint("TOPLEFT", win, "TOPLEFT", 0, y)
 			sec:SetSize(w, sec.h)
 			y = y - sec.h
-			if C_Timer and C_Timer.After then C_Timer.After(0, function() centreSection(sec) end) end
 		end
 		y = y - SECTION_GAP
 	end
+	centreLater(win)
 	win:SetHeight(-y + 8 + (win.footer or 0))
 end
 
@@ -1061,8 +1072,7 @@ function Window:Section(key, title, height, open, icon)
 		layoutSections(win)
 		win:Refresh()
 	end)
-	head:SetScript("OnEnter", function() head:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
-	head:SetScript("OnLeave", function() head:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
+	hoverBorder(head, T)
 	sec.head, sec.mark = head, mark
 
 	win.sections[#win.sections + 1] = sec
@@ -1168,11 +1178,7 @@ end
 
 -- An addon's own panel or texture in a theme colour (alpha: its own base alpha) that follows
 -- the window look; border: its frame line colour (hidden with the background switched off).
-function UI:Paint(f, c, a, border)
-	local solid = solidOf(f)
-	setBg(f, c, a, solid, border)
-	remember(f, c, a, solid, border)
-end
+function UI:Paint(f, c, a, border) paint(f, c, a, border) end
 
 -- The game's colour picker; onChange(r, g, b) while picking, and with the old colour on Cancel.
 local pickerDone, pickerHooked
@@ -1362,10 +1368,8 @@ function UI:Skin(f, T, opts)
 	end
 	if f.SetBackdrop then
 		f:SetBackdrop(BACKDROP)
-		local bg, line = T.bg, opts.border or T.line
-		local solid = solidOf(f)
-		setBg(f, bg, opts.alpha, solid)
-		remember(f, bg, opts.alpha, solid)
+		local line = opts.border or T.line
+		paint(f, T.bg, opts.alpha)
 		f:SetBackdropBorderColor(line[1], line[2], line[3], line[4] or 1)
 	end
 	if opts.top and not f.bencepoTop then
@@ -1421,9 +1425,12 @@ function UI:ArtTex(frame, art, name, layer, size, color)
 end
 
 -- Money with the game's coin icons (minor 12): "12 [gold] 34 [silver]"; the two largest parts,
--- copper only below one gold. size: icon size in pixels (default 0 = the text height).
+-- copper only below one gold. size: icon size in pixels (default 0 = the text height). A loss
+-- gets a minus sign (minor 20; before, -5 copper read as 99 silver).
 function UI:Coins(copper, size)
 	copper = math.floor(tonumber(copper) or 0)
+	local sign = ""
+	if copper < 0 then sign, copper = "-", -copper end
 	local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
 	local z = size or 0
 	local function coin(n, tex) return ("%d|TInterface\\MoneyFrame\\UI-%sIcon:%d:%d:2:0|t"):format(n, tex, z, z) end
@@ -1431,7 +1438,7 @@ function UI:Coins(copper, size)
 	if g > 0 then parts[#parts + 1] = coin(g, "Gold") end
 	if s > 0 or (g > 0 and c > 0) then parts[#parts + 1] = coin(s, "Silver") end
 	if g == 0 and (c > 0 or s == 0) then parts[#parts + 1] = coin(c, "Copper") end
-	return table.concat(parts, " ")
+	return sign .. table.concat(parts, " ")
 end
 
 -- The auction house's tabs at the bottom (Blizzard's and LibAHTab's) in the logo look while an
