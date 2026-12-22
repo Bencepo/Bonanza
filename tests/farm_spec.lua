@@ -265,7 +265,16 @@ describe("Bonanza farming", function()
 		spot.active = 600
 		spot.mobs[3197] = { name = "Fanatic", kills = 10, min = 9, max = 11 }
 		spot.samples = { { 20 }, { 22 }, { 24 } }
+		spot.kills = 20
 		local rows = FarmUI.SpotsFor(10, 3, "respawn", false)
+		assert.equal("own", rows[1].source)
+		-- a rest area (town, capital) is no grinding spot
+		spot.rest = true
+		assert.is_false(FarmUI.IsGrindSpot(spot))
+		spot.rest = nil
+		local city = Farm.spotRec("1454|Valley of Strength")
+		city.map, city.kills, city.samples = 1454, 50, { { 20 }, { 22 }, { 24 } }
+		assert.is_false(FarmUI.IsGrindSpot(city))
 		assert.equal("own", rows[1].source)
 		for _, r in ipairs(rows) do
 			assert.truthy((r.lo or 0) <= 13 and (r.hi or 99) >= 7)

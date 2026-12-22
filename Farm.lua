@@ -182,6 +182,11 @@ local function spotRec(key)
       items = {}, mobs = {}, samples = {}, first = now() }
     spots[key] = s
   end
+  -- a rest area (city, town with an inn): no grinding spot, whatever dies there
+  if IsResting and not s.rest then
+    local ok, resting = pcall(IsResting)
+    if ok and resting == true then s.rest = true end
+  end
   s.items = type(s.items) == "table" and s.items or {}
   s.mobs = type(s.mobs) == "table" and s.mobs or {}
   s.samples = type(s.samples) == "table" and s.samples or {}

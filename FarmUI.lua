@@ -82,11 +82,17 @@ local STATUS_TEXT = { confirmed = "Confirmed fast by Blizzard and players.", rep
 
 -- All spots: own, other players', starting list. Each: name, lo, hi, resp, n, gph, xph, source,
 -- map, x, y, note.
--- A grinding spot: a measured respawn, or enough kills at a steady pace. Places where XP came
--- from somewhere else (towns, quest hubs) are left out.
+-- A grinding spot: your own kills there (15 or more) with a measured respawn or a steady pace
+-- (40 kills an hour). Capitals and other rest areas never count: things die there too (guards,
+-- critters, duels), but nobody grinds there.
+local CAPITALS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
+local CAPITAL_NAMES = { Orgrimmar = true, ["Thunder Bluff"] = true, Undercity = true, ["Stormwind City"] = true,
+  Ironforge = true, Darnassus = true }
+FarmUI.CAPITALS = CAPITALS
 function FarmUI.IsGrindSpot(s)
-  if #(s.samples or {}) > 0 then return true end
+  if s.rest or (s.map and CAPITALS[s.map]) or CAPITAL_NAMES[s.zone or ""] then return false end
   if (s.kills or 0) < 15 then return false end
+  if #(s.samples or {}) > 0 then return true end
   local r = Farm.Rates(s)
   return (r.kph or 0) >= 40
 end
@@ -107,7 +113,7 @@ function FarmUI.AllSpots()
   end
   if Share and Share.Enabled() then
     for key, e in pairs(d.shared) do
-      local sm = type(e) == "table" and Share.Summary(e)
+      local sm = type(e) == "table" and not (e.map and CAPITALS[e.map]) and Share.Summary(e)
       if sm then
         local own = have[key]
         if own then
