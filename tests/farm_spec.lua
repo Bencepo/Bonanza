@@ -111,7 +111,22 @@ describe("Bonanza farming", function()
 		assert.equal(13, (Farm.ItemPrice(2589)))
 	end)
 
+	it("starts the session by itself with the first loot (Start on kill or loot)", function()
+		env.items[2589] = { name = "Linen Cloth", sell = 13 }
+		env.GetNumLootItems = function() return 1 end
+		env.GetLootSlotLink = function() return "|Hitem:2589::|h[Linen Cloth]|h" end
+		env.GetLootSlotInfo = function() return nil, "Linen Cloth", 2 end
+		env.GetLootSourceInfo = function() return guid(3197, env.now - 300), 2 end
+		assert.is_false(Farm.Running())
+		Farm.test.onLootOpened()
+		Farm.test.onLootSlotCleared(1)
+		assert.is_true(Farm.Running())
+		assert.equal(2, Farm.session().items[2589])
+		Farm.StopSession()
+	end)
+
 	it("counts nothing for the session before Start, the spot all the same", function()
+		Farm.SetSetting("autoStart", false)
 		env.items[2589] = { name = "Linen Cloth", sell = 13 }
 		env.GetNumLootItems = function() return 1 end
 		env.GetLootSlotLink = function() return "|Hitem:2589::|h[Linen Cloth]|h" end

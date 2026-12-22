@@ -11,6 +11,7 @@
   "diagnostics.globals": [
     "BANK_CONTAINER",
     "CollapseFactionHeader",
+    "ColorPickerFrame",
     "COMBATLOG_XPGAIN_FIRSTPERSON",
     "EditModeManagerFrame",
     "ERR_ZONE_EXPLORED_XP",
@@ -31,20 +32,20 @@
     "GetTradeSkillLine",
     "IsQuestFlaggedCompleted",
     "IsTradeSkillLinked",
+    "ITEM_QUALITY_COLORS",
     "LOOT_ITEM_SELF",
     "LOOT_ITEM_SELF_MULTIPLE",
+    "NO",
     "NUM_BAG_SLOTS",
     "NUM_BANKBAGSLOTS",
     "NUM_TOTAL_EQUIPPED_BAG_SLOTS",
     "SlashCmdList",
-    "UISpecialFrames",
-    "ITEM_QUALITY_COLORS",
-    "UiMapPoint",
-    "StaticPopupDialogs",
     "StaticPopup_Show",
-    "YES",
-    "NO",
+    "StaticPopupDialogs",
+    "UiMapPoint",
+    "UISpecialFrames",
     "UnitCharacterPoints",
-    "VendorFloor_Ledger"
+    "VendorFloor_Ledger",
+    "YES"
   ]
 }
