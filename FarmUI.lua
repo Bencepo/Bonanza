@@ -90,7 +90,7 @@ local CAPITAL_NAMES = { Orgrimmar = true, ["Thunder Bluff"] = true, Undercity = 
   Ironforge = true, Darnassus = true }
 FarmUI.CAPITALS = CAPITALS
 function FarmUI.IsGrindSpot(s)
-  if s.rest or (s.map and CAPITALS[s.map]) or CAPITAL_NAMES[s.zone or ""] then return false end
+  if s.rest or s.hub or (s.map and CAPITALS[s.map]) or CAPITAL_NAMES[s.zone or ""] then return false end
   if (s.kills or 0) < 15 then return false end
   if #(s.samples or {}) > 0 then return true end
   local r = Farm.Rates(s)
@@ -100,8 +100,9 @@ end
 function FarmUI.AllSpots()
   local out, have = {}, {}
   local d = Farm.db()
+  local hidden = d.settings and d.settings.hiddenSpots or {}
   for key, s in pairs(d.spots) do
-    if type(s) == "table" and FarmUI.IsGrindSpot(s) then
+    if type(s) == "table" and not hidden[key] and FarmUI.IsGrindSpot(s) then
       local lo, hi = Farm.SpotLevels(s)
       local resp, n = Farm.Respawn(s)
       local r = Farm.Rates(s)
@@ -114,7 +115,7 @@ function FarmUI.AllSpots()
   if Share and Share.Enabled() then
     for key, e in pairs(d.shared) do
       local sm = type(e) == "table" and not (e.map and CAPITALS[e.map]) and Share.Summary(e)
-      if sm then
+      if sm and not hidden[key] then
         local own = have[key]
         if own then
           own.players = sm.players
@@ -131,9 +132,9 @@ function FarmUI.AllSpots()
     end
   end
   for i, s in ipairs(ns.SPOTS or {}) do
-    out[#out + 1] = { key = "list:" .. i, name = s.sub .. " (" .. s.zone .. ")", lo = s.min, hi = s.max,
+    if not hidden["list:" .. i] then out[#out + 1] = { key = "list:" .. i, name = s.sub .. " (" .. s.zone .. ")", lo = s.min, hi = s.max,
       source = "list", map = s.map, x = s.x, y = s.y, mob = s.mobs, status = s.status, note = s.note,
-      kind = s.kind }
+      kind = s.kind } end
   end
   return out
 end
@@ -1091,7 +1092,7 @@ local function buildSpots()
   hint:ClearAllPoints()
   hint:SetPoint("BOTTOMLEFT", 14, 12)
   hint:SetPoint("BOTTOMRIGHT", -110, 12)
-  hint:SetText("Click: map pin. Dots: yours green, others violet.")
+  hint:SetText("Click: map pin. Right-click: hide.")
   local empty = body:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   empty:SetPoint("TOPLEFT", 16, -20)
   empty:SetPoint("TOPRIGHT", -16, -20)
@@ -1108,6 +1109,7 @@ local function buildSpots()
     if s.status then tip:AddLine(STATUS_TEXT[s.status] or s.status, 0.8, 0.8, 0.8) end
     if s.note then tip:AddLine(s.note, 1, 0.82, 0, true) end
     if s.x then tip:AddLine("Click: map pin", 0.6, 0.8, 1) end
+    tip:AddLine("Right-click: hide this spot", 0.6, 0.8, 1)
   end
 
   local function row(i)
@@ -1150,7 +1152,18 @@ local function buildSpots()
     placeCols(r, r.cols, 0, r)
     r.name:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
     r.sub:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
-    r:SetScript("OnClick", function(self) if self.spot then setWaypoint(self.spot) end end)
+    r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r:SetScript("OnClick", function(self, button)
+      if not self.spot then return end
+      if button == "RightButton" then
+        -- right-click: hide this spot (Settings > Farming > Show hidden spots brings it back)
+        cfg.hiddenSpots = cfg.hiddenSpots or {}
+        cfg.hiddenSpots[self.spot.key] = true
+        refreshSpots()
+        return
+      end
+      setWaypoint(self.spot)
+    end)
     r:SetScript("OnEnter", function(self)
       if not self.spot then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")

@@ -871,7 +871,8 @@ local ev = CreateFrame("Frame")
 Farm.frame = ev
 for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLEARED", "CHAT_MSG_LOOT", "LOOT_CLOSED", "PLAYER_MONEY",
   "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_TURNED_IN", "PLAYER_REGEN_DISABLED",
-  "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP" }) do
+  "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP",
+  "MERCHANT_SHOW", "TAXIMAP_OPENED", "QUEST_DETAIL", "QUEST_COMPLETE", "TRAINER_SHOW", "BANKFRAME_OPENED" }) do
   pcall(ev.RegisterEvent, ev, e)
 end
 -- runs a handler; an error goes to the log instead of stopping the event
@@ -897,6 +898,11 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
     run(event, onPlateRemoved, a1)
   elseif event == "PLAYER_XP_UPDATE" or event == "PLAYER_LEVEL_UP" then
     run(event, onXP)
+  elseif event == "MERCHANT_SHOW" or event == "TAXIMAP_OPENED" or event == "QUEST_DETAIL" or event == "QUEST_COMPLETE"
+    or event == "TRAINER_SHOW" or event == "BANKFRAME_OPENED" then
+    -- a vendor, flight master, quest giver, trainer or bank here: a camp or town, no grinding spot
+    local okS, rec = pcall(spotRec, currentSpotKey())
+    if okS and rec then rec.hub = true end
   elseif event == "QUEST_TURNED_IN" then
     local xp = tonumber(a2)
     if xp and xp > 0 then questXP = questXP + xp end

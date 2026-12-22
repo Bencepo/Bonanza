@@ -3057,6 +3057,11 @@ local function showOptions()
     farm:Slider(L, -104, "Text in Spots and Loot", 10, 20, 1, function() return FarmUI.TextSize and FarmUI.TextSize() or 13 end,
       function(v) Farm.SetSetting("windowText", v) FarmUI.Refresh() end,
       "Text size of the Spots and Loot windows; rows and columns grow with it.", 180, function(v) return v .. " pt" end)
+    local unhide = farm:Button("Show hidden spots", 160, function()
+      Farm.db().settings.hiddenSpots = nil
+      FarmUI.Refresh()
+    end, "Spots you hid with a right-click in the Spots window come back.", "eye")
+    unhide:SetPoint("TOPLEFT", farm, "TOPLEFT", R, -112)
   end
 
   -- the small card of the farm window: shape and every part of the radar
