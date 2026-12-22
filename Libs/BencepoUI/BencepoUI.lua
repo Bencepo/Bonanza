@@ -48,8 +48,14 @@
 -- and the footer buttons. The reload prompt (UI:AskReload) and the colour picker (Window:Swatch)
 -- are popups of their own in the look of UI:ShowLink: StaticPopupDialogs and ColorPickerFrame are
 -- not touched any more.
+-- Minor 22: UI:PickColor(T, title, colour, onChange, onDone, withAlpha, anchor) opens the colour
+-- picker for an addon's own colours, with an opacity slider when withAlpha is set; onDone(ok)
+-- tells OK from Cancel (Window:Swatch passes it on to its onDone too). UI:AskReload
+-- takes the question as an optional second argument (an addon's translated text). A background
+-- colour of the window look also colours panels and wells (darker than it). The TrinketDock blue
+-- preset is a light silver grey (it was too close to ProcFlare's blue).
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 21)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 22)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -1061,6 +1067,20 @@ end
 local looks = setmetatable({}, { __mode = "k" })    -- theme -> true, for live changes
 local lookBase = setmetatable({}, { __mode = "k" }) -- look -> the style's own colours
 local FADING = { "bg", "panel", "well" }
+-- With a background colour of the player's own, panels and wells (lists, header bars) take it too,
+-- darker than the frame (minor 22). On a bright colour they are darkened further until their
+-- brightness is at most MAX_DERIVED, so the light texts on them stay readable.
+local DERIVED = { panel = 0.7, well = 0.35 }
+local MAX_DERIVED = 0.4
+local function derive(bg, f)
+	local r, g, b = (tonumber(bg[1]) or 0) * f, (tonumber(bg[2]) or 0) * f, (tonumber(bg[3]) or 0) * f
+	local y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+	if y > MAX_DERIVED then
+		local k = MAX_DERIVED / y
+		r, g, b = r * k, g * k, b * k
+	end
+	return r, g, b
+end
 
 -- The look table in an addon's saved table, made on first use.
 function UI:Look(saved)
@@ -1074,7 +1094,7 @@ function UI:ApplyLook(theme, look)
 	theme.look = look
 	theme.lookBase = theme.lookBase or {}
 	local base = theme.lookBase
-	for _, k in ipairs({ "bg", "accent" }) do
+	for _, k in ipairs({ "bg", "accent", "panel", "well" }) do
 		local c = theme[k]
 		if c and not base[k] then base[k] = { c[1], c[2], c[3] } end
 	end
@@ -1085,10 +1105,20 @@ function UI:ApplyLook(theme, look)
 	end
 	-- look.noBg: the window background off (panels and wells keep the opacity)
 	if look.noBg and type(theme.bg) == "table" then theme.bg.op = 0 end
-	if type(theme.bg) == "table" and base.bg then theme.bg.base = base.bg end
+	-- c.base: settings windows (solid) keep the style's own colours
+	for _, k in ipairs(FADING) do
+		if type(theme[k]) == "table" and base[k] then theme[k].base = base[k] end
+	end
 	for _, k in ipairs({ "bg", "accent" }) do
 		local c, want = theme[k], look[k] or base[k]
 		if type(c) == "table" and type(want) == "table" then c[1], c[2], c[3] = want[1], want[2], want[3] end
+	end
+	local bg = type(look.bg) == "table" and look.bg or nil
+	for k, f in pairs(DERIVED) do
+		local c, b = theme[k], base[k]
+		if type(c) == "table" and b then
+			if bg then c[1], c[2], c[3] = derive(bg, f) else c[1], c[2], c[3] = b[1], b[2], b[3] end
+		end
 	end
 	looks[theme] = true
 	return theme
@@ -1112,16 +1142,17 @@ end
 function UI:Paint(f, c, a, border) paint(f, c, a, border) end
 
 -- Colour picker (minor 21), a popup in the look of UI:ShowLink instead of the game's: presets and
--- a hex field. onChange(r, g, b) runs on every pick, so the change shows live, and with the old
--- colour when the picker closes without OK (Cancel, close, Escape); onDone after it closed.
-local PRESETS = { -- the logo accents of the Bencepo addons, then the backgrounds of the styles
+-- a hex field, with withAlpha (minor 22) also an opacity slider. onChange(r, g, b, a) runs on every
+-- pick, so the change shows live, and with the old colour when the picker closes without OK
+-- (Cancel, close, Escape); onDone(ok) after it closed, ok true after OK. a is nil without withAlpha.
+local PRESETS = { -- the logo accents of the Bencepo addons and a silver grey, then the style backgrounds
 	{ 0.878, 0.706, 0.353 }, -- VendorFloor gold
 	{ 0.804, 0.471, 0.282 }, -- VendorFloor copper
 	{ 1.000, 0.550, 0.100 }, -- SwingCast orange
 	{ 0.898, 0.224, 0.176 }, -- SpikeSpotter red
 	{ 0.640, 0.208, 0.933 }, -- TransmogSweep purple
 	{ 0.310, 0.700, 1.000 }, -- ProcFlare blue
-	{ 0.310, 0.760, 0.970 }, -- TrinketDock blue
+	{ 0.780, 0.800, 0.820 }, -- light silver grey
 	{ 0.118, 0.784, 0.235 }, -- ProfCD and StatTrim green
 	{ 0.498, 0.749, 0.247 }, -- Bonanza green
 	{ 0.949, 0.918, 0.847 }, -- logo text
@@ -1152,17 +1183,18 @@ local function makePicker()
 		local c = (s.hover and f.T.accent) or (s.hex == f.hex and f.T.text) or f.T.line
 		s:SetBackdropBorderColor(c[1], c[2], c[3], 1)
 	end
+	local function alpha() return f.alphaOn and f.a or nil end -- nil without withAlpha
 	-- shows r, g, b as the new colour; typed: it came from the hex field, which keeps its text
 	function f.show(r, g, b, typed)
 		f.cur, f.hex = { r, g, b }, toHex(r, g, b)
-		f.new:SetColorTexture(r, g, b, 1)
+		f.new:SetColorTexture(r, g, b, alpha() or 1)
 		if not typed then f.eb:SetText(f.hex) end
 		for _, s in ipairs(f.presets) do edge(s) end
 	end
 	function f.pick(r, g, b, typed)
 		f.show(r, g, b, typed)
 		f.changed = true
-		if f.onChange then f.onChange(r, g, b) end
+		if f.onChange then f.onChange(r, g, b, alpha()) end
 	end
 	f.presets = {}
 	for i, c in ipairs(PRESETS) do
@@ -1217,6 +1249,38 @@ local function makePicker()
 	f.new = f.preview:CreateTexture(nil, "ARTWORK")
 	f.new:SetPoint("TOPLEFT", f.preview, "TOP", 0, -1)
 	f.new:SetPoint("BOTTOMRIGHT", -1, 1)
+	-- opacity (withAlpha only): 0 to 100 %, in steps of 5
+	local row = CreateFrame("Frame", nil, f)
+	row:SetSize(234, 20)
+	row:SetPoint("TOPLEFT", 14, -136)
+	f.alphaRow = row
+	f.alphaLabel = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	f.alphaLabel:SetPoint("LEFT", 0, 0)
+	f.alphaLabel:SetText(OPACITY or "Opacity")
+	local sl = CreateFrame("Slider", nil, row, "BackdropTemplate")
+	sl:SetOrientation("HORIZONTAL")
+	sl:SetSize(110, 8)
+	sl:SetPoint("LEFT", 70, 0)
+	sl:SetBackdrop(BACKDROP)
+	sl:SetThumbTexture(WHITE)
+	sl:GetThumbTexture():SetSize(8, 16)
+	sl:SetMinMaxValues(0, 100)
+	sl:SetValueStep(5)
+	sl:SetObeyStepOnDrag(true)
+	sl:SetHitRectInsets(-4, -4, -6, -6)
+	f.alphaValue = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	f.alphaValue:SetPoint("LEFT", sl, "RIGHT", 10, 0)
+	sl:SetScript("OnValueChanged", function(_, v)
+		v = math.floor(v / 5 + 0.5) * 5
+		f.alphaValue:SetText(v .. " %")
+		if f.syncing or not f.alphaOn or v == math.floor(f.a * 100 + 0.5) then return end
+		f.a = v / 100
+		local c = f.cur
+		f.new:SetColorTexture(c[1], c[2], c[3], f.a)
+		f.changed = true
+		if f.onChange then f.onChange(c[1], c[2], c[3], f.a) end
+	end)
+	f.slider = sl
 	local cancel = popupButton(f, CANCEL or "Cancel", 80, function() f:Hide() end)
 	cancel:SetPoint("BOTTOMRIGHT", -14, 12)
 	local ok = popupButton(f, OKAY or "OK", 80, function() f.ok = true f:Hide() end)
@@ -1226,31 +1290,50 @@ local function makePicker()
 	f:SetScript("OnHide", function()
 		local change, done, was = f.onChange, f.onDone, f.was
 		f.onChange, f.onDone = nil, nil
-		if not f.ok and f.changed and change then change(was[1], was[2], was[3]) end
-		if done then done() end
+		if not f.ok and f.changed and change then change(was[1], was[2], was[3], f.alphaOn and was[4] or nil) end
+		if done then done(f.ok and true or false) end
 	end)
 	return f
 end
 
--- T: theme of the window; title: the swatch's name; c: the colour now ({ r, g, b }); anchor: the
--- swatch, the picker opens below it.
-local function pickColor(T, title, c, onChange, onDone, anchor)
+-- T: theme of the window; title: the swatch's name; c: the colour now ({ r, g, b }, with withAlpha
+-- { r, g, b, a }); anchor: the swatch, the picker opens below it.
+local function pickColor(T, title, c, onChange, onDone, anchor, withAlpha)
 	local f = picker or makePicker()
 	picker = f
 	if f:IsShown() then f:Hide() end -- one open for another swatch is cancelled
 	f.ok, f.changed = false, false
-	f.was = { tonumber(c and c[1]) or 1, tonumber(c and c[2]) or 1, tonumber(c and c[3]) or 1 }
+	f.was = { tonumber(c and c[1]) or 1, tonumber(c and c[2]) or 1, tonumber(c and c[3]) or 1,
+		math.min(math.max(tonumber(c and c[4]) or 1, 0), 1) }
+	f.alphaOn, f.a = withAlpha and true or false, f.was[4]
 	f.onChange, f.onDone = onChange, onDone
 	dress(f, T, title)
+	f:SetHeight(withAlpha and 200 or 170)
+	f.alphaRow:SetShown(f.alphaOn)
+	f.alphaLabel:SetTextColor(T.text[1], T.text[2], T.text[3])
+	paint(f.slider, T.well, nil, T.line)
+	f.slider:GetThumbTexture():SetVertexColor(T.accent[1], T.accent[2], T.accent[3])
+	f.syncing = true
+	f.slider:SetValue(math.floor(f.a * 100 + 0.5))
+	f.syncing = false
+	f.alphaValue:SetText(math.floor(f.a * 100 + 0.5) .. " %")
 	f.sharp:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
 	f.preview:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
-	f.old:SetColorTexture(f.was[1], f.was[2], f.was[3], 1)
+	f.old:SetColorTexture(f.was[1], f.was[2], f.was[3], f.alphaOn and f.was[4] or 1)
 	f.show(f.was[1], f.was[2], f.was[3])
 	if anchor then
 		f:ClearAllPoints()
 		f:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
 	end
 	f:Show()
+end
+
+-- The colour picker for an addon's own colours (minor 22), e.g. from a button in its settings:
+-- T: the window's theme (nil: the window shown last); title: what is picked; c: { r, g, b } or,
+-- with withAlpha, { r, g, b, a }; onChange(r, g, b, a) on every change and with the old colour on
+-- Cancel; onDone(ok) after the picker closed (ok: closed with OK); anchor: a frame it opens below.
+function UI:PickColor(T, title, c, onChange, onDone, withAlpha, anchor)
+	pickColor(T or shownT or BASE, title, c, onChange, onDone, anchor, withAlpha)
 end
 
 -- A colour box with its name; get() returns { r, g, b }, set({ r, g, b }) stores it.
@@ -1342,8 +1425,10 @@ end
 
 -- A new style needs a reload: frames keep the colours they were built with. A popup of its own
 -- (minor 21; it was a StaticPopup before). T: optional theme, else the window shown last.
+-- text (minor 22): the question in the addon's own words (e.g. translated); nil: the default.
+local RELOAD_TEXT = "The change applies fully after reloading the interface. Reload now?"
 local reloadPopup
-function UI:AskReload(T)
+function UI:AskReload(T, text)
 	T = T or shownT or BASE
 	local f = reloadPopup
 	if not f then
@@ -1352,7 +1437,6 @@ function UI:AskReload(T)
 		f.text:SetPoint("TOPLEFT", 14, -36)
 		f.text:SetPoint("TOPRIGHT", -14, -36)
 		f.text:SetJustifyH("LEFT")
-		f.text:SetText("The change applies fully after reloading the interface. Reload now?")
 		local no = popupButton(f, NO or "No", 80, function() f:Hide() end)
 		no:SetPoint("BOTTOMRIGHT", -14, 12)
 		local yes = popupButton(f, YES or "Yes", 80, function() ReloadUI() end)
@@ -1361,6 +1445,7 @@ function UI:AskReload(T)
 		reloadPopup = f
 	end
 	dress(f, T, RELOADUI or "Reload UI")
+	f.text:SetText(text or RELOAD_TEXT)
 	f.text:SetTextColor(T.text[1], T.text[2], T.text[3])
 	f:Show()
 end

@@ -3082,16 +3082,21 @@ local function showOptions()
     card:Check(R, -82, "XP ring", "The inner ring: the way to the next level.", on("cardXPRing"), set("cardXPRing"))
     card:Check(L, -106, "Respawn symbol", "The flame on a hyperspawn, the clock or hourglass while the respawn is measured.",
       on("cardRespawn"), set("cardRespawn"))
+    local goldBtn, xpBtn
     card:Check(L, -130, "Gold ring in coin colours", "Copper under 5 gold an hour, silver up to 25, gold above. Off: your own colour.",
       function() return type(Farm.Setting("cardGoldColor", nil)) ~= "table" end,
       function(v)
         if v then Farm.SetSetting("cardGoldColor", nil) FarmUI.ApplyCardLook()
-        else FarmUI.PickColor("cardGoldColor", FarmUI.GOLD_RGB) end
+        else FarmUI.PickColor("cardGoldColor", FarmUI.GOLD_RGB, "Gold ring colour", win.T, goldBtn) end
       end)
-    card:Button("Gold ring colour", 140, function() FarmUI.PickColor("cardGoldColor", FarmUI.GOLD_RGB) end,
-      "Your own colour for the gold ring.", "palette"):SetPoint("TOPLEFT", L, -156)
-    card:Button("XP ring colour", 140, function() FarmUI.PickColor("cardXPColor", FarmUI.XP_RGB) end,
-      "The colour of the XP ring.", "palette"):SetPoint("TOPLEFT", R, -156)
+    goldBtn = card:Button("Gold ring colour", 140,
+      function() FarmUI.PickColor("cardGoldColor", FarmUI.GOLD_RGB, "Gold ring colour", win.T, goldBtn) end,
+      "Your own colour for the gold ring.", "palette")
+    goldBtn:SetPoint("TOPLEFT", L, -156)
+    xpBtn = card:Button("XP ring colour", 140,
+      function() FarmUI.PickColor("cardXPColor", FarmUI.XP_RGB, "XP ring colour", win.T, xpBtn) end,
+      "The colour of the XP ring.", "palette")
+    xpBtn:SetPoint("TOPLEFT", R, -156)
   end
 
   local function style() return db.style or "logo" end
