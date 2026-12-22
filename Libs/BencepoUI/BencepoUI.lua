@@ -25,6 +25,7 @@
 -- Sections stack below the title in the order made; a click on a heading opens or closes it and
 -- the window follows in height. Open/closed is kept in opts.db[opts.sectionKey or "uiSections"].
 
+-- Minor 13: UI:SkinAHTabs / UI:UnskinAHTabs (the auction house tabs in the logo look).
 -- Minor 12: compact header centred, buttons with an icon (5th argument), UI:Coins (money with
 -- coin icons), more icons (pause, stop, grid, skull, levelup, scan, infinity).
 -- Minor 11: UI:RoundButton and UI:ArtTex for the addons' own windows.
@@ -34,7 +35,7 @@
 -- addons' own frames in the game the same look: UI:Theme, UI:Skin, UI:SkinIcon, UI:TitleFont,
 -- UI:Art, UI:Gloss; UI:StyleChoices(true) adds "Blizzard (game look)" for addons with own frames.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 12)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 13)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -1087,4 +1088,77 @@ function UI:Coins(copper, size)
 	if s > 0 or (g > 0 and c > 0) then parts[#parts + 1] = coin(s, "Silver") end
 	if g == 0 and (c > 0 or s == 0) then parts[#parts + 1] = coin(c, "Copper") end
 	return table.concat(parts, " ")
+end
+
+-- The auction house's tabs at the bottom (Blizzard's and LibAHTab's) in the logo look while an
+-- addon's own window covers the auction house (minor 13): flat panels with a thin line, the
+-- addon's own tab in its accent colour. UI:UnskinAHTabs puts the game's look back.
+local tabAlpha, tabSkinned = {}, {}
+local function ahTabs()
+	local list = {}
+	for _, t in ipairs(AuctionHouseFrame and AuctionHouseFrame.Tabs or {}) do list[#list + 1] = t end
+	local lib = LibStub("LibAHTab-1-0", true)
+	local own = lib and lib.internalState and lib.internalState.Tabs
+	for _, t in ipairs(own or {}) do list[#list + 1] = t end
+	return list
+end
+function UI:SkinAHTabs(T, ownTab)
+	UI.ahTabOwner = ownTab or true
+	for _, tab in ipairs(ahTabs()) do
+		local sk = tab.bencepoSkin
+		if not sk then
+			sk = {}
+			local function tex(sub)
+				local t = tab:CreateTexture(nil, "BACKGROUND", nil, sub)
+				t:SetTexture(WHITE)
+				sk[#sk + 1] = t
+				return t
+			end
+			sk.bg = tex(-7)
+			sk.bg:SetPoint("TOPLEFT", 2, -4)
+			sk.bg:SetPoint("BOTTOMRIGHT", -2, 4)
+			sk.top = tex(-6)
+			sk.top:SetPoint("TOPLEFT", sk.bg, "TOPLEFT")
+			sk.top:SetPoint("TOPRIGHT", sk.bg, "TOPRIGHT")
+			sk.top:SetHeight(1)
+			sk.bottom = tex(-6)
+			sk.bottom:SetPoint("BOTTOMLEFT", sk.bg, "BOTTOMLEFT")
+			sk.bottom:SetPoint("BOTTOMRIGHT", sk.bg, "BOTTOMRIGHT")
+			sk.bottom:SetHeight(1)
+			sk.left = tex(-6)
+			sk.left:SetPoint("TOPLEFT", sk.bg, "TOPLEFT")
+			sk.left:SetPoint("BOTTOMLEFT", sk.bg, "BOTTOMLEFT")
+			sk.left:SetWidth(1)
+			sk.right = tex(-6)
+			sk.right:SetPoint("TOPRIGHT", sk.bg, "TOPRIGHT")
+			sk.right:SetPoint("BOTTOMRIGHT", sk.bg, "BOTTOMRIGHT")
+			sk.right:SetWidth(1)
+			sk.own = {}
+			for _, t in ipairs(sk) do sk.own[t] = true end
+			tab.bencepoSkin = sk
+		end
+		for _, r in ipairs({ tab:GetRegions() }) do
+			if r.GetObjectType and r:GetObjectType() == "Texture" and not sk.own[r] then
+				if tabAlpha[r] == nil then tabAlpha[r] = r:GetAlpha() end
+				r:SetAlpha(0)
+			end
+		end
+		local on = tab == ownTab
+		local bg, edge = on and T.panel or T.bg, on and T.accent or T.line
+		sk.bg:SetVertexColor(bg[1], bg[2], bg[3], 1)
+		for _, k in ipairs({ "top", "bottom", "left", "right" }) do sk[k]:SetVertexColor(edge[1], edge[2], edge[3], 1) end
+		for _, t in ipairs(sk) do t:Show() end
+		tabSkinned[tab] = true
+	end
+end
+-- ownTab: only when that addon still owns the look (another addon's window may have taken over)
+function UI:UnskinAHTabs(ownTab)
+	if ownTab and UI.ahTabOwner ~= ownTab then return end
+	UI.ahTabOwner = nil
+	for r, a in pairs(tabAlpha) do r:SetAlpha(a) end
+	wipe(tabAlpha)
+	for tab in pairs(tabSkinned) do
+		for _, t in ipairs(tab.bencepoSkin or {}) do t:Hide() end
+	end
+	wipe(tabSkinned)
 end
