@@ -2095,6 +2095,7 @@ end
 
 -- The tracker's lines as { key, text } in the chosen order.
 -- all = true for the minimap tooltip, which always shows every line.
+local Bar = {} -- the bar layout and the buttons (kept in a table: Bonanza.lua is near Lua's 200 locals)
 local hudLineList
 do
   local hudByKey, hudListBuf, hudEntryPool, barByKey = {}, {}, {}, {}
@@ -2119,23 +2120,34 @@ do
     local since = s.levelSince
     if (all or lineOn("onLevel")) and since and since.level == p.level and s.online and since.online then
       hudByKey.onLevel = "On this level: " .. hm(s.online - since.online) .. (since.partial and " (since install)" or "")
+      barByKey.onLevel = hm(s.online - since.online)
     end
     if all or lineOn("session") then
       if p.sessionXpPerHour then
         hudByKey.session = "Session: " .. thousands(p.sessionXpPerHour) .. " XP/h, " .. hm((p.sessionMinutes or 0) * 60)
+        barByKey.session = hm((p.sessionMinutes or 0) * 60)
       elseif p.sessionMinutes then
         hudByKey.session = "Session: " .. hm(p.sessionMinutes * 60)
+        barByKey.session = hm(p.sessionMinutes * 60)
       end
     end
     if (all or lineOn("pace")) and p.xpPerHour then
       hudByKey.pace = "Pace: " .. thousands(p.xpPerHour) .. " XP/h (last " .. (p.levelsUsed or 0) .. " levels)"
+      barByKey.pace = "|cffa98bff" .. thousands(p.xpPerHour) .. "|r"
     end
     if not p.atCap then
       if p.secToNext then
-        if all or lineOn("next") then hudByKey.next = "Next level: " .. hm(p.secToNext) end
-        if all or lineOn("cap") then hudByKey.cap = ("Level %d: %s online"):format(p.maxLevel, hm(p.secToCap)) end
+        if all or lineOn("next") then
+          hudByKey.next = "Next level: " .. hm(p.secToNext)
+          barByKey.next = hm(p.secToNext)
+        end
+        if all or lineOn("cap") then
+          hudByKey.cap = ("Level %d: %s online"):format(p.maxLevel, hm(p.secToCap))
+          barByKey.cap = hm(p.secToCap)
+        end
       elseif all or lineOn("next") then
         hudByKey.next = "Time to level: after the first full level"
+        barByKey.next = "-"
       end
     end
     local Farm, FarmUI = ns.Farm, ns.FarmUI
@@ -2143,6 +2155,7 @@ do
     if Farm and FarmUI then
       local okR, r = pcall(Farm.Rates, Farm.session())
       if not okR then r = {} end
+      Bar.hyper = nil
       if all or lineOn("spotName") then
         local _, spot = Farm.CurrentSpot()
         local _, _, zone, sub = Farm.whereAmI()
@@ -2151,10 +2164,10 @@ do
         if name and name ~= "" then
           local resp, nS = Farm.Respawn(spot)
           local hyper = resp and Farm.IsHyper(resp, nS)
-          local flame = hyper and "|TInterface\\AddOns\\Bonanza\\Libs\\BencepoUI\\art\\flame:12:12:0:0:64:64:0:64:0:64:95:211:154|t " or ""
           local tail = resp and ((hyper and " |cff5fd39a" or " |cff9a9486") .. floor(resp + 0.5) .. " s|r") or ""
-          hudByKey.spotName = "Spot: " .. flame .. name .. tail
-          barByKey.spotName = flame .. name .. tail
+          hudByKey.spotName = "Spot: " .. name .. tail .. (hyper and " |cff5fd39a(hyperspawn)|r" or "")
+          barByKey.spotName = name .. tail
+          Bar.hyper = hyper
         end
       end
       if all or lineOn("gold") then
@@ -2186,7 +2199,10 @@ do
     if Farm and (all or lineOn("spot")) then
       local _, spot = Farm.CurrentSpot()
       local resp, nS = Farm.Respawn(spot)
-      if resp then hudByKey.spot = "Respawn here: " .. ns.FarmUI.respawnText(resp, nS) end
+      if resp then
+        hudByKey.spot = "Respawn here: " .. ns.FarmUI.respawnText(resp, nS)
+        barByKey.spot = floor(resp + 0.5) .. " s"
+      end
     end
     local n = 0
     for _, key in ipairs(lineOrder()) do
@@ -2211,7 +2227,6 @@ end
 local HUD_GAP = 2
 local HUD_EMPTY_LINES = { { key = "none", text = "Bonanza: no lines chosen", value = "Bonanza: no parts chosen" } }
 local changedLayout = false
-local Bar = {} -- the bar layout and the buttons (kept in a table: Bonanza.lua is near Lua's 200 locals)
 
 -- The buttons part: Start / Stop, loot, spots, menu as small round buttons.
 function Bar.controls()
@@ -2290,7 +2305,7 @@ Bar.ART = "Interface\\AddOns\\Bonanza\\Libs\\BencepoUI\\art\\"
 Bar.ICON = { -- symbol and its colour per part (nil: the muted colour)
   spotName = { "map" }, gold = { "coin", { 0.929, 0.737, 0.349 } }, xp = { "star", { 0.663, 0.545, 1 } },
   level = { "levelup", { 0.663, 0.545, 1 } }, next = { "hourglass" }, kills = { "skull" }, timer = { "clock" },
-  onLevel = { "clock" }, session = { "play" }, pace = { "chart" }, cap = { "star" }, farm = { "coin" }, spot = { "flame" },
+  onLevel = { "clock" }, session = { "play" }, pace = { "chart" }, cap = { "star" }, farm = { "coin" }, spot = { "clock" },
 }
 
 function Bar.logo()
@@ -2358,17 +2373,30 @@ function Bar.draw(lines)
     local c = hud.cells[i]
     if not c then
       c = CreateFrame("Frame", nil, hud)
-      c.value = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-      c.value:SetPoint("TOP", c, "TOP", 0, 0)
-      c.value:SetJustifyH("CENTER")
-      c.value:SetWordWrap(false)
-      c.capRow = CreateFrame("Frame", nil, c)
-      c.capRow:SetHeight(12)
-      c.icon = c.capRow:CreateTexture(nil, "ARTWORK")
-      c.icon:SetSize(10, 10)
+      -- the row: symbol and value, centred in the part
+      c.row = CreateFrame("Frame", nil, c)
+      c.row:SetPoint("TOP", c, "TOP", 0, 0)
+      c.icon = c.row:CreateTexture(nil, "ARTWORK")
       c.icon:SetPoint("LEFT")
-      c.cap = c.capRow:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-      c.cap:SetPoint("LEFT", c.icon, "RIGHT", 4, 0)
+      c.glow = c.row:CreateTexture(nil, "BACKGROUND")
+      c.glow:SetTexture(Bar.ART .. "glow")
+      c.glow:SetBlendMode("ADD")
+      c.glow:SetPoint("CENTER", c.icon, "CENTER")
+      c.value = c.row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+      c.value:SetJustifyH("LEFT")
+      c.value:SetWordWrap(false)
+      c.cap = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+      c.cap:SetPoint("TOP", c.row, "BOTTOM", 0, -3)
+      c.cap:SetJustifyH("CENTER")
+      -- hover: the full name and the full line
+      c:SetScript("OnEnter", function(self)
+        if not self.tipTitle then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(self.tipTitle)
+        if self.tipText and self.tipText ~= "" then GameTooltip:AddLine(self.tipText, 1, 1, 1, true) end
+        GameTooltip:Show()
+      end)
+      c:SetScript("OnLeave", function() GameTooltip:Hide() end)
       c.sep = hud:CreateTexture(nil, "ARTWORK")
       c.sep:SetWidth(1)
       c.sep:SetTexture("Interface\\Buttons\\WHITE8x8")
@@ -2386,9 +2414,11 @@ function Bar.draw(lines)
     end
     c.cap:SetTextColor(muted[1], muted[2], muted[3])
     local w, h
+    c.tipTitle, c.tipText = nil, nil
+    c:EnableMouse(not hudSettings().locked and l.key ~= "controls")
     if l.key == "controls" then
-      c.value:Hide()
-      c.capRow:Hide()
+      c.row:Hide()
+      c.cap:Hide()
       c.bar:Hide()
       c.barBg:Hide()
       local ctl = Bar.controls()
@@ -2397,36 +2427,45 @@ function Bar.draw(lines)
       ctl:Show()
       w, h = ctl:GetWidth(), 30
     else
-      c.value:Show()
-      c.capRow:Show()
+      c.row:Show()
       local size = lineSize(l.key) + 3
       if font then c.value:SetFont(font, size, hud.fontFlags) end
       c.value:SetWidth(0)
       c.value:SetText(l.value or l.text)
       local info = HUD_INFO[l.key]
-      c.cap:SetText(info and info.short or "")
-      -- symbol and caption as one centred row under the value
+      c.tipTitle, c.tipText = info and info.label or l.key, l.text
+      -- the symbol in front of the value, as large as the text, in the part's colour
       local ic = Bar.ICON[l.key]
       local col = ic and ic[2] or muted
+      local name = ic and ic[1]
       if l.key == "timer" and ns.Farm and ns.Farm.Running() then col = { 0.373, 0.827, 0.604 } end
-      c.icon:SetShown(ic ~= nil)
-      if ic then
-        c.icon:SetTexture(Bar.ART .. ic[1])
+      if l.key == "spotName" and Bar.hyper then name, col = "flame", { 0.373, 0.827, 0.604 } end
+      local isize = floor(size * 1.15 + 0.5)
+      c.icon:SetSize(isize, isize)
+      c.icon:SetShown(name ~= nil)
+      c.glow:SetShown(name ~= nil and ic and ic[2] ~= nil or (l.key == "spotName" and Bar.hyper) or false)
+      c.glow:SetSize(isize * 3, isize * 3)
+      if name then
+        c.icon:SetTexture(Bar.ART .. name)
         c.icon:SetVertexColor(col[1], col[2], col[3], 1)
+        c.glow:SetVertexColor(col[1], col[2], col[3], 0.18)
       end
-      local capW = (c.cap:GetStringWidth() or 0) + (ic and 14 or 0)
-      c.cap:ClearAllPoints()
-      if ic then c.cap:SetPoint("LEFT", c.icon, "RIGHT", 4, 0) else c.cap:SetPoint("LEFT") end
-      c.capRow:SetWidth(capW)
+      c.value:ClearAllPoints()
+      if name then c.value:SetPoint("LEFT", c.icon, "RIGHT", 5, 0) else c.value:SetPoint("LEFT") end
       local vw = c.value:GetStringWidth() or 0
       if l.key == "spotName" and vw > 200 then
         vw = 200
         c.value:SetWidth(vw)
       end
-      w = max(vw, capW)
-      c.capRow:ClearAllPoints()
-      c.capRow:SetPoint("TOP", c.value, "BOTTOM", 0, -3)
-      h = (c.value:GetStringHeight() or 12) + 3 + 12
+      local rowW = vw + (name and isize + 5 or 0)
+      local vh = c.value:GetStringHeight() or 12
+      c.row:SetSize(rowW, max(vh, isize))
+      -- the small caption under the row: optional (settings), the name is on hover anyway
+      local capOn = hudSettings().captions == true
+      c.cap:SetShown(capOn)
+      c.cap:SetText(info and info.short or "")
+      w = max(rowW, capOn and (c.cap:GetStringWidth() or 0) or 0)
+      h = max(vh, isize) + (capOn and (3 + 11) or 0)
       -- the level part: a thin bar to the next level under the caption
       local showBar = l.key == "level"
       c.bar:SetShown(showBar)
@@ -2436,7 +2475,7 @@ function Bar.draw(lines)
         local xp, xpMax = UnitXP("player") or 0, UnitXPMax("player") or 0
         local pct = xpMax > 0 and min(1, xp / xpMax) or 0
         c.barBg:ClearAllPoints()
-        c.barBg:SetPoint("TOP", c.capRow, "BOTTOM", 0, -4)
+        c.barBg:SetPoint("TOP", c.cap:IsShown() and c.cap or c.row, "BOTTOM", 0, -4)
         c.barBg:SetWidth(w)
         c.barBg:SetColorTexture(0, 0, 0, 0.55)
         c.bar:ClearAllPoints()
@@ -2874,7 +2913,7 @@ local function showOptions()
 
   -- collapsible sections, all closed at first
   local function pct(v) return v .. "%" end
-  local tracker = win:Section("tracker", "Bonanza bar", 180, "hourglass")
+  local tracker = win:Section("tracker", "Bonanza bar", 204, "hourglass")
   tracker:Check(L, -8, "Show the bar", "The bar with your farm spot, gold and XP per hour, level and buttons. Saved per character. Also /bz.",
     function() local st = store().hud; return not (st and st.shown == false) end, function(v) hudShow(v) end)
   tracker:Check(L, -32, "Lock position", "The bar cannot be dragged, and clicks go through it to the game (its buttons still work).",
@@ -2885,6 +2924,8 @@ local function showOptions()
     function() return t.layout end, function(v) t.layout = v; hudApplyLook() end, "Side by side as a bar, or stacked like the old tracker.")
   tracker:Dropdown(L, -130, "Text alignment (list)", 150, { { "LEFT", "Left" }, { "CENTER", "Centre" }, { "RIGHT", "Right" } },
     function() return t.align end, function(v) t.align = v; hudApplyLook() end, "Alignment of the text in the list layout.")
+  tracker:Check(L, -176, "Captions", "A small caption under each value. Off: symbols and numbers only, the name on hover.",
+    function() return t.captions == true end, function(v) t.captions = v or nil; hudUpdate() end)
   local resetPos = tracker:Button("Reset position", 130, function() hudResetPosition() end,
     "Puts the bar back to its starting place at the top centre. The game's Edit Mode moves it too.", "target")
   resetPos:SetPoint("TOPLEFT", R, -134)
