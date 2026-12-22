@@ -636,7 +636,7 @@ local function wireCard(frame)
   end)
   frame:SetScript("OnEnter", cardTooltip)
   frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  frame:SetScript("OnShow", function() cfg.closed = nil refreshCard() end)
+  frame:SetScript("OnShow", function() cfg.cardOn = true refreshCard() end)
   frame:SetScript("OnHide", function() GameTooltip:Hide() end)
   local tick, angle = 0, 0
   frame:SetScript("OnUpdate", function(self, dt)
@@ -1224,12 +1224,13 @@ function FarmUI.Toggle(tab)
   local cfg = Farm.db().settings
   if mini:IsShown() then
     mini:Hide()
-    cfg.closed = true
+    cfg.cardOn = nil
   else
-    cfg.closed = nil
     mini:Show()
   end
 end
+
+function FarmUI.CardShown() return mini ~= nil and mini:IsShown() end
 
 -- The game's Edit Mode moves the bar (Bonanza.lua); the card is dragged directly.
 function FarmUI.SetEditMode() end
@@ -1249,7 +1250,8 @@ loginFrame:SetScript("OnEvent", function()
   local cfg = Farm.db().settings
   local function open()
     if not ready() then return end
-    if not cfg.closed then mini:Show() end
+    -- the card only when switched on (since 2.0 the Bonanza bar is the default)
+    if cfg.cardOn then mini:Show() end
     if cfg.spotsOpen then FarmUI.ToggleSpots() end
     if cfg.lootOpen then FarmUI.ToggleLoot() end
   end

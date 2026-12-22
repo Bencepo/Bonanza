@@ -2898,6 +2898,9 @@ local function showOptions()
       function() return Farm.Setting("cardShape", "round") end,
       function(v) Farm.SetSetting("cardShape", v) if FarmUI.useShape then FarmUI.useShape(v) end end,
       "The small farm card. Both radars show the same rings; Simple is a small panel with the two values.")
+    card:Check(R, -14, "Show the card", "The small card in addition to the Bonanza bar. Off by default. Also /bz card.",
+      function() return FarmUI.CardShown and FarmUI.CardShown() end,
+      function(v) if (FarmUI.CardShown() and true or false) ~= (v and true or false) then FarmUI.Toggle() end end)
     card:Check(L, -58, "Glow", "The soft glow around the radar card.", on("cardGlow"), set("cardGlow"))
     card:Check(R, -58, "Radar beam", "The beam that turns while the session runs.", on("cardBeam"), set("cardBeam"))
     card:Check(L, -82, "Gold ring", "The outer ring: gold per hour.", on("cardGoldRing"), set("cardGoldRing"))
