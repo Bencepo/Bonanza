@@ -37,7 +37,7 @@
 -- addons' own frames in the game the same look: UI:Theme, UI:Skin, UI:SkinIcon, UI:TitleFont,
 -- UI:Art, UI:Gloss; UI:StyleChoices(true) adds "Blizzard (game look)" for addons with own frames.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 16)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 17)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -820,12 +820,13 @@ local function sectionStore(win)
 end
 
 -- Places the headings and open sections one below the other and sizes the window to fit.
--- A section whose controls all sit in the left column is centred as one block (minor 16); with
--- controls in a second column it stays as laid out. Measured on screen, so it runs a frame later.
+-- A section's controls are centred from top to bottom, and also from left to right when they all
+-- sit in the left column (minors 16, 17); with a second column they keep their sides.
+-- Measured on screen, so it runs a frame later.
 local function centreSection(sec)
 	if not (sec:IsShown() and sec:GetLeft() and sec:GetWidth() > 0) then return end
-	local w, left = sec:GetWidth(), sec:GetLeft()
-	local anchored = {}
+	local w, left, top, bottom = sec:GetWidth(), sec:GetLeft(), sec:GetTop(), sec:GetBottom()
+	local anchored, twoCols = {}, false
 	local function take(...)
 		for i = 1, select("#", ...) do
 			local o = select(i, ...)
@@ -833,21 +834,22 @@ local function centreSection(sec)
 				local p, rel, rp, x = o:GetPoint(1)
 				if rel == sec and p == "TOPLEFT" and rp == "TOPLEFT" then
 					if o.bencepoX == nil then o.bencepoX = x or 0 end
-					if o.bencepoX > w * 0.4 then return false end
+					if o.bencepoX > w * 0.4 then twoCols = true end
 					anchored[#anchored + 1] = o
 				end
 			end
 		end
-		return true
 	end
-	if not (take(sec:GetChildren()) and take(sec:GetRegions())) or #anchored == 0 then return end
-	local minL, maxR
+	take(sec:GetChildren())
+	take(sec:GetRegions())
+	if #anchored == 0 then return end
+	local minL, maxR, minB, maxT
 	local function measure(o)
 		if o.IsShown and not o:IsShown() then return end
-		local l, r = o:GetLeft(), o:GetRight()
-		if l and r and r > l then
-			minL = math.min(minL or l, l)
-			maxR = math.max(maxR or r, r)
+		local l, r, t, b = o:GetLeft(), o:GetRight(), o:GetTop(), o:GetBottom()
+		if l and r and t and b and r > l then
+			minL, maxR = math.min(minL or l, l), math.max(maxR or r, r)
+			minB, maxT = math.min(minB or b, b), math.max(maxT or t, t)
 		end
 	end
 	local function walk(f, depth)
@@ -862,12 +864,16 @@ local function centreSection(sec)
 	walk(sec, 1)
 	for _, r in ipairs({ sec:GetRegions() }) do measure(r) end
 	if not minL then return end
-	local delta = math.floor(left + (w - (maxR - minL)) / 2 - minL + 0.5)
-	if math.abs(delta) < 2 then return end
+	local dx = twoCols and 0 or math.floor(left + (w - (maxR - minL)) / 2 - minL + 0.5)
+	local dy = 0
+	if top and bottom then dy = math.floor((top + bottom) / 2 - (maxT + minB) / 2 + 0.5) end
+	if math.abs(dx) < 2 then dx = 0 end
+	if math.abs(dy) < 2 then dy = 0 end
+	if dx == 0 and dy == 0 then return end
 	for _, o in ipairs(anchored) do
 		local p, rel, rp, x, y = o:GetPoint(1)
 		o:ClearAllPoints()
-		o:SetPoint(p, rel, rp, (x or 0) + delta, y)
+		o:SetPoint(p, rel, rp, (x or 0) + dx, (y or 0) + dy)
 	end
 end
 

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Settings: a section with its options in one column shows them centred; sections with two columns stay as they are.
+- Settings: the options of a section are centred from top to bottom; with one column also from left to right.
 - Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed).
 - Small card shapes: Radar, round; Radar, square (the same radar with rounded corners); Simple (the small panel).
 - The farm window's settings moved into the Bonanza menu (new section Farming): the farm window keeps Session and Spots, and a gear in its header opens the menu. The small card shows a gear while the mouse is over it.
