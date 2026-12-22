@@ -2284,16 +2284,74 @@ function Bar.refreshControls()
   f.play:Look(f.play:IsMouseOver())
 end
 
--- Side by side: per part its value (in the part's size) over a small caption, thin lines between.
+-- Side by side, centred on the bar's anchor: the logo, then per part its value (in the part's
+-- size) over a symbol and a small caption, both centred, thin fading lines between the parts.
+Bar.ART = "Interface\\AddOns\\Bonanza\\Libs\\BencepoUI\\art\\"
+Bar.ICON = { -- symbol and its colour per part (nil: the muted colour)
+  spotName = { "map" }, gold = { "coin", { 0.929, 0.737, 0.349 } }, xp = { "star", { 0.663, 0.545, 1 } },
+  level = { "levelup", { 0.663, 0.545, 1 } }, next = { "hourglass" }, kills = { "skull" }, timer = { "clock" },
+  onLevel = { "clock" }, session = { "play" }, pace = { "chart" }, cap = { "star" }, farm = { "coin" }, spot = { "flame" },
+}
+
+function Bar.logo()
+  if hud.logo then return hud.logo end
+  local f = CreateFrame("Button", nil, hud)
+  f:SetSize(30, 30)
+  local T = hud.T
+  local a = T and T.accent or { 0.498, 0.749, 0.247 }
+  f.glow = f:CreateTexture(nil, "BACKGROUND")
+  f.glow:SetTexture(Bar.ART .. "glow")
+  f.glow:SetBlendMode("ADD")
+  f.glow:SetSize(64, 64)
+  f.glow:SetPoint("CENTER")
+  f.glow:SetVertexColor(a[1], a[2], a[3], 0.35)
+  f.icon = f:CreateTexture(nil, "ARTWORK")
+  f.icon:SetTexture("Interface\\AddOns\\Bonanza\\Icons\\minimap")
+  f.icon:SetAllPoints()
+  f.ring = f:CreateTexture(nil, "OVERLAY")
+  f.ring:SetTexture(Bar.ART .. "ring")
+  f.ring:SetAllPoints()
+  local line = T and T.line or { 0.3, 0.3, 0.3 }
+  f.ring:SetVertexColor(line[1], line[2], line[3], 1)
+  f:SetScript("OnClick", function() if ns.FarmUI then ns.FarmUI.OpenMenu() end end)
+  f:SetScript("OnEnter", function(self)
+    self.ring:SetVertexColor(a[1], a[2], a[3], 1)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Bonanza")
+    GameTooltip:AddLine("Click: settings. Drag the bar to move it; the game's Edit Mode moves it too.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  f:SetScript("OnLeave", function(self)
+    self.ring:SetVertexColor(line[1], line[2], line[3], 1)
+    GameTooltip:Hide()
+  end)
+  f:RegisterForDrag("LeftButton")
+  -- dragging the logo drags the bar (the bar's own drag scripts keep its place)
+  f:SetScript("OnDragStart", function()
+    local fn = hud:GetScript("OnDragStart")
+    if fn and not hudSettings().locked then fn(hud) end
+  end)
+  f:SetScript("OnDragStop", function()
+    local fn = hud:GetScript("OnDragStop")
+    if fn then fn(hud) end
+  end)
+  hud.logo = f
+  return f
+end
+
 function Bar.draw(lines)
   hud.cells = hud.cells or {}
   for _, fs in ipairs(hud.rows) do fs:Hide() end
   hud.rowCount = 0
   local font = hud.font
-  local x, height = 10, 0
   local T = hud.T
   local muted = T and T.muted or { 0.6, 0.6, 0.6 }
   local line = T and T.line or { 0.3, 0.3, 0.3 }
+  local logo = Bar.logo()
+  logo:ClearAllPoints()
+  logo:SetPoint("LEFT", hud, "LEFT", 10, 0)
+  logo:Show()
+  local x, height = 10 + 30 + 18, 30
   local n = 0
   for i, l in ipairs(lines) do
     n = i
@@ -2301,59 +2359,96 @@ function Bar.draw(lines)
     if not c then
       c = CreateFrame("Frame", nil, hud)
       c.value = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-      c.value:SetPoint("TOPLEFT", 0, 0)
+      c.value:SetPoint("TOP", c, "TOP", 0, 0)
+      c.value:SetJustifyH("CENTER")
       c.value:SetWordWrap(false)
-      c.cap = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-      c.cap:SetPoint("TOPLEFT", c.value, "BOTTOMLEFT", 0, -3)
+      c.capRow = CreateFrame("Frame", nil, c)
+      c.capRow:SetHeight(12)
+      c.icon = c.capRow:CreateTexture(nil, "ARTWORK")
+      c.icon:SetSize(10, 10)
+      c.icon:SetPoint("LEFT")
+      c.cap = c.capRow:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+      c.cap:SetPoint("LEFT", c.icon, "RIGHT", 4, 0)
       c.sep = hud:CreateTexture(nil, "ARTWORK")
       c.sep:SetWidth(1)
+      c.sep:SetTexture("Interface\\Buttons\\WHITE8x8")
       c.bar = c:CreateTexture(nil, "ARTWORK")
       c.bar:SetHeight(3)
       c.barBg = c:CreateTexture(nil, "BORDER")
       c.barBg:SetHeight(3)
       hud.cells[i] = c
     end
-    c.sep:SetColorTexture(line[1], line[2], line[3], 1)
+    -- the line between two parts fades out to both ends
+    if c.sep.SetGradient and CreateColor then
+      pcall(c.sep.SetGradient, c.sep, "VERTICAL", CreateColor(line[1], line[2], line[3], 0.2), CreateColor(line[1], line[2], line[3], 1))
+    else
+      c.sep:SetVertexColor(line[1], line[2], line[3], 1)
+    end
     c.cap:SetTextColor(muted[1], muted[2], muted[3])
     local w, h
     if l.key == "controls" then
       c.value:Hide()
-      c.cap:Hide()
+      c.capRow:Hide()
       c.bar:Hide()
       c.barBg:Hide()
       local ctl = Bar.controls()
       ctl:ClearAllPoints()
-      ctl:SetPoint("LEFT", c, "LEFT", 0, 0)
+      ctl:SetPoint("CENTER", c, "CENTER", 0, 0)
       ctl:Show()
       w, h = ctl:GetWidth(), 30
     else
       c.value:Show()
-      c.cap:Show()
-      local size = lineSize(l.key) + 2
+      c.capRow:Show()
+      local size = lineSize(l.key) + 3
       if font then c.value:SetFont(font, size, hud.fontFlags) end
+      c.value:SetWidth(0)
       c.value:SetText(l.value or l.text)
       local info = HUD_INFO[l.key]
       c.cap:SetText(info and info.short or "")
-      w = max(c.value:GetStringWidth() or 0, c.cap:GetStringWidth() or 0)
-      if l.key == "spotName" then w = min(w, 190) c.value:SetWidth(w) else c.value:SetWidth(0) end
-      h = (c.value:GetStringHeight() or 12) + 3 + (c.cap:GetStringHeight() or 9)
+      -- symbol and caption as one centred row under the value
+      local ic = Bar.ICON[l.key]
+      local col = ic and ic[2] or muted
+      if l.key == "timer" and ns.Farm and ns.Farm.Running() then col = { 0.373, 0.827, 0.604 } end
+      c.icon:SetShown(ic ~= nil)
+      if ic then
+        c.icon:SetTexture(Bar.ART .. ic[1])
+        c.icon:SetVertexColor(col[1], col[2], col[3], 1)
+      end
+      local capW = (c.cap:GetStringWidth() or 0) + (ic and 14 or 0)
+      c.cap:ClearAllPoints()
+      if ic then c.cap:SetPoint("LEFT", c.icon, "RIGHT", 4, 0) else c.cap:SetPoint("LEFT") end
+      c.capRow:SetWidth(capW)
+      local vw = c.value:GetStringWidth() or 0
+      if l.key == "spotName" and vw > 200 then
+        vw = 200
+        c.value:SetWidth(vw)
+      end
+      w = max(vw, capW)
+      c.capRow:ClearAllPoints()
+      c.capRow:SetPoint("TOP", c.value, "BOTTOM", 0, -3)
+      h = (c.value:GetStringHeight() or 12) + 3 + 12
       -- the level part: a thin bar to the next level under the caption
       local showBar = l.key == "level"
       c.bar:SetShown(showBar)
       c.barBg:SetShown(showBar)
       if showBar then
-        w = max(w, 70)
+        w = max(w, 72)
         local xp, xpMax = UnitXP("player") or 0, UnitXPMax("player") or 0
         local pct = xpMax > 0 and min(1, xp / xpMax) or 0
         c.barBg:ClearAllPoints()
-        c.barBg:SetPoint("TOPLEFT", c.cap, "BOTTOMLEFT", 0, -3)
+        c.barBg:SetPoint("TOP", c.capRow, "BOTTOM", 0, -4)
         c.barBg:SetWidth(w)
-        c.barBg:SetColorTexture(0, 0, 0, 0.5)
+        c.barBg:SetColorTexture(0, 0, 0, 0.55)
         c.bar:ClearAllPoints()
         c.bar:SetPoint("LEFT", c.barBg, "LEFT")
         c.bar:SetWidth(max(1, w * pct))
-        c.bar:SetColorTexture(0.663, 0.545, 1, 1)
-        h = h + 6
+        if c.bar.SetGradient and CreateColor then
+          c.bar:SetTexture("Interface\\Buttons\\WHITE8x8")
+          pcall(c.bar.SetGradient, c.bar, "HORIZONTAL", CreateColor(0.478, 0.373, 0.878, 1), CreateColor(0.663, 0.545, 1, 1))
+        else
+          c.bar:SetColorTexture(0.663, 0.545, 1, 1)
+        end
+        h = h + 7
       end
     end
     c:SetSize(w, h)
@@ -2361,10 +2456,10 @@ function Bar.draw(lines)
     c:SetPoint("LEFT", hud, "LEFT", x, 0)
     c:Show()
     c.sep:ClearAllPoints()
-    c.sep:SetPoint("TOP", hud, "TOPLEFT", x - 8, -8)
-    c.sep:SetPoint("BOTTOM", hud, "BOTTOMLEFT", x - 8, 8)
-    c.sep:SetShown(i > 1)
-    x = x + w + 16
+    c.sep:SetPoint("TOP", hud, "TOPLEFT", x - 10, -9)
+    c.sep:SetPoint("BOTTOM", hud, "BOTTOMLEFT", x - 10, 9)
+    c.sep:Show()
+    x = x + w + 20
     height = max(height, h)
   end
   for i = n + 1, #hud.cells do
@@ -2372,7 +2467,7 @@ function Bar.draw(lines)
     hud.cells[i].sep:Hide()
   end
   if hud.controls and not hud.controlsInBar then hud.controls:Hide() end
-  hud:SetSize(x - 6, height + 16)
+  hud:SetSize(x - 8, height + 20)
   hud.isBar = true
 end
 
@@ -2393,6 +2488,7 @@ hudUpdate = function()
     return
   end
   -- the list: one text per part; the buttons as a row at the bottom
+  if hud.logo then hud.logo:Hide() end
   if hud.isBar then
     hud.isBar = nil
     for _, c in ipairs(hud.cells or {}) do c:Hide() c.sep:Hide() end
@@ -2644,7 +2740,7 @@ local function hudCreate()
   if hud then return hud end
   local win = CreateFrame("Frame", "BonanzaTracker", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
   win:SetSize(230, 80)
-  win:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -220, -200)
+  win:SetPoint("TOP", UIParent, "TOP", 0, -40)
   win:SetFrameStrata("MEDIUM")
   win:SetClampedToScreen(true)
   win:SetMovable(true)
@@ -2739,7 +2835,7 @@ local function hudResetPosition()
   st.hud.point, st.hud.rel, st.hud.x, st.hud.y = nil, nil, nil, nil
   if hud then
     hud:ClearAllPoints()
-    hud:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -220, -200)
+    hud:SetPoint("TOP", UIParent, "TOP", 0, -40)
   end
 end
 
@@ -2790,7 +2886,7 @@ local function showOptions()
   tracker:Dropdown(L, -130, "Text alignment (list)", 150, { { "LEFT", "Left" }, { "CENTER", "Centre" }, { "RIGHT", "Right" } },
     function() return t.align end, function(v) t.align = v; hudApplyLook() end, "Alignment of the text in the list layout.")
   local resetPos = tracker:Button("Reset position", 130, function() hudResetPosition() end,
-    "Puts the bar back to its starting place. The game's Edit Mode moves it too.", "target")
+    "Puts the bar back to its starting place at the top centre. The game's Edit Mode moves it too.", "target")
   resetPos:SetPoint("TOPLEFT", R, -134)
   tracker:Slider(R, -8, "Size", 50, 200, 10, function() return floor(t.scale * 100 + 0.5) end,
     function(v) t.scale = v / 100; hudApplyLook() end, "Scale of the bar.", 150, pct)
