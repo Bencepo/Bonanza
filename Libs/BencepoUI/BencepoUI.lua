@@ -37,7 +37,7 @@
 -- addons' own frames in the game the same look: UI:Theme, UI:Skin, UI:SkinIcon, UI:TitleFont,
 -- UI:Art, UI:Gloss; UI:StyleChoices(true) adds "Blizzard (game look)" for addons with own frames.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 14)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 15)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -510,6 +510,30 @@ function Window:Text(x, y, text, width)
 	return fs
 end
 
+-- A switch or checkbox label never runs past its section (minor 15): it gets the smaller font
+-- when that fits, otherwise it wraps onto a second line. Measured once the section has a width.
+local function fitLabel(host, b, fs, x)
+	local done = false
+	local function fit()
+		if done then return end
+		local w = host:GetWidth() or 0
+		if w <= 0 then return end
+		done = true
+		local room = w - x - (b:GetWidth() or 16) - 16
+		if room <= 40 or fs:GetStringWidth() <= room then return end
+		fs:SetFontObject("GameFontHighlightSmall")
+		if fs:GetStringWidth() > room then
+			fs:SetWidth(room)
+			fs:SetJustifyH("LEFT")
+			fs:SetWordWrap(true)
+		end
+		b:SetHitRectInsets(0, -(math.min(fs:GetStringWidth(), room) + 10), -3, -3)
+	end
+	host:HookScript("OnSizeChanged", fit)
+	host:HookScript("OnShow", fit)
+	fit()
+end
+
 function Window:Check(x, y, label, tip, get, set)
 	local T, art = self.T, artOf(self)
 	if art then -- crest windows: a switch, accent track and dark knob when on
@@ -524,6 +548,7 @@ function Window:Check(x, y, label, tip, get, set)
 		fs:SetText(label)
 		b.label = b.label or fs
 		b:SetHitRectInsets(0, -(fs:GetStringWidth() + 10), -3, -3)
+		fitLabel(self, b, fs, x)
 		local hover = false
 		local function paint()
 			local on = get() and true or false
@@ -560,6 +585,7 @@ function Window:Check(x, y, label, tip, get, set)
 	fs:SetText(label)
 	b.label = fs
 	b:SetHitRectInsets(0, -(fs:GetStringWidth() + 10), -3, -3)
+	fitLabel(self, b, fs, x)
 	b:SetScript("OnClick", function() changed(self, set, not get()) end)
 	b:SetScript("OnEnter", function() b:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end)
 	b:SetScript("OnLeave", function() b:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
@@ -590,7 +616,15 @@ function Window:Slider(x, y, label, minV, maxV, step, get, set, tip, width, form
 	s:SetHitRectInsets(-4, -4, -6, -6)
 	local val = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	val:SetPoint("LEFT", s, "RIGHT", 10, 0)
-	local function show(v) val:SetText(format and format(v) or tostring(v)) end
+	-- the bar gets shorter when bar and value would run past the section (minor 15)
+	local function room()
+		local w = self:GetWidth() or 0
+		if w <= 0 then return end
+		local need = (width or 170) + 10 + val:GetStringWidth() + 8
+		local free = w - x
+		s:SetWidth(need > free and math.max(60, free - 18 - val:GetStringWidth()) or (width or 170))
+	end
+	local function show(v) val:SetText(format and format(v) or tostring(v)) room() end
 	local syncing = false
 	s:SetScript("OnValueChanged", function(_, v)
 		v = math.floor((v - minV) / step + 0.5) * step + minV

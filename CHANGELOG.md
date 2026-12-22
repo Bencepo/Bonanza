@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed).
 - Small card shapes: Radar, round; Radar, square (the same radar with rounded corners); Simple (the small panel).
 - The farm window's settings moved into the Bonanza menu (new section Farming): the farm window keeps Session and Spots, and a gear in its header opens the menu. The small card shows a gear while the mouse is over it.
 - The round card has a pre-drawn face (bevelled gold rim, grooves for the rings, tick marks) and smooth rings with round ends and a soft glow.
