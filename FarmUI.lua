@@ -893,11 +893,13 @@ local function buildOptions(page)
     function() return Farm.Setting("announce", true) end, function(v) Farm.SetSetting("announce", v) end)
   win.Check(page, 12, -52, "Spots of all levels", "The Spots tab shows every spot, not only those for your level.",
     function() return cfg.spotsAll == true end, function(v) cfg.spotsAll = v end)
-  win.Slider(page, 12, -76, "Hyperspawn up to", 15, 120, 5, function() return Farm.Setting("hyperSec", Farm.HYPER_SEC) end,
+  win.Check(page, 12, -74, "Start on kill or loot", "The session starts by itself with the first kill, loot or XP, so you never need to press Start.",
+    function() return Farm.Setting("autoStart", true) end, function(v) Farm.SetSetting("autoStart", v) end)
+  win.Slider(page, 12, -98, "Hyperspawn up to", 15, 120, 5, function() return Farm.Setting("hyperSec", Farm.HYPER_SEC) end,
     function(v) Farm.SetSetting("hyperSec", v) end,
     "A spot counts as a hyperspawn when its median respawn is at most this long (3 samples or more).", 150,
     function(v) return v .. " s" end)
-  win.Dropdown(page, 12, -108, "Value items at", 150, { { "ah", "Auction, else vendor" }, { "vendor", "Vendor price" } },
+  win.Dropdown(page, 12, -130, "Value items at", 150, { { "ah", "Auction, else vendor" }, { "vendor", "Vendor price" } },
     function() return Farm.Setting("valueAt", "ah") end, function(v) Farm.SetSetting("valueAt", v) end,
     "Auction prices come from Auctionator or VendorFloor. Gear and bound items count at the vendor price.")
   page.refresh = function()

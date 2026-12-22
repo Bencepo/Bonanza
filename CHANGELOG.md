@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New: the session starts by itself with the first kill, loot, coins or XP from a kill (Options > "Start on kill or loot", on by default).
+- Fix: respawns and kills from nameplates stopped in combat with a Lua error (Forever hides the creature type there); hidden values are no longer compared.
 - The compact card is smaller (220 × 62): logo, spot and level centred on top, gold and XP per hour each centred in its half; the zone is in the tooltip.
 - More symbols, less text: gold per hour with the gold coin and the amount in gold and silver coins, XP per hour with a star; Kills/h, Next level and Total as symbols with the name on hover; Start/Stop, Reset, Loot and Mobs with symbols. Logo and name centred at the top of the farm window and the export window.
 - Compact by default: a small card with the spot, gold per hour and XP per hour. Hover shows kills per hour, time to the next level, total and session time; a click opens the full window, right-click starts or stops the session, drag moves it. The chevron in the full window goes back to the card.

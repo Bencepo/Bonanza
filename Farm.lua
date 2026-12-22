@@ -214,6 +214,14 @@ function Farm.StopSession()
   changed()
 end
 
+-- A kill, loot, coins or XP from a kill start the session by themselves (setting "autoStart",
+-- on by default), so nothing is lost when Start was not pressed.
+local function autoStart()
+  if running() or Farm.Setting("autoStart", true) == false then return end
+  Farm.StartSession()
+end
+Farm.autoStart = autoStart
+
 -- A new, empty session; it runs at once when the old one was running.
 function Farm.ResetSession()
   db().sessions[charKey()] = newSession(running())
@@ -352,6 +360,7 @@ end
 
 local lastKill -- { npcID, time }: XP right after a kill goes to that mob
 local function addKill(npcID, name, level)
+  autoStart()
   local s = session()
   if s.running then
     s.kills = (s.kills or 0) + 1
@@ -396,6 +405,7 @@ local lootUntil = 0
 local recentSlots = {} -- itemID -> count counted from slots in the last seconds (for the chat check)
 
 local function addItem(id, count)
+  autoStart()
   local s = session()
   if s.running then s.items[id] = (s.items[id] or 0) + count end
   local spot = spotRec(currentSpotKey())
@@ -456,6 +466,7 @@ local function onMoney()
   lootMoney = m
   if not lootOpen and clock() > lootUntil then return end
   if gained <= 0 then return end
+  autoStart()
   local s = session()
   if s.running then s.copper = (s.copper or 0) + gained end
   local spot = spotRec(currentSpotKey())
@@ -524,6 +535,7 @@ local function onXP()
     gained = gained - q
     if gained <= 0 then return end
   end
+  autoStart()
   local s = session()
   if s.running then
     s.xp = (s.xp or 0) + gained
@@ -544,10 +556,16 @@ local seen = {}     -- guid -> true: mobs already seen alive (a respawn is a new
 local seenN = 0
 local deaths = {}   -- spot key -> npcID -> list of death times not paired with a respawn yet
 
+-- Forever hides some unit values (secret values, e.g. the creature type in combat): they are
+-- never compared. A hidden creature type counts as a foe.
 local function isFoe(unit)
-  if not UnitCanAttack or not UnitCanAttack("player", unit) then return false end
-  if UnitIsPlayer and UnitIsPlayer(unit) then return false end
+  if not UnitCanAttack then return false end
+  local can = UnitCanAttack("player", unit)
+  if isSecret(can) or not can then return false end
+  local isPlayer = UnitIsPlayer and UnitIsPlayer(unit)
+  if not isSecret(isPlayer) and isPlayer then return false end
   local ct = UnitCreatureType and UnitCreatureType(unit)
+  if ct == nil or isSecret(ct) then return true end
   if ct == "Critter" or ct == "Non-combat Pet" or ct == "Totem" then return false end
   return true
 end
@@ -629,7 +647,8 @@ local function onPlateAdded(unit)
     m.min = min(m.min or level, level)
     m.max = max(m.max or level, level)
   end
-  if UnitIsDead(unit) then return end
+  local dead = UnitIsDead(unit)
+  if isSecret(dead) or dead then return end
   if not rememberSeen(guid) then return end
   local serverNow = GetServerTime and GetServerTime() or now()
   local born = spawnTime(spawnUID, serverNow)

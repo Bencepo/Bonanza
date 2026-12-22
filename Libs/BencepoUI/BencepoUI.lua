@@ -25,6 +25,8 @@
 -- Sections stack below the title in the order made; a click on a heading opens or closes it and
 -- the window follows in height. Open/closed is kept in opts.db[opts.sectionKey or "uiSections"].
 
+-- Minor 14: UI:SkinCloseButton (a game close button in the round look, its click stays the
+-- game's own: closing panels from addon code taints them), tab skins kept outside the game's frames.
 -- Minor 13: UI:SkinAHTabs / UI:UnskinAHTabs (the auction house tabs in the logo look).
 -- Minor 12: compact header centred, buttons with an icon (5th argument), UI:Coins (money with
 -- coin icons), more icons (pause, stop, grid, skull, levelup, scan, infinity).
@@ -35,7 +37,7 @@
 -- addons' own frames in the game the same look: UI:Theme, UI:Skin, UI:SkinIcon, UI:TitleFont,
 -- UI:Art, UI:Gloss; UI:StyleChoices(true) adds "Blizzard (game look)" for addons with own frames.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 13)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 14)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -1094,6 +1096,7 @@ end
 -- addon's own window covers the auction house (minor 13): flat panels with a thin line, the
 -- addon's own tab in its accent colour. UI:UnskinAHTabs puts the game's look back.
 local tabAlpha, tabSkinned = {}, {}
+local tabSkins = setmetatable({}, { __mode = "k" }) -- tab -> our textures (no field on the game's frames)
 local function ahTabs()
 	local list = {}
 	for _, t in ipairs(AuctionHouseFrame and AuctionHouseFrame.Tabs or {}) do list[#list + 1] = t end
@@ -1105,7 +1108,7 @@ end
 function UI:SkinAHTabs(T, ownTab)
 	UI.ahTabOwner = ownTab or true
 	for _, tab in ipairs(ahTabs()) do
-		local sk = tab.bencepoSkin
+		local sk = tabSkins[tab]
 		if not sk then
 			sk = {}
 			local function tex(sub)
@@ -1135,7 +1138,7 @@ function UI:SkinAHTabs(T, ownTab)
 			sk.right:SetWidth(1)
 			sk.own = {}
 			for _, t in ipairs(sk) do sk.own[t] = true end
-			tab.bencepoSkin = sk
+			tabSkins[tab] = sk
 		end
 		for _, r in ipairs({ tab:GetRegions() }) do
 			if r.GetObjectType and r:GetObjectType() == "Texture" and not sk.own[r] then
@@ -1158,7 +1161,64 @@ function UI:UnskinAHTabs(ownTab)
 	for r, a in pairs(tabAlpha) do r:SetAlpha(a) end
 	wipe(tabAlpha)
 	for tab in pairs(tabSkinned) do
-		for _, t in ipairs(tab.bencepoSkin or {}) do t:Hide() end
+		for _, t in ipairs(tabSkins[tab] or {}) do t:Hide() end
 	end
 	wipe(tabSkinned)
+end
+
+-- A close button of the game (e.g. the auction house's) in the round look of the menus (minor 14).
+-- Only its textures change: the click stays the game's own, as closing a panel from addon code
+-- taints it (blocked actions on Esc, errors with secret values). UI:UnskinCloseButton undoes it.
+local closeSkins = setmetatable({}, { __mode = "k" })
+function UI:SkinCloseButton(button, T, art, size)
+	if not button then return end
+	size = size or 28
+	local sk = closeSkins[button]
+	if not sk then
+		sk = { alpha = {} }
+		local f = CreateFrame("Frame", nil, button)
+		f:SetSize(size, size)
+		f:SetPoint("CENTER")
+		f:SetFrameLevel(button:GetFrameLevel() + 1)
+		f:EnableMouse(false)
+		artTex(f, art, "circle", "BACKGROUND", size, T.well)
+		sk.ring = artTex(f, art, "ring", "BORDER", size, T.line)
+		sk.ring:SetPoint("CENTER")
+		sk.icon = artTex(f, art, "close", "ARTWORK", math.floor(size * 0.55), T.muted)
+		sk.icon:SetPoint("CENTER")
+		for _, r in ipairs({ f:GetRegions() }) do r:SetPoint("CENTER") end
+		sk.frame = f
+		button:HookScript("OnEnter", function()
+			if not sk.on then return end
+			sk.ring:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
+			sk.icon:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
+		end)
+		button:HookScript("OnLeave", function()
+			sk.ring:SetVertexColor(T.line[1], T.line[2], T.line[3], 1)
+			sk.icon:SetVertexColor(T.muted[1], T.muted[2], T.muted[3], 1)
+		end)
+		closeSkins[button] = sk
+	end
+	for _, t in ipairs({ button:GetNormalTexture(), button:GetPushedTexture(), button:GetHighlightTexture(), button:GetDisabledTexture() }) do
+		if t then
+			if sk.alpha[t] == nil then sk.alpha[t] = t:GetAlpha() end
+			t:SetAlpha(0)
+		end
+	end
+	for _, r in ipairs({ button:GetRegions() }) do
+		if r.GetObjectType and r:GetObjectType() == "Texture" then
+			if sk.alpha[r] == nil then sk.alpha[r] = r:GetAlpha() end
+			r:SetAlpha(0)
+		end
+	end
+	sk.on = true
+	sk.frame:Show()
+end
+function UI:UnskinCloseButton(button)
+	local sk = button and closeSkins[button]
+	if not sk then return end
+	for t, a in pairs(sk.alpha) do t:SetAlpha(a) end
+	wipe(sk.alpha)
+	sk.on = false
+	sk.frame:Hide()
 end
