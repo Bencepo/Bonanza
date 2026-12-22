@@ -9,6 +9,7 @@
     ".github"
   ],
   "diagnostics.globals": [
+    "ChatEdit_InsertLink",
     "BANK_CONTAINER",
     "CollapseFactionHeader",
     "ColorPickerFrame",
