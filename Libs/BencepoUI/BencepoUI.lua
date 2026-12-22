@@ -25,6 +25,8 @@
 -- Sections stack below the title in the order made; a click on a heading opens or closes it and
 -- the window follows in height. Open/closed is kept in opts.db[opts.sectionKey or "uiSections"].
 
+-- Minor 12: compact header centred, buttons with an icon (5th argument), UI:Coins (money with
+-- coin icons), more icons (pause, stop, grid, skull, levelup, scan, infinity).
 -- Minor 11: UI:RoundButton and UI:ArtTex for the addons' own windows.
 -- Minor 10: section titles centred, dropdowns stay inside the window (chevron in crest windows).
 -- Minor 9: no text is cut off (buttons, tiles and dropdowns grow or wrap to fit their text),
@@ -32,7 +34,7 @@
 -- addons' own frames in the game the same look: UI:Theme, UI:Skin, UI:SkinIcon, UI:TitleFont,
 -- UI:Art, UI:Gloss; UI:StyleChoices(true) adds "Blizzard (game look)" for addons with own frames.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 11)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 12)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -378,17 +380,19 @@ end
 function Window:CompactHeader(opts)
 	local T, art = self.T, self.art
 	local h = type(opts.compact) == "number" and opts.compact or 40
-	local glow = artTex(self, art, "glow", "BACKGROUND", 72, { T.accent[1], T.accent[2], T.accent[3], 0.25 })
-	glow:SetPoint("CENTER", self, "TOPLEFT", 24, -h / 2)
-	local logo = self:CreateTexture(nil, "ARTWORK")
-	logo:SetTexture(opts.logo or ("Interface\\AddOns\\" .. opts.addon .. "\\Icons\\logo"))
-	logo:SetSize(h - 14, h - 14)
-	logo:SetPoint("LEFT", self, "TOPLEFT", 10, -h / 2)
+	-- logo and name together in the middle (minor 12)
 	local title = self:CreateFontString(nil, "OVERLAY")
 	titleFont(title, art, 15)
-	title:SetPoint("LEFT", logo, "RIGHT", 8, 1)
 	title:SetTextColor(T.text[1], T.text[2], T.text[3])
 	title:SetText(opts.title or opts.addon)
+	local logoSize = h - 14
+	title:SetPoint("CENTER", self, "TOP", (logoSize + 8) / 2, -h / 2 + 1)
+	local logo = self:CreateTexture(nil, "ARTWORK")
+	logo:SetTexture(opts.logo or ("Interface\\AddOns\\" .. opts.addon .. "\\Icons\\logo"))
+	logo:SetSize(logoSize, logoSize)
+	logo:SetPoint("RIGHT", title, "LEFT", -8, -1)
+	local glow = artTex(self, art, "glow", "BACKGROUND", 72, { T.accent[1], T.accent[2], T.accent[3], 0.25 })
+	glow:SetPoint("CENTER", logo, "CENTER")
 	self.headTitle = title
 	local close = roundButton(self, "close", 22, CLOSE or "Close", nil, function() self:Hide() end)
 	close:SetPoint("RIGHT", self, "TOPRIGHT", -9, -h / 2)
@@ -609,17 +613,21 @@ function Window:Slider(x, y, label, minV, maxV, step, get, set, tip, width, form
 	return s
 end
 
-function Window:Button(text, width, onClick, tip)
+function Window:Button(text, width, onClick, tip, icon)
 	local T = self.T
 	local b = CreateFrame("Button", nil, self, "BackdropTemplate")
 	b:SetSize(width or 100, 22)
 	flat(b, T.panel, T.line)
 	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	fs:SetPoint("CENTER", 0, 0)
+	local art = artOf(self)
+	local ic = icon and art and artTex(b, art, icon, "ARTWORK", 14, T.accent)
+	fs:SetPoint("CENTER", ic and 9 or 0, 0)
+	if ic then ic:SetPoint("RIGHT", fs, "LEFT", -6, 0) end
+	b.icon = ic
 	b:SetFontString(fs)
 	b:SetText(text)
 	-- never cut the text: the button grows to fit it
-	local need = math.ceil((fs:GetStringWidth() or 0) + 16)
+	local need = math.ceil((fs:GetStringWidth() or 0) + 16 + (ic and 20 or 0))
 	if need > (width or 100) then b:SetWidth(need) end
 	b:SetScript("OnClick", function()
 		onClick()
@@ -1065,4 +1073,18 @@ end
 -- An icon from the art folder, tinted (minor 11): UI:ArtTex(frame, art, name, layer, size, rgba).
 function UI:ArtTex(frame, art, name, layer, size, color)
 	return artTex(frame, art, name, layer, size, color)
+end
+
+-- Money with the game's coin icons (minor 12): "12 [gold] 34 [silver]"; the two largest parts,
+-- copper only below one gold. size: icon size in pixels (default 0 = the text height).
+function UI:Coins(copper, size)
+	copper = math.floor(tonumber(copper) or 0)
+	local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+	local z = size or 0
+	local function coin(n, tex) return ("%d|TInterface\\MoneyFrame\\UI-%sIcon:%d:%d:2:0|t"):format(n, tex, z, z) end
+	local parts = {}
+	if g > 0 then parts[#parts + 1] = coin(g, "Gold") end
+	if s > 0 or (g > 0 and c > 0) then parts[#parts + 1] = coin(s, "Silver") end
+	if g == 0 and (c > 0 or s == 0) then parts[#parts + 1] = coin(c, "Copper") end
+	return table.concat(parts, " ")
 end

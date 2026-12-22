@@ -360,6 +360,8 @@ end
 
 local head = {}
 
+-- A large value with its symbol: the gold coin for gold, a violet star for XP; "per hour" small
+-- under the value, the full name on hover.
 local function heroCard(label, rgb, icon)
   local c = card(win, 44)
   local strip = c:CreateTexture(nil, "ARTWORK")
@@ -367,14 +369,36 @@ local function heroCard(label, rgb, icon)
   strip:SetPoint("BOTTOMLEFT", 1, 1)
   strip:SetWidth(2)
   strip:SetColorTexture(rgb[1], rgb[2], rgb[3], 1)
+  local glow = c:CreateTexture(nil, "BORDER")
+  glow:SetTexture(UI:Art("Bonanza") .. "glow")
+  glow:SetBlendMode("ADD")
+  glow:SetSize(56, 56)
+  glow:SetVertexColor(rgb[1], rgb[2], rgb[3], 0.25)
   local ic = c:CreateTexture(nil, "ARTWORK")
-  ic:SetTexture(UI:Art("Bonanza") .. icon)
-  ic:SetSize(12, 12)
-  ic:SetVertexColor(rgb[1], rgb[2], rgb[3], 1)
-  ic:SetPoint("TOPLEFT", 10, -7)
-  c.label = text(c, "GameFontDisableSmall", 26, -7, -6)
-  c.label:SetText(label)
-  c.value = text(c, "GameFontNormalLarge", 10, -22, -6)
+  if icon == "gold" then
+    ic:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon")
+  else
+    ic:SetTexture(UI:Art("Bonanza") .. icon)
+    ic:SetVertexColor(rgb[1], rgb[2], rgb[3], 1)
+  end
+  ic:SetSize(22, 22)
+  ic:SetPoint("LEFT", 12, 0)
+  glow:SetPoint("CENTER", ic, "CENTER")
+  c.value = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+  c.value:SetPoint("TOPLEFT", ic, "TOPRIGHT", 8, 3)
+  c.value:SetPoint("RIGHT", -6, 0)
+  c.value:SetJustifyH("LEFT")
+  c.value:SetWordWrap(false)
+  c.label = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  c.label:SetPoint("TOPLEFT", c.value, "BOTTOMLEFT", 0, -1)
+  c.label:SetText("per hour")
+  c:EnableMouse(true)
+  c:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine(label)
+    GameTooltip:Show()
+  end)
+  c:SetScript("OnLeave", function() GameTooltip:Hide() end)
   return c
 end
 
@@ -431,8 +455,8 @@ end
 local function buildHeader()
   head.badge = respawnIcon(win, 16)
   head.badge:SetPoint("RIGHT", win.headClose, "LEFT", -40, 0)
-  head.gold = heroCard("GOLD / HOUR", GOLD_RGB, "coin")
-  head.xp = heroCard("XP / HOUR", XP_RGB, "star")
+  head.gold = heroCard("Gold per hour: coins and loot at auction or vendor prices", GOLD_RGB, "gold")
+  head.xp = heroCard("XP per hour", XP_RGB, "star")
   head.caption = text(win, "GameFontDisableSmall", 12, -94, -12)
   layouts[#layouts + 1] = function(w)
     local cw = floor((w - 24 - 8) / 2)
@@ -448,8 +472,8 @@ end
 local function refreshHeader()
   local s = Farm.session()
   local r = Farm.Rates(s)
-  head.gold.value:SetText(r.gph and money(r.gph) or (MUTED .. "-|r"))
-  head.xp.value:SetText(r.xph and (VIOLET .. num(r.xph) .. "|r") or (MUTED .. "-|r"))
+  head.gold.value:SetText(r.gph and UI:Coins(r.gph, 14) or (MUTED .. "-|r"))
+  head.xp.value:SetText(r.xph and (VIOLET .. num(r.xph) .. " XP|r") or (MUTED .. "-|r"))
   local _, spot = Farm.CurrentSpot()
   local _, map, zone, sub = Farm.whereAmI()
   if (not zone or zone == "") and map and C_Map and C_Map.GetMapInfo then
@@ -495,8 +519,8 @@ local function refreshCard()
   local title, sub, spot = spotLine()
   mini.title:SetText(title)
   mini.sub:SetText(sub)
-  mini.gold.value:SetText(r.gph and money(r.gph, true) or (MUTED .. "-|r"))
-  mini.xp.value:SetText(r.xph and (VIOLET .. num(r.xph) .. "|r") or (MUTED .. "-|r"))
+  mini.gold.value:SetText(r.gph and UI:Coins(r.gph, 12) or (MUTED .. "-|r"))
+  mini.xp.value:SetText(r.xph and (VIOLET .. num(r.xph) .. " XP|r") or (MUTED .. "-|r"))
   mini.resp:Set(Farm.Respawn(spot))
   mini.run:SetShown(Farm.Running())
 end
@@ -522,7 +546,7 @@ end
 
 local function valueCard(parent, label, rgb)
   local c = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-  c:SetHeight(32)
+  c:SetHeight(36)
   c:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
   c:SetBackdropColor(THEME.panel[1], THEME.panel[2], THEME.panel[3], 1)
   c:SetBackdropBorderColor(THEME.line[1], THEME.line[2], THEME.line[3], 1)
@@ -531,12 +555,22 @@ local function valueCard(parent, label, rgb)
   strip:SetPoint("BOTTOMLEFT", 1, 1)
   strip:SetWidth(2)
   strip:SetColorTexture(rgb[1], rgb[2], rgb[3], 1)
-  c.label = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  c.label:SetPoint("TOPLEFT", 8, -4)
-  c.label:SetText(label)
+  -- symbol instead of a label: the gold coin or a violet star, "/h" small after the value
+  local ic = c:CreateTexture(nil, "ARTWORK")
+  if label == "gold" then
+    ic:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon")
+  else
+    ic:SetTexture(UI:Art("Bonanza") .. "star")
+    ic:SetVertexColor(rgb[1], rgb[2], rgb[3], 1)
+  end
+  ic:SetSize(16, 16)
+  ic:SetPoint("LEFT", 8, 0)
   c.value = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  c.value:SetPoint("TOPLEFT", 8, -16)
+  c.value:SetPoint("LEFT", ic, "RIGHT", 6, 4)
   c.value:SetPoint("RIGHT", -4, 0)
+  c.label = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  c.label:SetPoint("TOPLEFT", c.value, "BOTTOMLEFT", 0, -1)
+  c.label:SetText("per hour")
   c.value:SetJustifyH("LEFT")
   c.value:SetWordWrap(false)
   c:EnableMouse(false)
@@ -546,7 +580,7 @@ end
 local function buildCard()
   local cfg = Farm.db().settings
   mini = CreateFrame("Button", "BonanzaCard", UIParent, "BackdropTemplate")
-  mini:SetSize(240, 92)
+  mini:SetSize(240, 96)
   mini:SetFrameStrata("MEDIUM")
   mini:SetClampedToScreen(true)
   mini:SetMovable(true)
@@ -586,8 +620,8 @@ local function buildCard()
   mini.sub:SetPoint("RIGHT", mini.resp, "LEFT", -6, 0)
   mini.sub:SetJustifyH("LEFT")
   mini.sub:SetWordWrap(false)
-  mini.gold = valueCard(mini, "GOLD / HOUR", GOLD_RGB)
-  mini.xp = valueCard(mini, "XP / HOUR", XP_RGB)
+  mini.gold = valueCard(mini, "gold", GOLD_RGB)
+  mini.xp = valueCard(mini, "xp", XP_RGB)
   mini.gold:SetPoint("BOTTOMLEFT", 10, 10)
   mini.gold:SetPoint("RIGHT", mini, "CENTER", -3, 0)
   mini.xp:SetPoint("BOTTOMRIGHT", -10, 10)
@@ -658,11 +692,29 @@ end
 
 local function buildSession(page)
   local tiles = {}
-  for i, label in ipairs({ "Kills/h", "Next level", "Total" }) do
-    local t = card(page, 34)
-    t.label = text(t, "GameFontDisableSmall", 7, -4, -3)
-    t.label:SetText(label)
-    t.value = text(t, "GameFontHighlight", 7, -17, -3)
+  for i, k in ipairs({ { "skull", "Kills per hour" }, { "levelup", "Time to the next level" }, { "gold", "Gold this session" } }) do
+    local t = card(page, 30)
+    local ic = t:CreateTexture(nil, "ARTWORK")
+    if k[1] == "gold" then
+      ic:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon")
+    else
+      ic:SetTexture(UI:Art("Bonanza") .. k[1])
+      ic:SetVertexColor(THEME.muted[1], THEME.muted[2], THEME.muted[3], 1)
+    end
+    ic:SetSize(14, 14)
+    ic:SetPoint("LEFT", 8, 0)
+    t.value = t:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    t.value:SetPoint("LEFT", ic, "RIGHT", 6, 0)
+    t.value:SetPoint("RIGHT", -4, 0)
+    t.value:SetJustifyH("LEFT")
+    t.value:SetWordWrap(false)
+    t:EnableMouse(true)
+    t:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+      GameTooltip:AddLine(k[2])
+      GameTooltip:Show()
+    end)
+    t:SetScript("OnLeave", function() GameTooltip:Hide() end)
     tiles[i] = t
   end
   -- three tiles across the width
@@ -676,11 +728,11 @@ local function buildSession(page)
   end
   local startBtn = win.Button(page, "Start", 70, function()
     if Farm.Running() then Farm.StopSession() else Farm.StartSession() end
-  end, "Starts or stops counting gold, XP, loot and kills for this session. Spots measure all the time.")
+  end, "Starts or stops counting gold, XP, loot and kills for this session. Spots measure all the time.", "play")
   startBtn:SetPoint("TOPLEFT", 12, -50)
   startBtn:SetHeight(22)
   local reset = win.Button(page, "Reset", 54, function() Farm.ResetSession() end,
-    "Empties the session. Spots keep what they measured.")
+    "Empties the session. Spots keep what they measured.", "reset")
   reset:SetPoint("LEFT", startBtn, "RIGHT", 6, 0)
   reset:SetHeight(22)
   local clock = text(page, "GameFontHighlight", 140, -55, -12, "RIGHT")
@@ -688,12 +740,17 @@ local function buildSession(page)
   -- the list: loot or mobs, in either mode (both are always counted)
   local cfg = Farm.db().settings
   local kinds = {}
-  for i, k in ipairs({ { "loot", "Loot" }, { "mobs", "Mobs" } }) do
+  -- loot or mobs: two symbols, the open one in the accent colour
+  for i, k in ipairs({ { "loot", "Loot", "bag" }, { "mobs", "Mobs", "skull" } }) do
     local b = CreateFrame("Button", nil, page)
-    b:SetPoint("TOPLEFT", 12 + (i - 1) * 44, -84)
-    b:SetSize(40, 16)
+    b:SetPoint("TOPLEFT", 12 + (i - 1) * 54, -84)
+    b:SetSize(50, 16)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetTexture(UI:Art("Bonanza") .. k[3])
+    b.icon:SetSize(14, 14)
+    b.icon:SetPoint("LEFT")
     b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.text:SetPoint("LEFT")
+    b.text:SetPoint("LEFT", b.icon, "RIGHT", 4, 0)
     b.text:SetText(k[2])
     b:SetScript("OnClick", function() cfg.list = k[1]; page.refresh() end)
     kinds[k[1]] = b
@@ -712,21 +769,26 @@ local function buildSession(page)
     local xp, xpMax = UnitXP("player") or 0, UnitXPMax("player") or 0
     local toNext = r.xph and r.xph > 0 and xpMax > xp and (xpMax - xp) / r.xph * 3600
     tiles[2].value:SetText(toNext and hm(toNext) or "-")
-    tiles[3].value:SetText(r.gold > 0 and money(r.gold, true) or "-")
+    tiles[3].value:SetText(r.gold > 0 and UI:Coins(r.gold) or "-")
     local on = s.running == true
     startBtn:SetText(on and "Stop" or "Start")
     local fs = startBtn:GetFontString()
+    if startBtn.icon then startBtn.icon:SetTexture(UI:Art("Bonanza") .. (on and "pause" or "play")) end
     if on then
       fill:SetColorTexture(0, 0, 0, 0)
       if fs then fs:SetTextColor(THEME.text[1], THEME.text[2], THEME.text[3]) end
+      if startBtn.icon then startBtn.icon:SetVertexColor(c[1], c[2], c[3], 1) end
     else
       fill:SetColorTexture(c[1], c[2], c[3], 1)
       if fs then fs:SetTextColor(0.07, 0.06, 0.05) end
+      if startBtn.icon then startBtn.icon:SetVertexColor(0.07, 0.06, 0.05, 1) end
     end
     clock:SetText((on and (GREEN .. "running  |r") or (MUTED .. "stopped  |r")) .. hm(s.active))
     local kind = cfg.list == "mobs" and "mobs" or "loot"
     for k, b in pairs(kinds) do
-      if k == kind then b.text:SetTextColor(c[1], c[2], c[3]) else b.text:SetTextColor(THEME.muted[1], THEME.muted[2], THEME.muted[3]) end
+      local col = k == kind and c or THEME.muted
+      b.text:SetTextColor(col[1], col[2], col[3])
+      b.icon:SetVertexColor(col[1], col[2], col[3], 1)
     end
     if kind == "mobs" then
       list.tooltipFn = mobTooltip
