@@ -518,7 +518,18 @@ local function refreshCard()
   local r = Farm.Rates(s)
   local title, sub, spot = spotLine()
   mini.title:SetText(title)
-  mini.sub:SetText(sub)
+  -- the level next to the spot (the zone is in the tooltip), the row kept centred and inside
+  local lvl = sub:match("lvl [%d%-]+") or ""
+  mini.sub:SetText(lvl)
+  local room = mini:GetWidth() - 2 * 26
+  local w = 18 + 6 + (mini.title:GetStringWidth() or 0) + (lvl ~= "" and 5 + (mini.sub:GetStringWidth() or 0) or 0)
+  if w > room then
+    mini.title:SetWidth(room - (w - (mini.title:GetStringWidth() or 0)))
+    w = room
+  else
+    mini.title:SetWidth(0)
+  end
+  mini.headRow:SetWidth(w)
   mini.gold.value:SetText(r.gph and UI:Coins(r.gph, 12) or (MUTED .. "-|r"))
   mini.xp.value:SetText(r.xph and (VIOLET .. num(r.xph) .. " XP|r") or (MUTED .. "-|r"))
   mini.resp:Set(Farm.Respawn(spot))
@@ -544,9 +555,10 @@ local function cardTooltip(self)
   GameTooltip:Show()
 end
 
+-- A value with its symbol, centred in a small pill: the gold coin or a violet star, "/h" after it.
 local function valueCard(parent, label, rgb)
   local c = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-  c:SetHeight(36)
+  c:SetHeight(24)
   c:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
   c:SetBackdropColor(THEME.panel[1], THEME.panel[2], THEME.panel[3], 1)
   c:SetBackdropBorderColor(THEME.line[1], THEME.line[2], THEME.line[3], 1)
@@ -555,24 +567,28 @@ local function valueCard(parent, label, rgb)
   strip:SetPoint("BOTTOMLEFT", 1, 1)
   strip:SetWidth(2)
   strip:SetColorTexture(rgb[1], rgb[2], rgb[3], 1)
-  -- symbol instead of a label: the gold coin or a violet star, "/h" small after the value
-  local ic = c:CreateTexture(nil, "ARTWORK")
+  local holder = CreateFrame("Frame", nil, c)
+  holder:SetHeight(16)
+  holder:SetPoint("CENTER", 1, 0)
+  local ic = holder:CreateTexture(nil, "ARTWORK")
   if label == "gold" then
     ic:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon")
   else
     ic:SetTexture(UI:Art("Bonanza") .. "star")
     ic:SetVertexColor(rgb[1], rgb[2], rgb[3], 1)
   end
-  ic:SetSize(16, 16)
-  ic:SetPoint("LEFT", 8, 0)
-  c.value = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  c.value:SetPoint("LEFT", ic, "RIGHT", 6, 4)
-  c.value:SetPoint("RIGHT", -4, 0)
-  c.label = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  c.label:SetPoint("TOPLEFT", c.value, "BOTTOMLEFT", 0, -1)
-  c.label:SetText("per hour")
-  c.value:SetJustifyH("LEFT")
-  c.value:SetWordWrap(false)
+  ic:SetSize(14, 14)
+  ic:SetPoint("LEFT", 0, 0)
+  local value = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  value:SetPoint("LEFT", ic, "RIGHT", 5, 0)
+  local per = holder:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  per:SetPoint("LEFT", value, "RIGHT", 3, 0)
+  per:SetText("/h")
+  -- the content stays centred whatever the width of the value
+  c.value = { SetText = function(_, t)
+    value:SetText(t)
+    holder:SetWidth(14 + 5 + (value:GetStringWidth() or 0) + 3 + (per:GetStringWidth() or 0))
+  end }
   c:EnableMouse(false)
   return c
 end
@@ -580,7 +596,7 @@ end
 local function buildCard()
   local cfg = Farm.db().settings
   mini = CreateFrame("Button", "BonanzaCard", UIParent, "BackdropTemplate")
-  mini:SetSize(240, 96)
+  mini:SetSize(220, 62)
   mini:SetFrameStrata("MEDIUM")
   mini:SetClampedToScreen(true)
   mini:SetMovable(true)
@@ -598,33 +614,35 @@ local function buildCard()
   if not (CreateColor and pcall(top.SetGradient, top, "HORIZONTAL", CreateColor(a[1], a[2], a[3], 1), CreateColor(a[1], a[2], a[3], 0))) then
     top:SetColorTexture(a[1], a[2], a[3], 0.8)
   end
-  local logo = mini:CreateTexture(nil, "ARTWORK")
+  -- row 1, centred: logo, spot and level; the respawn symbol in the corner
+  local headRow = CreateFrame("Frame", nil, mini)
+  headRow:SetHeight(18)
+  headRow:SetPoint("TOP", 0, -7)
+  local logo = headRow:CreateTexture(nil, "ARTWORK")
   logo:SetTexture("Interface\\AddOns\\Bonanza\\Icons\\logo")
-  logo:SetSize(24, 24)
-  logo:SetPoint("TOPLEFT", 10, -9)
-  mini.resp = respawnIcon(mini, 16)
-  mini.resp:SetPoint("TOPRIGHT", -12, -13)
+  logo:SetSize(18, 18)
+  logo:SetPoint("LEFT")
+  mini.title = headRow:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  mini.title:SetPoint("LEFT", logo, "RIGHT", 6, 0)
+  mini.title:SetWordWrap(false)
+  mini.sub = headRow:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  mini.sub:SetPoint("LEFT", mini.title, "RIGHT", 5, 0)
+  mini.sub:SetWordWrap(false)
+  mini.headRow = headRow
+  mini.resp = respawnIcon(mini, 14)
+  mini.resp:SetPoint("TOPRIGHT", -7, -8)
   -- a small green dot while the session runs
   mini.run = mini:CreateTexture(nil, "OVERLAY")
   mini.run:SetTexture(UI:Art("Bonanza") .. "circle")
-  mini.run:SetSize(7, 7)
+  mini.run:SetSize(6, 6)
   mini.run:SetVertexColor(a[1], a[2], a[3], 1)
   mini.run:SetPoint("BOTTOMRIGHT", logo, "BOTTOMRIGHT", 2, -2)
-  mini.title = mini:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  mini.title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 8, 1)
-  mini.title:SetPoint("RIGHT", mini.resp, "LEFT", -6, 0)
-  mini.title:SetJustifyH("LEFT")
-  mini.title:SetWordWrap(false)
-  mini.sub = mini:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  mini.sub:SetPoint("TOPLEFT", mini.title, "BOTTOMLEFT", 0, -2)
-  mini.sub:SetPoint("RIGHT", mini.resp, "LEFT", -6, 0)
-  mini.sub:SetJustifyH("LEFT")
-  mini.sub:SetWordWrap(false)
+  -- row 2: gold and XP per hour, each centred in its half
   mini.gold = valueCard(mini, "gold", GOLD_RGB)
   mini.xp = valueCard(mini, "xp", XP_RGB)
-  mini.gold:SetPoint("BOTTOMLEFT", 10, 10)
+  mini.gold:SetPoint("BOTTOMLEFT", 8, 8)
   mini.gold:SetPoint("RIGHT", mini, "CENTER", -3, 0)
-  mini.xp:SetPoint("BOTTOMRIGHT", -10, 10)
+  mini.xp:SetPoint("BOTTOMRIGHT", -8, 8)
   mini.xp:SetPoint("LEFT", mini, "CENTER", 3, 0)
   local pos = cfg.cardPos
   if type(pos) == "table" and pos[1] then
