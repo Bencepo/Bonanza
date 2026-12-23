@@ -1,7 +1,7 @@
 -- Bonanza
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
--- Spot sharing (opt-in, asked the first time the farm window opens; Settings tab): Bonanza
+-- Spot sharing (opt-in: Settings > Farming > Share spots, or /bz share): Bonanza
 -- players exchange what they measured at their farm spots over a hidden addon channel, so the
 -- spot list knows hyperspawns before you got there. No website, no server. Sent: map, spot
 -- name, median respawn and samples, gold and XP per hour, mob levels, position, minutes
@@ -31,6 +31,7 @@ local SPOTS_SENT = 12        -- own spots per round (the most recently farmed)
 local MIN_MINUTES = 10       -- a spot is sent once farmed this long or with 3 respawn samples
 local KEEP_DAYS = 14         -- other players' spots are kept this long
 local PER_SPOT = 8           -- players kept per spot
+local MAX_SPOTS = 2000       -- other players' spots kept at most (new ones beyond are not stored)
 local JOIN_DELAY = 15
 local ANSWER_GAP = 10 * 60
 local IN_WINDOW, IN_PER_SENDER = 600, 60
@@ -44,6 +45,7 @@ local asked = false
 local answerAt, answersHeard, lastAnswer = nil, 0, -ANSWER_GAP
 
 local function Now() return time() end
+local function isSecret(v) return issecretvalue ~= nil and issecretvalue(v) == true end
 local function Today() return floor(time() / 86400) end
 function Share.Enabled() return Farm.Setting("share", false) == true end
 local Enabled = Share.Enabled
@@ -165,10 +167,20 @@ local function Me(sender)
   return name == (UnitName and UnitName("player"))
 end
 
+-- Number of spots in BonanzaFarm.shared, counted once and then kept up to date.
+local sharedCount
+
 local function Store(key, d, tok)
   local shared = Farm.db().shared
   local e = shared[key]
   if type(e) ~= "table" then
+    -- a player sending many made-up spots cannot grow the saved data without end
+    if not sharedCount then
+      sharedCount = 0
+      for _ in pairs(shared) do sharedCount = sharedCount + 1 end
+    end
+    if sharedCount >= MAX_SPOTS then return end
+    sharedCount = sharedCount + 1
     e = { players = {} }
     shared[key] = e
   end
@@ -186,15 +198,20 @@ local function Store(key, d, tok)
 end
 Share.Store = Store
 
+local CanSend -- defined with the sending below
+
+-- A request heard in combat, in an instance or without the channel gets no answer: it would wait
+-- in the queue and go out stale later.
 local function QueueAnswer()
   local now = Now()
-  if answerAt or now - lastAnswer < ANSWER_GAP then return end
+  if answerAt or now - lastAnswer < ANSWER_GAP or not CanSend() then return end
   answerAt, answersHeard = now + random(3, 15), 0
 end
 
 function Share.OnMessage(text, sender)
-  if not Enabled() or type(text) ~= "string" or type(sender) ~= "string" or #text > 255 then return end
-  if (issecretvalue and (issecretvalue(text) or issecretvalue(sender))) or Me(sender) then return end
+  -- secret payloads first: even their length must not be read
+  if isSecret(text) or isSecret(sender) or not Enabled() then return end
+  if type(text) ~= "string" or type(sender) ~= "string" or #text > 255 or Me(sender) then return end
   if text:sub(1, 1) ~= "1" then return end
   local kind = text:sub(2, 2)
   local tok = Token(sender)
@@ -241,6 +258,7 @@ function Share.Online()
 end
 
 function Share.Prune()
+  sharedCount = nil
   local cut = Today() - KEEP_DAYS
   local shared = Farm.db().shared
   for key, e in pairs(shared) do
@@ -284,7 +302,7 @@ local function ChannelID()
   return nil
 end
 
-local function CanSend()
+CanSend = function()
   if InCombatLockdown and InCombatLockdown() then return false end
   if IsInInstance and IsInInstance() then return false end
   return ChannelID() ~= nil
@@ -300,7 +318,7 @@ function Share.Pump()
   if not Enabled() or not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return end
   local now = Now()
   if answerAt and now >= answerAt then
-    if answersHeard < 2 then
+    if answersHeard < 2 and CanSend() then
       sendQueue[#sendQueue + 1] = "1A"
       QueueSpots(30)
     end
@@ -364,28 +382,12 @@ function Share.Set(on)
   if on then Join() else Leave() end
 end
 
--- Asks once (the first time the farm window opens).
-function Share.AskOnce()
-  if Farm.Setting("asked", false) or StaticPopup_Show == nil then return end
-  StaticPopup_Show("BONANZA_SHARE")
-end
-
-if StaticPopupDialogs then StaticPopupDialogs["BONANZA_SHARE"] = {
-  text = "Bonanza: share your farm spots with other Bonanza players?\n\n"
-    .. "You send what Bonanza measured at your spots (respawn time, gold and XP per hour, mob levels, "
-    .. "position) and get theirs, so the spot list shows hyperspawns before you get there. Nothing about "
-    .. "your gold, items or character. Others see your character name as the sender, as with any addon "
-    .. "message.\n\nYou can change this at any time in the Settings tab.",
-  button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true, noCancelOnEscape = true, preferredIndex = 3,
-  OnAccept = function() Share.Set(true) end,
-  OnCancel = function() Share.Set(false) end,
-} end
-
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("CHAT_MSG_ADDON")
 events:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
   if event == "CHAT_MSG_ADDON" then
+    if isSecret(prefix) or isSecret(channel) then return end
     if prefix == PREFIX and channel == "CHANNEL" then pcall(Share.OnMessage, text, sender) end
   elseif event == "PLAYER_ENTERING_WORLD" then
     local fresh = prefix or text

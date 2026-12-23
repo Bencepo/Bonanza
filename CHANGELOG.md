@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Improvement pass: the XP of a quest reward that never arrived as XP (XP locked, level cap) no longer swallows the XP of your next kills; "Spots of all levels" in the settings updates an open Spots window at once; a session started on a client that reported no realm name stays with your character; gold per hour with VendorFloor installed is worked out without reading its whole price list every minute; spot sharing answers no request it cannot send at once and keeps at most 2000 of other players' spots; a hidden (secret) addon message is no longer read; the bar repaints its lines only when their colour changes.
 - Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
 - Shared settings window (BencepoUI 21): the colour boxes of the window look (background and accent colour) open a small colour picker in the addon's look, with 16 presets and a hex field, instead of the game's. The prompt to reload after a style or accent change is a small window in the same look.
 - Gold and XP ring colours (options, farm card): the toolkit's own colour picker in the look of the options window instead of the game's, opening below the button; Cancel puts the old colour back (also the coin colours). Shared settings window (BencepoUI 22): a background colour of your own under Appearance > window look now also colours the panels, darker than the frame so the texts stay readable, and the picker offers a light silver grey instead of a second blue.

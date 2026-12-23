@@ -28,6 +28,7 @@ local Farm = {}
 ns.Farm = Farm
 
 local priceCache, priceCacheAt = {}, 0 -- item prices, kept a minute
+local vfIndex -- VendorFloor's prices by item ID, dropped with the price cache
 
 Farm.HYPER_SEC = 45        -- a median respawn at or below this is a hyperspawn (setting)
 local IDLE_GAP = 180       -- seconds without activity after which farming time stops counting
@@ -61,7 +62,7 @@ end
 
 function Farm.SetSetting(key, value)
   db().settings[key] = value
-  if key == "valueAt" then wipe(priceCache) end
+  if key == "valueAt" then wipe(priceCache); vfIndex = nil end
   if Farm.onChange then pcall(Farm.onChange) end
 end
 
@@ -91,7 +92,11 @@ local function show(v)
   return tostring(v)
 end
 
+-- The character's key: Bonanza.lua's (ns.charKey), which keeps the realm when the client reports
+-- an empty one and is cached, so the session does not move to a new key then. The fallback is
+-- for the tests that load Farm.lua alone.
 local function charKey()
+  if ns.charKey then return (ns.charKey()) end
   local name = UnitName("player") or "?"
   local realm = GetRealmName and GetRealmName() or ""
   return name .. "-" .. (realm or "")
@@ -322,29 +327,37 @@ local function auctionatorPrice(id)
   return nil
 end
 
--- VendorFloor keeps daily medians per price key "itemID:itemLevel:suffix:pet".
+-- VendorFloor keeps daily medians per price key "itemID:itemLevel:suffix:pet". Its price list can
+-- hold tens of thousands of keys, so it is read once into itemID -> history (the first key of an
+-- item with a price) and the index is dropped with the price cache, once a minute.
 local function vendorFloorPrice(id)
-  local vf = _G["VendorFloorDB"]
-  local prices = type(vf) == "table" and vf.prices
-  if type(prices) ~= "table" then return nil end
-  local prefix = id .. ":"
-  for pk, h in pairs(prices) do
-    if type(pk) == "string" and pk:sub(1, #prefix) == prefix and pk:match("^%d+:%-?%d+:0:0$") and type(h) == "table" then
-      local list = {}
-      for _, v in pairs(h) do if type(v) == "number" then list[#list + 1] = v end end
-      if #list > 0 then
-        tsort(list)
-        return list[floor((#list + 1) / 2)]
+  if not vfIndex then
+    vfIndex = {}
+    local vf = _G["VendorFloorDB"]
+    local prices = type(vf) == "table" and vf.prices
+    if type(prices) ~= "table" then return nil end
+    for pk, h in pairs(prices) do
+      local item = type(pk) == "string" and type(h) == "table" and pk:match("^(%d+):%-?%d+:0:0$")
+      item = item and tonumber(item)
+      if item and not vfIndex[item] then
+        for _, v in pairs(h) do
+          if type(v) == "number" then vfIndex[item] = h break end
+        end
       end
     end
   end
-  return nil
+  local h = vfIndex[id]
+  if not h then return nil end
+  local list = {}
+  for _, v in pairs(h) do if type(v) == "number" then list[#list + 1] = v end end
+  tsort(list)
+  return list[floor((#list + 1) / 2)]
 end
 
 -- Price of one item: value, source ("ah" or "vendor"); nil while the item is not cached.
 function Farm.ItemPrice(id)
   local t = GetTime and GetTime() or now()
-  if t - priceCacheAt > 60 then wipe(priceCache); priceCacheAt = t end
+  if t - priceCacheAt > 60 then wipe(priceCache); priceCacheAt = t; vfIndex = nil end
   local c = priceCache[id]
   if c then return c[1], c[2] end
   local vendor = vendorPrice(id)
@@ -569,7 +582,11 @@ end
 ---------------------------------------------------------------------------
 
 local xpLast, xpMaxLast, levelLast
-local questXP = 0
+-- Quest reward XP (QUEST_TURNED_IN) not yet matched with its XP update. It is only held for
+-- QUEST_XP_HOLD seconds: a reward that never shows as XP (XP locked, the level cap) would
+-- otherwise eat the XP of the next kills.
+local QUEST_XP_HOLD = 5
+local questXP, questXPAt = 0, 0
 
 local function onXP()
   local xp, xpMax, lvl = UnitXP("player") or 0, UnitXPMax("player") or 0, UnitLevel("player") or 0
@@ -584,6 +601,7 @@ local function onXP()
   end
   xpLast, xpMaxLast, levelLast = xp, xpMax, lvl
   if gained <= 0 then return end
+  if questXP > 0 and now() - questXPAt > QUEST_XP_HOLD then questXP = 0 end
   if questXP > 0 then
     local q = min(questXP, gained)
     questXP = questXP - q
@@ -886,7 +904,7 @@ local function run(name, f, ...)
   if not ok then log(true, "error in %s: %s", name, tostring(err)) end
 end
 
-ev:SetScript("OnEvent", function(_, event, a1, a2)
+local function onEvent(_, event, a1, a2)
   if event == "LOOT_READY" or event == "LOOT_OPENED" then
     run(event, onLootOpened, event)
   elseif event == "CHAT_MSG_LOOT" then
@@ -910,7 +928,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
     if okS and rec then rec.hub = true end
   elseif event == "QUEST_TURNED_IN" then
     local xp = tonumber(a2)
-    if xp and xp > 0 then questXP = questXP + xp end
+    if xp and xp > 0 then questXP, questXPAt = questXP + xp, now() end
   elseif event == "PLAYER_REGEN_DISABLED" then
     activity()
   elseif event == "PLAYER_ENTERING_WORLD" then
@@ -922,9 +940,10 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
     pcall(Farm.Prune)
     if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, function() pcall(Farm.Tick) end) end
   end
-end)
+end
+ev:SetScript("OnEvent", onEvent)
 
 -- for the tests
 Farm.test = { onLootOpened = onLootOpened, onLootSlotCleared = onLootSlotCleared, onMoney = onMoney,
   onLootClosed = onLootClosed, onLootChat = onLootChat, onXP = onXP, onPlateAdded = onPlateAdded, onPlateRemoved = onPlateRemoved,
-  deaths = deaths, setNow = function(f) now = f end }
+  deaths = deaths, setNow = function(f) now = f end, onEvent = onEvent }

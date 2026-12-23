@@ -108,6 +108,7 @@ local function charKey()
   end
   return key, name, realm
 end
+ns.charKey = charKey -- the farming session (Farm.lua) is kept under the same key
 
 local function archiveSession(s, old)
   s.sessionMonths = s.sessionMonths or {}
@@ -2152,9 +2153,12 @@ do
     end
     local Farm, FarmUI = ns.Farm, ns.FarmUI
     local UIlib = LibStub and LibStub("BencepoUI-1.0", true)
+    local r = {} -- the session's rates, read once for all farm parts
+    if Farm then
+      local okR, rates = pcall(Farm.Rates, Farm.session())
+      if okR then r = rates end
+    end
     if Farm and FarmUI then
-      local okR, r = pcall(Farm.Rates, Farm.session())
-      if not okR then r = {} end
       Bar.hyper = nil
       if all or lineOn("spotName") then
         local _, spot = Farm.CurrentSpot()
@@ -2191,8 +2195,7 @@ do
     end
     if not all and lineOn("controls") then hudByKey.controls, barByKey.controls = "", "" end
     if Farm and (all or lineOn("farm")) then
-      local okF, r = pcall(Farm.Rates, Farm.session())
-      if okF and r and r.gph then
+      if r.gph then
         hudByKey.farm = ("Farming: %s/h, %s XP/h"):format(ns.FarmUI.money(r.gph, true), ns.FarmUI.num(r.xph))
       end
     end
@@ -2417,11 +2420,15 @@ function Bar.draw(lines)
       c.barBg:SetHeight(3)
       hud.cells[i] = c
     end
-    -- the line between two parts fades out to both ends
-    if c.sep.SetGradient and CreateColor then
-      pcall(c.sep.SetGradient, c.sep, "VERTICAL", CreateColor(line[1], line[2], line[3], 0.2), CreateColor(line[1], line[2], line[3], 1))
-    else
-      c.sep:SetVertexColor(line[1], line[2], line[3], 1)
+    -- the line between two parts fades out to both ends (set again only when the colour changes:
+    -- the bar is drawn every second)
+    if c.sepColor ~= line then
+      c.sepColor = line
+      if c.sep.SetGradient and CreateColor then
+        pcall(c.sep.SetGradient, c.sep, "VERTICAL", CreateColor(line[1], line[2], line[3], 0.2), CreateColor(line[1], line[2], line[3], 1))
+      else
+        c.sep:SetVertexColor(line[1], line[2], line[3], 1)
+      end
     end
     c.cap:SetTextColor(muted[1], muted[2], muted[3])
     local w, h
@@ -2508,11 +2515,14 @@ function Bar.draw(lines)
         c.bar:ClearAllPoints()
         c.bar:SetPoint("LEFT", c.barBg, "LEFT")
         c.bar:SetWidth(max(1, w * pct))
-        if c.bar.SetGradient and CreateColor then
-          c.bar:SetTexture("Interface\\Buttons\\WHITE8x8")
-          pcall(c.bar.SetGradient, c.bar, "HORIZONTAL", CreateColor(0.478, 0.373, 0.878, 1), CreateColor(0.663, 0.545, 1, 1))
-        else
-          c.bar:SetColorTexture(0.663, 0.545, 1, 1)
+        if not c.barPainted then
+          c.barPainted = true
+          if c.bar.SetGradient and CreateColor then
+            c.bar:SetTexture("Interface\\Buttons\\WHITE8x8")
+            pcall(c.bar.SetGradient, c.bar, "HORIZONTAL", CreateColor(0.478, 0.373, 0.878, 1), CreateColor(0.663, 0.545, 1, 1))
+          else
+            c.bar:SetColorTexture(0.663, 0.545, 1, 1)
+          end
         end
         h = h + 7
       end
@@ -3046,7 +3056,7 @@ local function showOptions()
     farm:Check(L, -32, "Start on kill or loot", "The session starts by itself with the first kill, loot or XP, so you never need to press Start.",
       function() return Farm.Setting("autoStart", true) end, function(v) Farm.SetSetting("autoStart", v) end)
     farm:Check(R, -32, "Spots of all levels", "The Spots window shows every spot, not only those for your level.",
-      function() return Farm.db().settings.spotsAll == true end, function(v) Farm.db().settings.spotsAll = v end)
+      function() return Farm.db().settings.spotsAll == true end, function(v) Farm.SetSetting("spotsAll", v and true or nil) end)
     farm:Slider(L, -60, "Hyperspawn up to", 15, 120, 5, function() return Farm.Setting("hyperSec", Farm.HYPER_SEC) end,
       function(v) Farm.SetSetting("hyperSec", v) end,
       "A spot counts as a hyperspawn when its median respawn is at most this long (3 samples or more).", 180,
