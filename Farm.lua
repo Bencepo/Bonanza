@@ -92,15 +92,10 @@ local function show(v)
   return tostring(v)
 end
 
--- The character's key: Bonanza.lua's (ns.charKey), which keeps the realm when the client reports
--- an empty one and is cached, so the session does not move to a new key then. The fallback is
--- for the tests that load Farm.lua alone.
-local function charKey()
-  if ns.charKey then return (ns.charKey()) end
-  local name = UnitName("player") or "?"
-  local realm = GetRealmName and GetRealmName() or ""
-  return name .. "-" .. (realm or "")
-end
+-- The character's key: Bonanza.lua's (ns.charKey, loaded after this file and called only later),
+-- which keeps the realm when the client reports an empty one and is cached, so the session does
+-- not move to a new key then.
+local function charKey() return (ns.charKey()) end
 
 ---------------------------------------------------------------------------
 -- creature GUIDs: kind, layer and spawn time

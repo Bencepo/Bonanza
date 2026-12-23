@@ -315,6 +315,18 @@ describe("Bonanza farming", function()
 		assert.is_nil(Farm.db().sessions["Tester-"])
 	end)
 
+	it("answers the sharing question with Yes, No or /bz share, refreshing the windows once", function()
+		local refreshes = 0
+		Farm.onChange = function() refreshes = refreshes + 1 end
+		assert.is_nil(Farm.db().settings.asked) -- the Spots window shows the strip
+		Share.Set(false)
+		assert.is_true(Farm.db().settings.asked)
+		assert.is_false(Share.Enabled())
+		assert.equal(1, refreshes)
+		Share.Set(true)
+		assert.is_true(Share.Enabled())
+	end)
+
 	it("lists spots for the player's level, hyperspawns first", function()
 		local spot = Farm.spotRec("1411|Skull Rock")
 		spot.active = 600
