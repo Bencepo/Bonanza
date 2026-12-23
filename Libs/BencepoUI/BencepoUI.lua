@@ -63,8 +63,11 @@
 -- headers of windows that follow the look get such a bar while a background colour is set).
 -- A background colour applies completely live: UI:OnLook(owner, fn) repaints what an addon colours
 -- itself (gradients, textures) after every look change; switches and auction house tabs follow.
+-- Minor 25: the header with a background colour is a vertical gradient: theme.head (near black)
+-- behind the name, the crest and the buttons, then fading into the background colour towards the
+-- body, without a hard edge (UI:HeaderShade). The buttons on it keep their normal light colours.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 24)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 25)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -409,24 +412,60 @@ local function roundButton(win, icon, size, title, tip, onClick)
 	return b
 end
 
--- A dark bar behind the header of a window that follows the window look (minor 24), shown while a
--- background colour is set: theme.head with the window's opacity. Settings windows keep their look.
-local function headBar(win, height)
+-- A vertical fade of colour c on texture t: alpha aTop at the top, aBottom at the bottom.
+local function vfade(t, c, aTop, aBottom)
+	t:SetTexture(WHITE)
+	t:SetVertexColor(1, 1, 1, 1)
+	if t.SetGradient and CreateColor then
+		local ok = pcall(t.SetGradient, t, "VERTICAL", CreateColor(c[1], c[2], c[3], aBottom), CreateColor(c[1], c[2], c[3], aTop))
+		if ok then return end
+	end
+	if t.SetGradientAlpha then
+		t:SetGradientAlpha("VERTICAL", c[1], c[2], c[3], aBottom, c[1], c[2], c[3], aTop)
+	else
+		t:SetVertexColor(c[1], c[2], c[3], (aTop + aBottom) / 2)
+	end
+end
+
+-- True while the window look of theme has a background colour of the player's own.
+local function ownBg(theme)
+	local look = type(theme) == "table" and theme.look
+	return type(look) == "table" and type(look.bg) == "table" and type(theme.head) == "table"
+end
+
+-- Header shade (minor 25): theme.head (near black with a background colour of the player's own) from
+-- the top of frame down to o.dark px, then fading out over o.soft px into what lies below (the window's
+-- own colour), so there is no hard edge. o.alpha(): its opacity, 0 hides it (default: 1 while a
+-- background colour is set, else 0). o.inset: distance from the frame's sides and top (default 0);
+-- o.sublevel: of the BACKGROUND layer (default -7, just above a backdrop). Repainted after every look
+-- change. Returns the dark and the fading texture.
+function UI:HeaderShade(frame, theme, o)
+	o = o or {}
+	local inset, sub = o.inset or 0, o.sublevel or -7
+	local dark = frame:CreateTexture(nil, "BACKGROUND", nil, sub)
+	dark:SetPoint("TOPLEFT", inset, -inset)
+	dark:SetPoint("TOPRIGHT", -inset, -inset)
+	dark:SetHeight(o.dark or 40)
+	local soft = frame:CreateTexture(nil, "BACKGROUND", nil, sub)
+	soft:SetPoint("TOPLEFT", dark, "BOTTOMLEFT")
+	soft:SetPoint("TOPRIGHT", dark, "BOTTOMRIGHT")
+	soft:SetHeight(o.soft or 32)
+	UI:OnLook(dark, function()
+		local a = o.alpha and o.alpha() or (ownBg(theme) and 1 or 0)
+		local c = theme.head or { 0, 0, 0 }
+		dark:SetColorTexture(c[1], c[2], c[3], a)
+		vfade(soft, c, a, 0)
+	end)
+	return dark, soft
+end
+
+-- The header shade of a window that follows the window look (minor 24, a gradient since minor 25),
+-- shown while a background colour is set, with the window's opacity. Settings windows keep their look.
+local function headBar(win, height, soft)
 	local theme = win.opts and win.opts.theme
 	if win.bencepoSolid or type(theme) ~= "table" then return end
-	local t = win:CreateTexture(nil, "BACKGROUND", nil, -7)
-	t:SetPoint("TOPLEFT", 1, -1)
-	t:SetPoint("TOPRIGHT", -1, -1)
-	t:SetHeight(height)
-	UI:OnLook(t, function()
-		local c, look = theme.head, theme.look
-		if type(c) == "table" and type(look) == "table" and type(look.bg) == "table" then
-			t:SetColorTexture(c[1], c[2], c[3], alphaOf(win.T.bg))
-		else
-			t:SetColorTexture(0, 0, 0, 0)
-		end
-	end)
-	win.headBar = t
+	win.headBar, win.headFade = UI:HeaderShade(win, theme, { dark = height, soft = soft, inset = 1,
+		alpha = function() return ownBg(theme) and alphaOf(win.T.bg) or 0 end })
 end
 
 -- Crest header (minor 8): the logo large in the middle with a soft glow, the name in Cinzel under
@@ -473,7 +512,7 @@ function Window:CrestHeader(opts)
 	gem:SetRotation(math.rad(45))
 	gem:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
 	self.contentTop = y - 12
-	headBar(self, -y - 1)
+	headBar(self, -y - 1, 36)
 
 	local x = 14
 	if opts.bugUrl then
@@ -520,7 +559,7 @@ function Window:CompactHeader(opts)
 	line:SetPoint("TOPLEFT", 1, -h)
 	line:SetPoint("TOPRIGHT", -1, -h)
 	fade(line, T.accent, 0.7, 0.05)
-	headBar(self, h - 1)
+	headBar(self, h - 1, 24)
 	self.contentTop = -h - 8
 end
 
@@ -1115,10 +1154,11 @@ local FADING = { "bg", "panel", "well" }
 -- darker than the frame (minor 22). On a bright colour they are darkened further until their
 -- relative luminance (minor 23; gamma 2.2) is at most MAX_Y: on a panel the muted texts and icons
 -- keep 3:1 and the texts 7:1, on a well (fields, the round buttons' discs) the muted ones 4.5:1.
--- theme.head (minor 24), for header bars: the background colour itself, capped like a panel, so the
--- names and icons on it (Menu, Close, gear) keep their contrast without a disc behind them.
+-- theme.head (minor 24), for header bars: the background colour itself, near black since minor 25
+-- (relative luminance at most 0.01), so the name, the crest and the icons on it (Menu, Close, gear)
+-- keep their normal light colours at 4.5:1 or more.
 local DERIVED = { panel = 0.7, well = 0.35, head = 1 }
-local MAX_Y = { panel = 0.06, well = 0.024, head = 0.06 }
+local MAX_Y = { panel = 0.06, well = 0.024, head = 0.01 }
 local function luminance(r, g, b)
 	return 0.2126 * r ^ 2.2 + 0.7152 * g ^ 2.2 + 0.0722 * b ^ 2.2
 end
