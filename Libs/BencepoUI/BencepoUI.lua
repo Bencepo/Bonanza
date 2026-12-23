@@ -67,8 +67,13 @@
 -- behind the name, the crest and the buttons, then fading into the background colour towards the
 -- body, without a hard edge (UI:HeaderShade). The buttons on it keep their normal light colours.
 -- Minor 26: UI:SkinCloseButton shows only the X, without a ring: light grey, accent on hover.
+-- Minor 27: the header shade lies above the window's backdrop (BACKGROUND sublevel 1; the backdrop's
+-- centre is at 0, so at -7 a bright background colour covered it), the logo's glow above the shade.
+-- UI:EditMode(frame, o) puts an addon's frame into the game's Edit Mode: a mover with the addon's
+-- name, drag, Snap (Edit Mode's grid, the screen, the game's frames and the other addons' ones) and
+-- the frame's own size or scale in a small panel on a click.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 26)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 27)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -438,11 +443,11 @@ end
 -- the top of frame down to o.dark px, then fading out over o.soft px into what lies below (the window's
 -- own colour), so there is no hard edge. o.alpha(): its opacity, 0 hides it (default: 1 while a
 -- background colour is set, else 0). o.inset: distance from the frame's sides and top (default 0);
--- o.sublevel: of the BACKGROUND layer (default -7, just above a backdrop). Repainted after every look
--- change. Returns the dark and the fading texture.
+-- o.sublevel: of the BACKGROUND layer (default 1: a backdrop's centre lies at 0 and would cover it,
+-- minor 27). Repainted after every look change. Returns the dark and the fading texture.
 function UI:HeaderShade(frame, theme, o)
 	o = o or {}
-	local inset, sub = o.inset or 0, o.sublevel or -7
+	local inset, sub = o.inset or 0, o.sublevel or 1
 	local dark = frame:CreateTexture(nil, "BACKGROUND", nil, sub)
 	dark:SetPoint("TOPLEFT", inset, -inset)
 	dark:SetPoint("TOPRIGHT", -inset, -inset)
@@ -475,6 +480,7 @@ end
 function Window:CrestHeader(opts)
 	local T, art = self.T, self.art
 	local glow = artTex(self, art, "glow", "BACKGROUND", 128, { T.accent[1], T.accent[2], T.accent[3], 0.35 })
+	glow:SetDrawLayer("BACKGROUND", 2) -- above the header shade (sublevel 1)
 	glow:SetPoint("TOP", 0, 16)
 	local logo = self:CreateTexture(nil, "ARTWORK")
 	logo:SetTexture(opts.logo or ("Interface\\AddOns\\" .. opts.addon .. "\\Icons\\logo"))
@@ -549,6 +555,7 @@ function Window:CompactHeader(opts)
 	logo:SetSize(logoSize, logoSize)
 	logo:SetPoint("RIGHT", title, "LEFT", -8, -1)
 	local glow = artTex(self, art, "glow", "BACKGROUND", 72, { T.accent[1], T.accent[2], T.accent[3], 0.25 })
+	glow:SetDrawLayer("BACKGROUND", 2) -- above the header shade (sublevel 1)
 	glow:SetPoint("CENTER", logo, "CENTER")
 	self.headTitle = title
 	local close = roundButton(self, "close", 22, CLOSE or "Close", nil, function() self:Hide() end)
@@ -1837,4 +1844,249 @@ function UI:UnskinCloseButton(button)
 	wipe(sk.alpha)
 	sk.on = false
 	sk.frame:Hide()
+end
+
+-- Edit Mode (minor 27) ----------------------------------------------------------------------------
+-- UI:EditMode(frame, o): while the game's Edit Mode is open, frame shows a mover in the look of Edit
+-- Mode's own frames (blue, the addon's name above it, yellow when selected). Dragging it moves frame;
+-- with Edit Mode's Snap on, frame snaps flush to Edit Mode's grid (while shown), the screen's edges
+-- and centre lines, the game's Edit Mode frames and the other frames shown with a mover. A click
+-- selects it and opens a small panel with the frame's own size or scale (o.sliders). Edit Mode is
+-- never opened in combat; a drag in combat does nothing.
+--   o.addon     the addon's name: the label and the panel's logo (required)
+--   o.label     the label, when it is not the addon's name alone (e.g. "ProcFlare: rebuff")
+--   o.theme     the addon's theme for the panel (default: the logo look)
+--   o.pad       the mover's margin around frame: a number or { left, top, right, bottom } (default 4)
+--   o.onEnter() Edit Mode opens: show frame (a preview, also when it is hidden as set); false:
+--               nothing to place now (e.g. the feature is off), no mover
+--   o.onExit()  Edit Mode closes: back to how it was
+--   o.onDragStart()        before a drag (e.g. take frame off what it is attached to)
+--   o.onMoved(frame, edge) after a drag: frame is anchored by its top left to UIParent's bottom
+--                          left (snapped); edge: "TOP" or "BOTTOM" when it snapped by that edge
+--   o.sliders   { { label, min, max, step, get, set, format, tip }, ... }
+-- Returns a handle: h.mover, h:Shown() (true while Edit Mode shows the mover).
+local EDIT_BLUE, EDIT_BLUE_LINE = { 0.25, 0.55, 1, 0.3 }, { 0.35, 0.65, 1, 1 }
+local EDIT_SEL, EDIT_SEL_LINE = { 1, 0.82, 0, 0.25 }, { 1, 0.82, 0, 1 }
+local EDIT_SNAP = 12 -- screen pixels within which an edge snaps
+local edit = { handles = {}, owner = {} }
+-- frames with a mover, shared by every copy of the toolkit (snapping to each other)
+UI.editFrames = UI.editFrames or setmetatable({}, { __mode = "k" })
+
+local function editActive()
+	local m = EditModeManagerFrame
+	if edit.open ~= nil then return edit.open end
+	if not (m and m.IsEditModeActive) then return false end
+	local ok, on = pcall(m.IsEditModeActive, m)
+	return ok and on and true or false
+end
+
+local function editSnapOn()
+	local m = EditModeManagerFrame
+	if not (m and m.IsSnapEnabled) then return false end
+	local ok, on = pcall(m.IsSnapEnabled, m)
+	return ok and on and true or false
+end
+
+-- The rectangle of other in the units of a frame with effective scale scale: left, right, bottom, top.
+local function editRect(other, scale)
+	if not (other and other.IsVisible and other:IsVisible()) then return nil end
+	local l, r, b, t = other:GetLeft(), other:GetRight(), other:GetBottom(), other:GetTop()
+	if not (l and r and b and t) then return nil end
+	local k = other:GetEffectiveScale() / scale
+	return l * k, r * k, b * k, t * k
+end
+
+-- The shift that puts the nearest of edges onto a target, and which edge that was.
+local function editNearest(edges, targets, range)
+	local best, bestAbs, which
+	for i, e in ipairs(edges) do
+		for _, v in ipairs(targets) do
+			local d = v - e
+			local ad = math.abs(d)
+			if ad <= range and (not bestAbs or ad < bestAbs) then best, bestAbs, which = d, ad, i end
+		end
+	end
+	return best or 0, which
+end
+
+-- How far frame (rectangle l, r, b, t in its own units) moves to snap, and by which vertical edge.
+local function editSnap(frame, l, r, b, t)
+	local scale = frame:GetEffectiveScale()
+	local k = UIParent:GetEffectiveScale() / scale
+	local range = EDIT_SNAP * k
+	local W, H = UIParent:GetWidth() * k, UIParent:GetHeight() * k
+	local xs, ys = { 0, W / 2, W }, { 0, H / 2, H }
+	-- another frame counts for one axis only when it is near on the other one
+	local function add(other)
+		if other == frame then return end
+		local fl, fr, fb, ft = editRect(other, scale)
+		if not fl then return end
+		if fb - range <= t and b <= ft + range then xs[#xs + 1], xs[#xs + 2], xs[#xs + 3] = fl, fr, (fl + fr) / 2 end
+		if fl - range <= r and l <= fr + range then ys[#ys + 1], ys[#ys + 2], ys[#ys + 3] = fb, ft, (fb + ft) / 2 end
+	end
+	local m = EditModeManagerFrame
+	if m and type(m.registeredSystemFrames) == "table" then
+		for _, other in ipairs(m.registeredSystemFrames) do add(other) end
+	end
+	for other, mover in pairs(UI.editFrames) do
+		if mover:IsVisible() then add(other) end
+	end
+	-- Edit Mode's grid while it is shown: lines from the screen's centre every gridSpacing
+	local grid = m and m.Grid
+	local sp = grid and grid.IsShown and grid:IsShown() and tonumber(grid.gridSpacing)
+	local cx, cy
+	if sp and sp > 0 then cx, cy = grid:GetCenter() end
+	if cx and cy then
+		local g = grid:GetEffectiveScale() / scale
+		for i = 0, math.floor(grid:GetWidth() / sp / 2) do xs[#xs + 1], xs[#xs + 2] = (cx + i * sp) * g, (cx - i * sp) * g end
+		for i = 0, math.floor(grid:GetHeight() / sp / 2) do ys[#ys + 1], ys[#ys + 2] = (cy + i * sp) * g, (cy - i * sp) * g end
+	end
+	local dx = editNearest({ l, r, (l + r) / 2 }, xs, range)
+	local dy, e = editNearest({ b, t, (b + t) / 2 }, ys, range)
+	return dx, dy, e == 1 and "BOTTOM" or e == 2 and "TOP" or nil
+end
+
+local function editPaint(h)
+	local sel = edit.selected == h
+	local c, l = sel and EDIT_SEL or EDIT_BLUE, sel and EDIT_SEL_LINE or EDIT_BLUE_LINE
+	h.mover:SetBackdropColor(c[1], c[2], c[3], c[4])
+	h.mover:SetBackdropBorderColor(l[1], l[2], l[3], l[4])
+end
+
+local function editDeselect()
+	local h = edit.selected
+	if not h then return end
+	edit.selected = nil
+	editPaint(h)
+	if h.panel then h.panel:Hide() end
+end
+
+-- The panel with the frame's own size or scale, next to the mover on the side with more room.
+local function editPanel(h)
+	local o = h.o
+	if not h.panel then
+		local n = #o.sliders
+		local p = UI:CreateWindow({ addon = o.addon, title = o.label or o.addon, compact = 34, solid = true,
+			theme = o.theme, width = 250, height = 34 + 14 + n * 46,
+			onHide = function() if h.panel and edit.selected == h then editDeselect() end end })
+		p:SetFrameStrata("FULLSCREEN_DIALOG")
+		for i, s in ipairs(o.sliders) do
+			p:Slider(16, p.contentTop - (i - 1) * 46, s[1], s[2], s[3], s[4], s[5], s[6], s[8], 150, s[7])
+		end
+		h.panel = p
+	end
+	local p, m = h.panel, h.mover
+	p:ClearAllPoints()
+	local x = m:GetCenter()
+	local right = x and x * m:GetEffectiveScale() < UIParent:GetWidth() * UIParent:GetEffectiveScale() / 2
+	if right then p:SetPoint("TOPLEFT", m, "TOPRIGHT", 12, 0) else p:SetPoint("TOPRIGHT", m, "TOPLEFT", -12, 0) end
+	p:Show()
+end
+
+local function editSelect(h)
+	if edit.selected ~= h then editDeselect() end
+	edit.selected = h
+	editPaint(h)
+	if h.o.sliders and h.o.sliders[1] then editPanel(h) end
+end
+
+-- After a drag: anchored by the top left (snapped with Snap on), then the addon saves it.
+local function editPlace(h)
+	local f = h.frame
+	local l, r, b, t = f:GetLeft(), f:GetRight(), f:GetBottom(), f:GetTop()
+	if not (l and r and b and t) then return end
+	local dx, dy, edge = 0, 0, nil
+	if editSnapOn() then
+		local ok, x, y, e = pcall(editSnap, f, l, r, b, t)
+		if ok then dx, dy, edge = x, y, e end
+	end
+	f:ClearAllPoints()
+	f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l + dx, t + dy)
+	if h.o.onMoved then h.o.onMoved(f, edge) end
+end
+
+local function editShow(h, on)
+	if on then
+		if h.o.onEnter and h.o.onEnter() == false then return end
+		editPaint(h)
+		h.mover:Show()
+	else
+		h.mover:Hide()
+		h.dragging = false
+		if h.o.onExit then h.o.onExit() end
+	end
+end
+
+local function editSwitch(on)
+	edit.open = on
+	if not on then editDeselect() end
+	for h in pairs(edit.handles) do
+		local ok, err = pcall(editShow, h, on)
+		if not ok and geterrorhandler then geterrorhandler()(err) end
+	end
+end
+
+-- Once per copy of the toolkit: the game's Edit Mode opening and closing, and its own selection
+-- (selecting one of the game's frames, or clicking off, deselects ours).
+local function editHook()
+	if edit.hooked then return end
+	edit.hooked = true
+	if EventRegistry and EventRegistry.RegisterCallback then
+		EventRegistry:RegisterCallback("EditMode.Enter", function() editSwitch(true) end, edit.owner)
+		EventRegistry:RegisterCallback("EditMode.Exit", function() editSwitch(false) end, edit.owner)
+	elseif EditModeManagerFrame and hooksecurefunc then
+		hooksecurefunc(EditModeManagerFrame, "EnterEditMode", function() editSwitch(true) end)
+		hooksecurefunc(EditModeManagerFrame, "ExitEditMode", function() editSwitch(false) end)
+	end
+	local m = EditModeManagerFrame
+	if m and hooksecurefunc then
+		if m.SelectSystem then pcall(hooksecurefunc, m, "SelectSystem", editDeselect) end
+		if m.ClearSelectedSystem then pcall(hooksecurefunc, m, "ClearSelectedSystem", editDeselect) end
+	end
+end
+
+function UI:EditMode(frame, o)
+	if not frame then return nil end
+	o = o or {}
+	local h = { frame = frame, o = o }
+	local pad = o.pad or 4
+	if type(pad) ~= "table" then pad = { pad, pad, pad, pad } end
+	-- above frame's own buttons, so a drag moves frame and a click never reaches them
+	local m = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+	m:SetPoint("TOPLEFT", -pad[1], pad[2])
+	m:SetPoint("BOTTOMRIGHT", pad[3], -pad[4])
+	m:SetFrameLevel(frame:GetFrameLevel() + 20)
+	m:SetBackdrop(BACKDROP)
+	m:EnableMouse(true)
+	m:RegisterForDrag("LeftButton")
+	local label = m:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	label:SetPoint("BOTTOM", m, "TOP", 0, 3)
+	label:SetText(o.label or o.addon or "")
+	m.label = label
+	m:SetScript("OnDragStart", function()
+		if InCombatLockdown() then return end
+		h.dragging = true
+		editSelect(h)
+		if o.onDragStart then o.onDragStart() end
+		if not frame:IsMovable() then frame:SetMovable(true) end
+		frame:StartMoving()
+	end)
+	m:SetScript("OnDragStop", function()
+		if not h.dragging then return end
+		h.dragging = false
+		frame:StopMovingOrSizing()
+		if not InCombatLockdown() then editPlace(h) end
+		if h.panel and h.panel:IsShown() then editPanel(h) end
+	end)
+	m:SetScript("OnMouseUp", function(_, button)
+		if button == "LeftButton" and not h.dragging then editSelect(h) end
+	end)
+	m:Hide()
+	h.mover = m
+	function h:Shown() return m:IsShown() end
+	UI.editFrames[frame] = m
+	edit.handles[h] = true
+	editHook()
+	if editActive() then editShow(h, true) end
+	return h
 end
