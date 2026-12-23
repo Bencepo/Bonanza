@@ -66,8 +66,9 @@
 -- Minor 25: the header with a background colour is a vertical gradient: theme.head (near black)
 -- behind the name, the crest and the buttons, then fading into the background colour towards the
 -- body, without a hard edge (UI:HeaderShade). The buttons on it keep their normal light colours.
+-- Minor 26: UI:SkinCloseButton shows only the X, without a ring: light grey, accent on hover.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 25)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 26)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -1785,7 +1786,8 @@ function UI:UnskinAHTabs(ownTab)
 	wipe(tabSkinned)
 end
 
--- A close button of the game (e.g. the auction house's) in the round look of the menus (minor 14).
+-- A close button of the game (e.g. the auction house's) in the look of the menus (minor 14): only
+-- the X, light grey, accent on hover, without a ring (minor 26).
 -- Only its textures change: the click stays the game's own, as closing a panel from addon code
 -- taints it (blocked actions on Esc, errors with secret values). UI:UnskinCloseButton undoes it.
 local closeSkins = setmetatable({}, { __mode = "k" })
@@ -1800,19 +1802,15 @@ function UI:SkinCloseButton(button, T, art, size)
 		f:SetPoint("CENTER")
 		f:SetFrameLevel(button:GetFrameLevel() + 1)
 		f:EnableMouse(false)
-		sk.ring = artTex(f, art, "ring", "BORDER", size, T.line)
-		sk.ring:SetPoint("CENTER")
 		sk.icon = artTex(f, art, "close", "ARTWORK", math.floor(size * 0.55), T.muted)
 		sk.icon:SetPoint("CENTER")
 		for _, r in ipairs({ f:GetRegions() }) do r:SetPoint("CENTER") end
 		sk.frame = f
 		button:HookScript("OnEnter", function()
 			if not sk.on then return end
-			sk.ring:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
 			sk.icon:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
 		end)
 		button:HookScript("OnLeave", function()
-			sk.ring:SetVertexColor(T.line[1], T.line[2], T.line[3], 1)
 			sk.icon:SetVertexColor(T.muted[1], T.muted[2], T.muted[3], 1)
 		end)
 		closeSkins[button] = sk
