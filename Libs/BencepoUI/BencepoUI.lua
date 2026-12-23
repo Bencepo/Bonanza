@@ -75,10 +75,11 @@
 -- drag of the addon's own move mode, also outside Edit Mode.
 -- Minor 28: skinned auction house tabs keep their text centred, also on the selected tab (the game
 -- Minor 29: the Edit Mode panel shows choices as dropdown rows above the sliders (o.choices); Window:Dropdown takes a text for a value that matches no item (none).
+-- Minor 30: UI:Confirm(T, o), a question with two buttons and an optional edit box in the look of UI:ShowLink (for StaticPopupDialogs of the addons); UI:EditMode handles get h:Refresh() and h.panel is documented.
 -- moves it down there); UI:AHMovable(db, key) makes the whole auction house movable by its header,
 -- one position shared by every addon that registers (the newest save wins).
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 29)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 30)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -1572,6 +1573,126 @@ function UI:AskReload(T, text)
 	f:Show()
 end
 
+-- A question with two buttons (minor 30), in the look of UI:ShowLink; for what addons asked with
+-- StaticPopupDialogs (StaticPopupDialogs, StaticPopup_Show and other Blizzard globals stay untouched).
+-- T: the addon's theme (else the window shown last). o:
+--   title       the line at the top in the accent colour (e.g. the addon's name)
+--   text        the question; with o.args it is a format string: text:format(unpack(args))
+--   accept      the accept button's label (default ACCEPT), cancel the other one (default CANCEL)
+--   onAccept(data, text)   accept button, or Enter in the edit box; text: the edit box's text
+--   onCancel(data)         cancel button, the x, Escape, or hidden any other way (once)
+--   data        handed to both, e.g. the character a question is about
+--   edit        an edit box under the text: { default = "", max = 0 (no limit), focus = true }; the
+--               default is selected, so typing replaces it. Enter accepts, Escape cancels.
+--   key         a second question with the same key takes the open one's place (its onCancel is not
+--               called); questions with other keys, or none, open next to each other
+--   width       default 360
+-- Returns the popup frame (f:Hide() cancels it). Escape closes it through UISpecialFrames, as the
+-- other popups do. A plain frame, nothing protected: it also opens in combat.
+local confirms = {}
+local CONFIRM_TEXT_Y, CONFIRM_EDIT_H, CONFIRM_FOOT = -36, 32, 48
+
+local function confirmFrame(key)
+	if key ~= nil then
+		for _, f in ipairs(confirms) do
+			if f:IsShown() and f.key == key then return f, true end
+		end
+	end
+	for _, f in ipairs(confirms) do
+		if not f:IsShown() then return f, false end
+	end
+	local n = #confirms + 1
+	local f = popup("BencepoUIConfirm" .. n, 360, 120)
+	f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	f.text:SetPoint("TOPLEFT", 14, CONFIRM_TEXT_Y)
+	f.text:SetPoint("TOPRIGHT", -14, CONFIRM_TEXT_Y)
+	f.text:SetJustifyH("LEFT")
+	f.well = CreateFrame("Frame", nil, f, "BackdropTemplate")
+	f.well:SetPoint("TOPLEFT", f.text, "BOTTOMLEFT", 0, -8)
+	f.well:SetPoint("TOPRIGHT", f.text, "BOTTOMRIGHT", 0, -8)
+	f.well:SetHeight(24)
+	f.well:SetBackdrop(BACKDROP)
+	local eb = CreateFrame("EditBox", nil, f.well)
+	eb:SetPoint("TOPLEFT", 6, 0)
+	eb:SetPoint("BOTTOMRIGHT", -6, 0)
+	eb:SetFontObject(GameFontHighlight)
+	eb:SetAutoFocus(false)
+	f.eb = eb
+	-- accept: answered, so hiding does not cancel; everything else that hides it cancels
+	local function accept()
+		local o = f.o
+		if not o then return end
+		f.o = nil
+		local text = f.well:IsShown() and eb:GetText() or nil
+		f:Hide()
+		if o.onAccept then o.onAccept(o.data, text) end
+	end
+	eb:SetScript("OnEnterPressed", accept)
+	eb:SetScript("OnEscapePressed", function() f:Hide() end)
+	local cancel = popupButton(f, CANCEL or "Cancel", 80, function() f:Hide() end)
+	cancel:SetPoint("BOTTOMRIGHT", -14, 12)
+	local ok = popupButton(f, ACCEPT or "Accept", 80, accept)
+	ok:SetPoint("RIGHT", cancel, "LEFT", -8, 0)
+	f.okButton, f.cancelButton = ok, cancel
+	f:SetScript("OnHide", function()
+		eb:ClearFocus()
+		local o = f.o
+		f.o = nil
+		if o and o.onCancel then o.onCancel(o.data) end
+	end)
+	confirms[n] = f
+	return f, false
+end
+
+function UI:Confirm(T, o)
+	o = o or {}
+	T = T or shownT or BASE
+	local f, replacing = confirmFrame(o.key)
+	if replacing then f.o = nil end -- the new question takes its place without cancelling it
+	f.key = o.key
+	local w = tonumber(o.width) or 360
+	f:SetWidth(w)
+	dress(f, T, o.title)
+	local text = o.text or ""
+	if type(o.args) == "table" then
+		local ok, out = pcall(string.format, text, (table.unpack or unpack)(o.args))
+		if ok then text = out end
+	end
+	f.text:SetText(text)
+	f.text:SetTextColor(T.text[1], T.text[2], T.text[3])
+	f.text:SetWidth(w - 28)
+	local h = -CONFIRM_TEXT_Y + math.ceil(f.text:GetStringHeight() or 0) + CONFIRM_FOOT
+	local ed = type(o.edit) == "table" and o.edit or nil
+	f.well:SetShown(ed ~= nil)
+	if ed then
+		h = h + CONFIRM_EDIT_H
+		f.eb:SetMaxLetters(tonumber(ed.max) or 0)
+		f.eb:SetText(ed.default ~= nil and tostring(ed.default) or "")
+	end
+	f:SetHeight(h)
+	-- the accept and cancel labels; the buttons grow to fit them
+	for b, label in pairs({ [f.okButton] = o.accept or ACCEPT or "Accept", [f.cancelButton] = o.cancel or CANCEL or "Cancel" }) do
+		b:SetText(label)
+		local fs = b:GetFontString()
+		b:SetWidth(math.max(80, math.ceil((fs and fs:GetStringWidth() or 0) + 16)))
+	end
+	-- a second open question sits below the first
+	if not replacing then
+		local open = 0
+		for _, other in ipairs(confirms) do if other ~= f and other:IsShown() then open = open + 1 end end
+		f:ClearAllPoints()
+		f:SetPoint("CENTER", UIParent, "CENTER", 0, 120 - open * 40)
+	end
+	f.o = o
+	f:Show()
+	f:Raise()
+	if ed and ed.focus ~= false then
+		f.eb:SetFocus()
+		f.eb:HighlightText()
+	end
+	return f
+end
+
 -- Sounds (minor 7) ---------------------------------------------------------------------
 -- A pick is "kit:NAME" (a game sound), "lsm:Name" (SharedMedia), "file:path" (a sound file of the
 -- addon) or "none".
@@ -1901,7 +2022,9 @@ end
 --               new values; none: the text when get() matches no item (e.g. "Custom")
 --   o.sliders   { { label, min, max, step, get, set, format, tip }, ... }
 -- Returns a handle: h.mover, h:Shown() (true while Edit Mode shows the mover), h:StartDrag() and
--- h:StopDrag() for more handles of the addon's own (e.g. the parts of frame the mover leaves free).
+-- h:StopDrag() for more handles of the addon's own (e.g. the parts of frame the mover leaves free),
+-- h.panel (the panel window once it was opened, else nil) and h:Refresh() (minor 30: redraws the
+-- panel's controls from their get functions while it is shown, e.g. after a change elsewhere).
 --
 -- UI:Snap(frame): after a drag of the addon's own (its move mode, outside Edit Mode too). With Edit
 -- Mode's Snap on, frame snaps the same way; then it is anchored by its top left to UIParent's bottom
@@ -2152,6 +2275,9 @@ function UI:EditMode(frame, o)
 	m:Hide()
 	h.mover = m
 	function h:Shown() return m:IsShown() end
+	function h:Refresh()
+		if h.panel and h.panel:IsShown() then h.panel:Refresh() end
+	end
 	UI.editFrames[frame] = m
 	edit.handles[h] = true
 	editHook()
