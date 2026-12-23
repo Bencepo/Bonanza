@@ -74,12 +74,14 @@
 -- the frame's own size or scale in a small panel on a click. UI:Snap(frame): the same snapping after a
 -- drag of the addon's own move mode, also outside Edit Mode.
 -- Minor 28: skinned auction house tabs keep their text centred, also on the selected tab (the game
--- Minor 29: the Edit Mode panel shows choices as dropdown rows above the sliders (o.choices); Window:Dropdown takes a text for a value that matches no item (none).
--- Minor 30: UI:Confirm(T, o), a question with two buttons and an optional edit box in the look of UI:ShowLink (for StaticPopupDialogs of the addons); UI:EditMode handles get h:Refresh() and h.panel is documented.
 -- moves it down there); UI:AHMovable(db, key) makes the whole auction house movable by its header,
 -- one position shared by every addon that registers (the newest save wins).
+-- Minor 29: the Edit Mode panel shows choices as dropdown rows above the sliders (o.choices); Window:Dropdown takes a text for a value that matches no item (none).
+-- Minor 30: UI:Confirm(T, o), a question with two buttons and an optional edit box in the look of UI:ShowLink (for StaticPopupDialogs of the addons); UI:EditMode handles get h:Refresh() and h.panel is documented.
+-- Minor 31: UI:Toast(T, o), a short message that goes by itself (title, lines, icon, sound, click), stacked
+-- at a place of each addon's own that Edit Mode moves (UI:ToastAnchor); UI:CloseToast, UI:CloseToasts.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 30)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 31)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -1691,6 +1693,266 @@ function UI:Confirm(T, o)
 		f.eb:HighlightText()
 	end
 	return f
+end
+
+-- Toasts (minor 31) -------------------------------------------------------------------------
+-- A short message on screen that goes by itself, e.g. a login digest or a finished job. Every addon
+-- has its own place for them (an anchor), set in the game's Edit Mode like its other frames.
+-- UI:ToastAnchor(o): the addon's anchor, best made at login so Edit Mode can show it before the
+-- first toast (UI:Toast makes it with the defaults otherwise). o:
+--   addon     the addon's name (required): the anchor's key, the Edit Mode label
+--   db, key   the saved place: db[key] = { x, y }, the top left in UIParent units (none: the default)
+--   theme     the addon's theme for the sample toast in Edit Mode
+--   label     the Edit Mode label (default "<addon>: toasts")
+--   point     the default place: { point, x, y } on UIParent (default { "TOP", 0, -160 })
+-- Returns the anchor frame; anchor.edit is its UI:EditMode handle.
+-- UI:Toast(T, o): shows a toast at the addon's anchor and returns its frame. T: the addon's theme
+-- (else the window shown last). o:
+--   addon     the addon's name (required)
+--   title     the first line, in the accent colour
+--   text      one line below it; or lines: { "text", { "text", r, g, b }, ... } (colours 0 to 1)
+--   icon      a texture (file ID or path) to the left
+--   sound     a pick as for UI:PlaySound (e.g. "kit:UI_BNET_TOAST"); none: silent
+--   duration  seconds until it fades (default 8); 0 keeps it until it is clicked or closed. The
+--             time stands still while the mouse is over it.
+--   onClick(data, button)  a left click; the toast closes after it unless onClick returns true
+--   onClose(data)          it closed, any way (once)
+--   data      handed to both
+--   key       a toast with the same key (same addon) takes the place of the shown or waiting one
+--   width     default 300
+-- A right click or the x closes it. At most UI.TOAST_MAX toasts of an addon are shown at once;
+-- more wait and follow as others close. They stack away from the nearer screen edge: downwards from
+-- an anchor in the upper half, upwards in the lower half. UI:CloseToasts(addon) closes them all.
+-- A plain frame, nothing protected: it also shows in combat.
+UI.TOAST_MAX = 4
+local toast = { anchors = {}, shown = {}, waiting = {}, pool = {} }
+local TOAST_FADE, TOAST_GAP, TOAST_PAD = 0.5, 6, 10
+
+local function toastLine(l)
+	if type(l) ~= "table" then return tostring(l or "") end
+	local r, g, b = tonumber(l[2]), tonumber(l[3]), tonumber(l[4])
+	if not (r and g and b) then return tostring(l[1] or "") end
+	return ("|cff%02x%02x%02x%s|r"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5),
+		math.floor(b * 255 + 0.5), tostring(l[1] or ""))
+end
+
+function UI:ToastAnchor(o)
+	o = o or {}
+	local addon = o.addon
+	if not addon then return nil end
+	local a = toast.anchors[addon]
+	if a then
+		if o.db then a.db, a.key = o.db, o.key end
+		if o.theme then a.theme = o.theme end
+		return a
+	end
+	a = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+	a:SetSize(300, 56)
+	a:SetClampedToScreen(true)
+	a:SetBackdrop(BACKDROP)
+	a.db, a.key, a.theme = o.db, o.key, o.theme
+	local p = o.point or { "TOP", 0, -160 }
+	a.home = p
+	local saved = a.db and a.key and a.db[a.key]
+	if type(saved) == "table" and tonumber(saved[1]) and tonumber(saved[2]) then
+		a:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", saved[1], saved[2])
+	else
+		a:SetPoint(p[1], UIParent, p[1], p[2], p[3])
+	end
+	a.sample = a:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	a.sample:SetPoint("CENTER")
+	a.sample:SetText(addon)
+	a:Hide()
+	toast.anchors[addon] = a
+	toast.shown[addon], toast.waiting[addon] = {}, {}
+	a.edit = UI:EditMode(a, { addon = addon, label = o.label or (addon .. ": toasts"), theme = o.theme,
+		onEnter = function()
+			local T = a.theme or shownT or BASE
+			paint(a, T.bg, nil, T.accent)
+			a:Show()
+		end,
+		onExit = function() a:Hide() end,
+		onMoved = function(f)
+			local x, y = f:GetLeft(), f:GetTop()
+			if a.db and a.key and x and y then a.db[a.key] = { math.floor(x + 0.5), math.floor(y + 0.5) } end
+			UI:LayoutToasts(addon)
+		end })
+	return a
+end
+
+-- Places the shown toasts of an addon below (or above) its anchor, oldest first.
+function UI:LayoutToasts(addon)
+	local a, list = toast.anchors[addon], toast.shown[addon]
+	if not (a and list) then return end
+	local top, h = a:GetTop(), UIParent:GetHeight()
+	local up = top and h and h > 0 and top < h / 2 or false
+	local prev
+	for _, f in ipairs(list) do
+		f:ClearAllPoints()
+		if up then
+			if prev then f:SetPoint("BOTTOM", prev, "TOP", 0, TOAST_GAP) else f:SetPoint("BOTTOM", a, "BOTTOM") end
+		else
+			if prev then f:SetPoint("TOP", prev, "BOTTOM", 0, -TOAST_GAP) else f:SetPoint("TOP", a, "TOP") end
+		end
+		prev = f
+	end
+end
+
+local function toastFrame()
+	local f = table.remove(toast.pool)
+	if f then return f end
+	f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+	f:SetFrameStrata("HIGH")
+	f:SetClampedToScreen(true)
+	f:SetBackdrop(BACKDROP)
+	f:EnableMouse(true)
+	f.top = f:CreateTexture(nil, "ARTWORK")
+	f.top:SetPoint("TOPLEFT", 1, -1)
+	f.top:SetPoint("TOPRIGHT", -1, -1)
+	f.top:SetHeight(2)
+	f.icon = f:CreateTexture(nil, "ARTWORK")
+	f.icon:SetSize(32, 32)
+	f.icon:SetPoint("TOPLEFT", TOAST_PAD, -TOAST_PAD)
+	f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	f.title:SetJustifyH("LEFT")
+	f.body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	f.body:SetJustifyH("LEFT")
+	f.body:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -3)
+	local close = CreateFrame("Button", nil, f)
+	close:SetSize(16, 16)
+	close:SetPoint("TOPRIGHT", -4, -4)
+	local x = close:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	x:SetPoint("CENTER")
+	x:SetText("x")
+	close:SetScript("OnClick", function() UI:CloseToast(f) end)
+	f.close = close
+	f:SetScript("OnEnter", function() f.hover = true; f:SetAlpha(1) end)
+	f:SetScript("OnLeave", function() f.hover = false end)
+	f:SetScript("OnMouseUp", function(_, button)
+		local o = f.o
+		if not o then return end
+		if button == "LeftButton" and o.onClick then
+			local ok, keep = pcall(o.onClick, o.data, button)
+			if not ok and geterrorhandler then geterrorhandler()(keep) end
+			if ok and keep == true then return end
+		end
+		UI:CloseToast(f)
+	end)
+	f:SetScript("OnUpdate", function(_, elapsed)
+		if not f.left or f.hover then return end
+		f.left = f.left - (elapsed or 0)
+		if f.left <= 0 then
+			UI:CloseToast(f)
+		elseif f.left < TOAST_FADE then
+			f:SetAlpha(f.left / TOAST_FADE)
+		end
+	end)
+	return f
+end
+
+local function toastShow(o)
+	local f = toastFrame()
+	local T = o.T
+	f.o, f.addon, f.key, f.hover = o, o.addon, o.key, false
+	local w = tonumber(o.width) or 300
+	f:SetWidth(w)
+	paint(f, T.bg, nil, T.line)
+	f.top:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
+	local left = TOAST_PAD
+	f.icon:SetShown(o.icon ~= nil)
+	if o.icon ~= nil then
+		f.icon:SetTexture(o.icon)
+		left = TOAST_PAD + 32 + 8
+	end
+	f.title:ClearAllPoints()
+	f.title:SetPoint("TOPLEFT", left, -TOAST_PAD)
+	f.title:SetWidth(w - left - 24)
+	f.title:SetText(o.title or "")
+	f.title:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
+	local lines = type(o.lines) == "table" and o.lines or (o.text and { o.text }) or {}
+	local out = {}
+	for i, l in ipairs(lines) do out[i] = toastLine(l) end
+	f.body:SetWidth(w - left - TOAST_PAD)
+	f.body:SetText(table.concat(out, "\n"))
+	f.body:SetTextColor(T.text[1], T.text[2], T.text[3])
+	local th = math.ceil(f.title:GetStringHeight() or 0)
+	local bh = #out > 0 and math.ceil(f.body:GetStringHeight() or 0) + 3 or 0
+	f:SetHeight(math.max(TOAST_PAD * 2 + th + bh, o.icon ~= nil and TOAST_PAD * 2 + 32 or 0, 36))
+	local d = tonumber(o.duration) or 8
+	f.left = d > 0 and d or nil
+	f:SetAlpha(1)
+	local list = toast.shown[o.addon]
+	list[#list + 1] = f
+	UI:LayoutToasts(o.addon)
+	f:Show()
+	if o.sound then UI:PlaySound(o.sound) end
+	return f
+end
+
+function UI:Toast(T, o)
+	o = o or {}
+	if not o.addon then return nil end
+	o.T = T or shownT or BASE
+	UI:ToastAnchor({ addon = o.addon })
+	local list, wait = toast.shown[o.addon], toast.waiting[o.addon]
+	if o.key ~= nil then
+		for i, f in ipairs(list) do
+			if f.key == o.key then
+				-- the same key takes the shown one's place, without its onClose
+				f.o, f.addon, f.key, f.left = nil, nil, nil, nil
+				table.remove(list, i)
+				f:Hide()
+				toast.pool[#toast.pool + 1] = f
+				local nf = toastShow(o)
+				table.remove(list)
+				table.insert(list, i, nf)
+				UI:LayoutToasts(o.addon)
+				return nf
+			end
+		end
+		for i, w in ipairs(wait) do
+			if w.key == o.key then
+				wait[i] = o
+				return nil
+			end
+		end
+	end
+	if #list >= UI.TOAST_MAX then
+		wait[#wait + 1] = o
+		return nil
+	end
+	return toastShow(o)
+end
+
+-- Closes one toast (f: a frame UI:Toast returned); the next waiting one of its addon follows.
+function UI:CloseToast(f)
+	if not (f and f.addon) then return end
+	local addon, o = f.addon, f.o
+	local list = toast.shown[addon] or {}
+	for i, g in ipairs(list) do
+		if g == f then table.remove(list, i) break end
+	end
+	f.o, f.addon, f.key, f.left = nil, nil, nil, nil
+	f:Hide()
+	toast.pool[#toast.pool + 1] = f
+	if o and o.onClose then
+		local ok, err = pcall(o.onClose, o.data)
+		if not ok and geterrorhandler then geterrorhandler()(err) end
+	end
+	local wait = toast.waiting[addon]
+	if wait and wait[1] and #list < UI.TOAST_MAX then toastShow(table.remove(wait, 1)) else UI:LayoutToasts(addon) end
+end
+
+-- Closes every toast of an addon; the waiting ones go without showing (no onClose for them).
+function UI:CloseToasts(addon)
+	if toast.waiting[addon] then wipe(toast.waiting[addon]) end
+	local list = toast.shown[addon]
+	while list and list[1] do UI:CloseToast(list[1]) end
+end
+
+-- The toasts of an addon shown now (frames, oldest first) and the number waiting.
+function UI:Toasts(addon)
+	return toast.shown[addon] or {}, toast.waiting[addon] and #toast.waiting[addon] or 0
 end
 
 -- Sounds (minor 7) ---------------------------------------------------------------------
