@@ -2766,7 +2766,9 @@ local function hudCreate()
   win:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
     hud = self
-    hudPlace()
+    -- with Edit Mode's Snap on it snaps like in Edit Mode (grid, screen, other frames)
+    local UI = LibStub and LibStub("BencepoUI-1.0", true)
+    hudPlace(UI and UI.Snap and UI:Snap(self) or nil)
   end)
   local UI = LibStub and LibStub("BencepoUI-1.0", true)
   local style = BonanzaSettings and BonanzaSettings.style

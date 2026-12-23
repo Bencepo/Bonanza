@@ -685,6 +685,8 @@ local function wireCard(frame)
   frame:SetScript("OnDragStart", function(self) self.dragged = true self:StartMoving() end)
   frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
+    -- with Edit Mode's Snap on it snaps like in Edit Mode (grid, screen, other frames)
+    if UI and UI.Snap then UI:Snap(self) end
     local p, _, rp, x, y = self:GetPoint(1)
     cfg.cardPos = { p, rp, x, y }
   end)
