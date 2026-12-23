@@ -71,7 +71,8 @@
 -- centre is at 0, so at -7 a bright background colour covered it), the logo's glow above the shade.
 -- UI:EditMode(frame, o) puts an addon's frame into the game's Edit Mode: a mover with the addon's
 -- name, drag, Snap (Edit Mode's grid, the screen, the game's frames and the other addons' ones) and
--- the frame's own size or scale in a small panel on a click.
+-- the frame's own size or scale in a small panel on a click. UI:Snap(frame): the same snapping after a
+-- drag of the addon's own move mode, also outside Edit Mode.
 
 local UI = LibStub:NewLibrary("BencepoUI-1.0", 27)
 if not UI then return end
@@ -1864,12 +1865,18 @@ end
 --   o.onMoved(frame, edge) after a drag: frame is anchored by its top left to UIParent's bottom
 --                          left (snapped); edge: "TOP" or "BOTTOM" when it snapped by that edge
 --   o.sliders   { { label, min, max, step, get, set, format, tip }, ... }
--- Returns a handle: h.mover, h:Shown() (true while Edit Mode shows the mover).
+-- Returns a handle: h.mover, h:Shown() (true while Edit Mode shows the mover), h:StartDrag() and
+-- h:StopDrag() for more handles of the addon's own (e.g. the parts of frame the mover leaves free).
+--
+-- UI:Snap(frame): after a drag of the addon's own (its move mode, outside Edit Mode too). With Edit
+-- Mode's Snap on, frame snaps the same way; then it is anchored by its top left to UIParent's bottom
+-- left. Returns "TOP" or "BOTTOM" when it snapped by that edge. Frames given to UI:Snap or
+-- UI:EditMode are snap targets for each other while shown.
 local EDIT_BLUE, EDIT_BLUE_LINE = { 0.25, 0.55, 1, 0.3 }, { 0.35, 0.65, 1, 1 }
 local EDIT_SEL, EDIT_SEL_LINE = { 1, 0.82, 0, 0.25 }, { 1, 0.82, 0, 1 }
 local EDIT_SNAP = 12 -- screen pixels within which an edge snaps
 local edit = { handles = {}, owner = {} }
--- frames with a mover, shared by every copy of the toolkit (snapping to each other)
+-- frames with a mover or snapped by UI:Snap, shared by every copy of the toolkit (snap targets)
 UI.editFrames = UI.editFrames or setmetatable({}, { __mode = "k" })
 
 local function editActive()
@@ -1928,18 +1935,23 @@ local function editSnap(frame, l, r, b, t)
 	if m and type(m.registeredSystemFrames) == "table" then
 		for _, other in ipairs(m.registeredSystemFrames) do add(other) end
 	end
-	for other, mover in pairs(UI.editFrames) do
-		if mover:IsVisible() then add(other) end
-	end
-	-- Edit Mode's grid while it is shown: lines from the screen's centre every gridSpacing
+	for other in pairs(UI.editFrames) do add(other) end
+	-- Edit Mode's grid when it is switched on (Edit Mode's "Show grid", also outside Edit Mode):
+	-- lines from the screen's centre every gridSpacing
 	local grid = m and m.Grid
 	local sp = grid and grid.IsShown and grid:IsShown() and tonumber(grid.gridSpacing)
-	local cx, cy
-	if sp and sp > 0 then cx, cy = grid:GetCenter() end
-	if cx and cy then
-		local g = grid:GetEffectiveScale() / scale
-		for i = 0, math.floor(grid:GetWidth() / sp / 2) do xs[#xs + 1], xs[#xs + 2] = (cx + i * sp) * g, (cx - i * sp) * g end
-		for i = 0, math.floor(grid:GetHeight() / sp / 2) do ys[#ys + 1], ys[#ys + 2] = (cy + i * sp) * g, (cy - i * sp) * g end
+	if sp and sp > 0 then
+		local g, cx, cy, gw, gh = grid:GetEffectiveScale(), grid:GetCenter()
+		if not (cx and cy) then
+			-- not laid out while Edit Mode is closed: the grid covers the screen
+			g, gw, gh = UIParent:GetEffectiveScale(), UIParent:GetWidth(), UIParent:GetHeight()
+			cx, cy = gw / 2, gh / 2
+		else
+			gw, gh = grid:GetWidth(), grid:GetHeight()
+		end
+		g = g / scale
+		for i = 0, math.floor(gw / sp / 2) do xs[#xs + 1], xs[#xs + 2] = (cx + i * sp) * g, (cx - i * sp) * g end
+		for i = 0, math.floor(gh / sp / 2) do ys[#ys + 1], ys[#ys + 2] = (cy + i * sp) * g, (cy - i * sp) * g end
 	end
 	local dx = editNearest({ l, r, (l + r) / 2 }, xs, range)
 	local dy, e = editNearest({ b, t, (b + t) / 2 }, ys, range)
@@ -1991,10 +2003,11 @@ local function editSelect(h)
 end
 
 -- After a drag: anchored by the top left (snapped with Snap on), then the addon saves it.
-local function editPlace(h)
-	local f = h.frame
+function UI:Snap(f)
+	if not f then return nil end
+	if not UI.editFrames[f] then UI.editFrames[f] = true end
 	local l, r, b, t = f:GetLeft(), f:GetRight(), f:GetBottom(), f:GetTop()
-	if not (l and r and b and t) then return end
+	if not (l and r and b and t) then return nil end
 	local dx, dy, edge = 0, 0, nil
 	if editSnapOn() then
 		local ok, x, y, e = pcall(editSnap, f, l, r, b, t)
@@ -2002,7 +2015,12 @@ local function editPlace(h)
 	end
 	f:ClearAllPoints()
 	f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l + dx, t + dy)
-	if h.o.onMoved then h.o.onMoved(f, edge) end
+	return edge
+end
+
+local function editPlace(h)
+	local edge = UI:Snap(h.frame)
+	if h.o.onMoved then h.o.onMoved(h.frame, edge) end
 end
 
 local function editShow(h, on)
@@ -2063,21 +2081,23 @@ function UI:EditMode(frame, o)
 	label:SetPoint("BOTTOM", m, "TOP", 0, 3)
 	label:SetText(o.label or o.addon or "")
 	m.label = label
-	m:SetScript("OnDragStart", function()
+	function h:StartDrag()
 		if InCombatLockdown() then return end
 		h.dragging = true
 		editSelect(h)
 		if o.onDragStart then o.onDragStart() end
 		if not frame:IsMovable() then frame:SetMovable(true) end
 		frame:StartMoving()
-	end)
-	m:SetScript("OnDragStop", function()
+	end
+	function h:StopDrag()
 		if not h.dragging then return end
 		h.dragging = false
 		frame:StopMovingOrSizing()
 		if not InCombatLockdown() then editPlace(h) end
 		if h.panel and h.panel:IsShown() then editPanel(h) end
-	end)
+	end
+	m:SetScript("OnDragStart", function() h:StartDrag() end)
+	m:SetScript("OnDragStop", function() h:StopDrag() end)
 	m:SetScript("OnMouseUp", function(_, button)
 		if button == "LeftButton" and not h.dragging then editSelect(h) end
 	end)
