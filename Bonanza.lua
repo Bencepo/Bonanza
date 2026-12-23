@@ -2324,12 +2324,10 @@ function Bar.logo()
   f.glow:SetPoint("CENTER")
   f.glow:SetVertexColor(a[1], a[2], a[3], 0.35)
   f.icon = f:CreateTexture(nil, "ARTWORK")
-  f.icon:SetTexture("Interface\\AddOns\\Bonanza\\Icons\\minimap")
+  -- the round radar alone (transparent outside the gold ring), so no dark square corners show
+  -- on a bright background colour
+  f.icon:SetTexture("Interface\\AddOns\\Bonanza\\Icons\\logo_round")
   f.icon:SetAllPoints()
-  -- only the round radar, without the icon's dark square corners (they look like a black frame
-  -- on a bright background colour)
-  f.icon:SetTexCoord(0.03, 0.97, 0.03, 0.97)
-  if f.icon.SetMask then pcall(f.icon.SetMask, f.icon, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
   f.ring = f:CreateTexture(nil, "OVERLAY")
   f.ring:SetTexture(Bar.ART .. "ring")
   f.ring:SetAllPoints()
