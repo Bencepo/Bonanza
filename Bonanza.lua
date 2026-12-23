@@ -2326,7 +2326,7 @@ function Bar.logo()
   f.icon = f:CreateTexture(nil, "ARTWORK")
   -- the round radar alone (transparent outside the gold ring), so no dark square corners show
   -- on a bright background colour
-  f.icon:SetTexture("Interface\\AddOns\\Bonanza\\Icons\\logo")
+  f.icon:SetTexture("Interface\\AddOns\\Bonanza\\Icons\\logo_small")
   f.icon:SetAllPoints()
   f:SetScript("OnClick", function() if ns.FarmUI then ns.FarmUI.OpenMenu() end end)
   f:SetScript("OnEnter", function(self)
