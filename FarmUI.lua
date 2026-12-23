@@ -982,6 +982,8 @@ local function segmented(parent, items, get, set, tips)
       end
     end
   end
+  -- the pill follows a new background colour at once (BencepoUI 24)
+  if UI.OnLook then UI:OnLook(f, function() f:Refresh() end) end
   return f
 end
 
@@ -1008,7 +1010,8 @@ local function sizeSlider(f)
   sl:SetSize(56, 6)
   sl:SetPoint("BOTTOMRIGHT", -24, 15)
   sl:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-  sl:SetBackdropColor(THEME.well[1], THEME.well[2], THEME.well[3], 1)
+  local function well() sl:SetBackdropColor(THEME.well[1], THEME.well[2], THEME.well[3], 1) end
+  if UI.OnLook then UI:OnLook(sl, well) else well() end -- follows a new background colour at once
   sl:SetBackdropBorderColor(THEME.line[1], THEME.line[2], THEME.line[3], 1)
   sl:SetThumbTexture("Interface\\Buttons\\WHITE8x8")
   local thumb = sl:GetThumbTexture()
