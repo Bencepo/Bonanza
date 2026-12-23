@@ -74,10 +74,11 @@
 -- the frame's own size or scale in a small panel on a click. UI:Snap(frame): the same snapping after a
 -- drag of the addon's own move mode, also outside Edit Mode.
 -- Minor 28: skinned auction house tabs keep their text centred, also on the selected tab (the game
+-- Minor 29: the Edit Mode panel shows choices as dropdown rows above the sliders (o.choices); Window:Dropdown takes a text for a value that matches no item (none).
 -- moves it down there); UI:AHMovable(db, key) makes the whole auction house movable by its header,
 -- one position shared by every addon that registers (the newest save wins).
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 28)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 29)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -829,7 +830,8 @@ end
 local LIST_ROWS = 14
 
 -- items: list of { value, text }, or a function returning one. Longer lists scroll with the wheel.
-function Window:Dropdown(x, y, label, width, items, get, set, tip)
+-- none: the text shown when get() matches no item (e.g. "Custom"; default empty).
+function Window:Dropdown(x, y, label, width, items, get, set, tip, none)
 	local T = self.T
 	local title = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	title:SetPoint("TOPLEFT", x, y)
@@ -912,7 +914,7 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip)
 	-- measured once (a refresh follows every change in the window, sound lists can be long)
 	local widest, measured = 0, {}
 	self:OnRefresh(function()
-		local cur, text = get(), ""
+		local cur, text = get(), none or ""
 		for _, it in ipairs(getItems()) do
 			if it[2] ~= nil and not measured[it[2]] then
 				measured[it[2]] = true
@@ -1881,7 +1883,8 @@ end
 -- Mode's own frames (blue, the addon's name above it, yellow when selected). Dragging it moves frame;
 -- with Edit Mode's Snap on, frame snaps flush to Edit Mode's grid (while shown), the screen's edges
 -- and centre lines, the game's Edit Mode frames and the other frames shown with a mover. A click
--- selects it and opens a small panel with the frame's own size or scale (o.sliders). Edit Mode is
+-- selects it and opens a small panel with the frame's own choices (o.choices) and size or scale
+-- (o.sliders). Edit Mode is
 -- never opened in combat; a drag in combat does nothing.
 --   o.addon     the addon's name: the label and the panel's logo (required)
 --   o.label     the label, when it is not the addon's name alone (e.g. "ProcFlare: rebuff")
@@ -1893,6 +1896,9 @@ end
 --   o.onDragStart()        before a drag (e.g. take frame off what it is attached to)
 --   o.onMoved(frame, edge) after a drag: frame is anchored by its top left to UIParent's bottom
 --                          left (snapped); edge: "TOP" or "BOTTOM" when it snapped by that edge
+--   o.choices   { { label, items, get, set, tip, none }, ... }: dropdown rows above the sliders
+--               (minor 29); items as for Window:Dropdown; after a choice the sliders show the
+--               new values; none: the text when get() matches no item (e.g. "Custom")
 --   o.sliders   { { label, min, max, step, get, set, format, tip }, ... }
 -- Returns a handle: h.mover, h:Shown() (true while Edit Mode shows the mover), h:StartDrag() and
 -- h:StopDrag() for more handles of the addon's own (e.g. the parts of frame the mover leaves free).
@@ -2002,17 +2008,30 @@ local function editDeselect()
 	if h.panel then h.panel:Hide() end
 end
 
--- The panel with the frame's own size or scale, next to the mover on the side with more room.
+-- The panel with the frame's own choices and size or scale, next to the mover on the side with
+-- more room. A choice refreshes the whole panel, so the sliders show the values it set.
+local EDIT_CHOICE, EDIT_SLIDER = 48, 46
+
+local function editHasPanel(o)
+	return (type(o.choices) == "table" and o.choices[1] ~= nil) or (type(o.sliders) == "table" and o.sliders[1] ~= nil)
+end
+
 local function editPanel(h)
 	local o = h.o
 	if not h.panel then
-		local n = #o.sliders
+		local choices = type(o.choices) == "table" and o.choices or {}
+		local sliders = type(o.sliders) == "table" and o.sliders or {}
+		local nc, n = #choices, #sliders
 		local p = UI:CreateWindow({ addon = o.addon, title = o.label or o.addon, compact = 34, solid = true,
-			theme = o.theme, width = 250, height = 34 + 14 + n * 46,
+			theme = o.theme, width = 250, height = 34 + 14 + nc * EDIT_CHOICE + n * EDIT_SLIDER,
 			onHide = function() if h.panel and edit.selected == h then editDeselect() end end })
 		p:SetFrameStrata("FULLSCREEN_DIALOG")
-		for i, s in ipairs(o.sliders) do
-			p:Slider(16, p.contentTop - (i - 1) * 46, s[1], s[2], s[3], s[4], s[5], s[6], s[8], 150, s[7])
+		for i, c in ipairs(choices) do
+			p:Dropdown(16, p.contentTop - (i - 1) * EDIT_CHOICE, c[1], 150, c[2], c[3], c[4], c[5], c[6] or c.none)
+		end
+		local top = p.contentTop - nc * EDIT_CHOICE
+		for i, s in ipairs(sliders) do
+			p:Slider(16, top - (i - 1) * EDIT_SLIDER, s[1], s[2], s[3], s[4], s[5], s[6], s[8], 150, s[7])
 		end
 		h.panel = p
 	end
@@ -2028,7 +2047,7 @@ local function editSelect(h)
 	if edit.selected ~= h then editDeselect() end
 	edit.selected = h
 	editPaint(h)
-	if h.o.sliders and h.o.sliders[1] then editPanel(h) end
+	if editHasPanel(h.o) then editPanel(h) end
 end
 
 -- After a drag: anchored by the top left (snapped with Snap on), then the addon saves it.
