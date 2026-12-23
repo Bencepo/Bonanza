@@ -2693,11 +2693,7 @@ local function hudApplyLook()
   local t = hudSettings()
   hud:SetScale(t.scale)
   if hud.SetBackdropColor then
-    if editMode then
-      -- the look of Edit Mode's own frames: blue, with the name
-      hud:SetBackdropColor(0.25, 0.55, 1, 0.35)
-      hud:SetBackdropBorderColor(0.35, 0.65, 1, 1)
-    elseif hud.T then
+    if hud.T then
       -- the logo look: the menus' dark colour, a thin line, the green fading along the top
       local T = hud.T
       LibStub("BencepoUI-1.0"):Paint(hud, T.bg, t.alpha)
@@ -2707,8 +2703,7 @@ local function hudApplyLook()
       hud:SetBackdropBorderColor(1, 1, 1, t.alpha > 0 and 1 or 0)
     end
   end
-  if hud.editLabel then hud.editLabel:SetShown(editMode) end
-  if hud.topLine then hud.topLine:SetShown(not editMode and t.alpha > 0) end
+  if hud.topLine then hud.topLine:SetShown(t.alpha > 0) end
   local o = tonumber(t.opacity) or 1
   if editMode or o >= 1 then
     hud.over = true
@@ -2716,8 +2711,8 @@ local function hudApplyLook()
   else
     hud.over = nil -- the opacity is set again on the next hover check
   end
-  -- locked: clicks go through to the game world (Edit Mode can always move it)
-  hud:EnableMouse(editMode or not t.locked)
+  -- locked: clicks go through to the game world (Edit Mode can always move it: its mover lies on top)
+  hud:EnableMouse(not t.locked)
   hudUpdate()
 end
 
@@ -2742,99 +2737,19 @@ local function hudSavePosition()
   st.hud.point, st.hud.rel, st.hud.x, st.hud.y = point, rel, x, y
 end
 
--- The shift that puts the nearest of edges onto a target, and which edge that was (index).
-local function snapOffset(edges, targets, range)
-  local best, bestAbs, which
-  for i, e in ipairs(edges) do
-    for _, tv in ipairs(targets) do
-      local d = tv - e
-      local ad = abs(d)
-      if ad <= range and (not bestAbs or ad < bestAbs) then best, bestAbs, which = d, ad, i end
-    end
+-- The tracker is held at one edge, so it grows and shrinks from the other one when lines
+-- change: edge (the one it snapped to in Edit Mode), else the edge nearer the screen's border
+-- (lower half: its bottom edge, upper half: its top edge).
+local function hudPlace(edge)
+  local l, r, b, t = hud:GetLeft(), hud:GetRight(), hud:GetBottom(), hud:GetTop()
+  if not (l and r and b and t) then return end
+  if edge ~= "TOP" and edge ~= "BOTTOM" then
+    local mid = UIParent:GetHeight() * UIParent:GetEffectiveScale() / hud:GetEffectiveScale() / 2
+    edge = (b + t) / 2 < mid and "BOTTOM" or "TOP"
   end
-  return best or 0, which
-end
-
--- With "Snap" on in Edit Mode, the tracker snaps flush to the edges and centres of the
--- game's other Edit Mode frames, to the screen edges and to the screen centre lines.
--- Without it, it stays exactly where it is dropped.
-local hudPlace
-do
-  local SNAP_RANGE = 12 -- pixels (screen) within which an edge snaps
-  local snapXs, snapYs, snapEdges = {}, {}, {}
-
-  local function editModeSnapOn()
-    local m = EditModeManagerFrame
-    if not (m and m.IsSnapEnabled) then return false end
-    local ok, on = pcall(m.IsSnapEnabled, m)
-    return ok and on and true or false
-  end
-
-  local function readRect(frame, hudScale)
-    if not (frame and frame:IsVisible()) then return nil end
-    local l, r, b, t = frame:GetLeft(), frame:GetRight(), frame:GetBottom(), frame:GetTop()
-    if not (l and r and b and t) then return nil end
-    local k = frame:GetEffectiveScale() / hudScale
-    return l * k, r * k, b * k, t * k
-  end
-
-  local function rectIn(frame, hudScale)
-    local ok, l, r, b, t = pcall(readRect, frame, hudScale)
-    if ok and l then return l, r, b, t end
-    return nil
-  end
-
-  local function snapToElements(frame, l, r, b, t)
-    local hudScale = frame:GetEffectiveScale()
-    local k = UIParent:GetEffectiveScale() / hudScale
-    local range = SNAP_RANGE * k
-    local W, H = UIParent:GetWidth() * k, UIParent:GetHeight() * k
-    wipe(snapXs); wipe(snapYs)
-    snapXs[1], snapXs[2], snapXs[3] = 0, W / 2, W
-    snapYs[1], snapYs[2], snapYs[3] = 0, H / 2, H
-    local function add(other)
-      if other == frame then return end
-      local fl, fr, fb, ft = rectIn(other, hudScale)
-      if fl then
-        -- a frame counts for one axis only when it is near on the other one
-        if fb - range <= t and b <= ft + range then
-          snapXs[#snapXs + 1], snapXs[#snapXs + 2], snapXs[#snapXs + 3] = fl, fr, (fl + fr) / 2
-        end
-        if fl - range <= r and l <= fr + range then
-          snapYs[#snapYs + 1], snapYs[#snapYs + 2], snapYs[#snapYs + 3] = fb, ft, (fb + ft) / 2
-        end
-      end
-    end
-    local frames = EditModeManagerFrame and EditModeManagerFrame.registeredSystemFrames
-    if type(frames) == "table" then
-      for _, other in ipairs(frames) do add(other) end
-    end
-    snapEdges[1], snapEdges[2], snapEdges[3] = l, r, (l + r) / 2
-    local dx = snapOffset(snapEdges, snapXs, range)
-    snapEdges[1], snapEdges[2], snapEdges[3] = b, t, (b + t) / 2
-    local dy, edge = snapOffset(snapEdges, snapYs, range)
-    return dx, dy, edge == 1 and "BOTTOM" or edge == 2 and "TOP" or nil
-  end
-
-  -- The tracker is held at one edge, so it grows and shrinks from the other one when lines
-  -- change: the edge it snapped to in Edit Mode, else the edge nearer the screen's border
-  -- (lower half: its bottom edge, upper half: its top edge).
-  hudPlace = function()
-    local l, r, b, t = hud:GetLeft(), hud:GetRight(), hud:GetBottom(), hud:GetTop()
-    if not (l and r and b and t) then return end
-    local dx, dy, edge = 0, 0, nil
-    if editMode and editModeSnapOn() then
-      local ok, x, y, e = pcall(snapToElements, hud, l, r, b, t)
-      if ok then dx, dy, edge = x, y, e end
-    end
-    if not edge then
-      local mid = UIParent:GetHeight() * UIParent:GetEffectiveScale() / hud:GetEffectiveScale() / 2
-      edge = (b + t) / 2 < mid and "BOTTOM" or "TOP"
-    end
-    hud:ClearAllPoints()
-    hud:SetPoint(edge, UIParent, "BOTTOMLEFT", (l + r) / 2 + dx, (edge == "BOTTOM" and b or t) + dy)
-    hudSavePosition()
-  end
+  hud:ClearAllPoints()
+  hud:SetPoint(edge, UIParent, "BOTTOMLEFT", (l + r) / 2, edge == "BOTTOM" and b or t)
+  hudSavePosition()
 end
 
 local function hudCreate()
@@ -2878,10 +2793,6 @@ local function hudCreate()
     win:SetBackdropColor(0, 0, 0, 0.6)
   end
   win.rows, win.rowText, win.rowSize, win.rowAlign, win.rowCount = {}, {}, {}, {}, 0
-  win.editLabel = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  win.editLabel:SetPoint("BOTTOM", win, "TOP", 0, 4)
-  win.editLabel:SetText("Bonanza")
-  win.editLabel:Hide()
   -- the tracker's font; each line sets only its own size
   if GameFontHighlightSmall and GameFontHighlightSmall.GetFont then
     local path, _, flags = GameFontHighlightSmall:GetFont()
@@ -3157,21 +3068,29 @@ local function hudToggle()
 end
 ns.ToggleBar = hudToggle
 
--- The game's Edit Mode: the tracker shows there and can be placed like the game's own frames.
+-- The game's Edit Mode: the tracker shows there (also when switched off) and is placed with
+-- BencepoUI's mover like the game's own frames: drag, snap, its size.
 local function setEditMode(on)
   editMode = on
-  if on then hudCreate() end
   hudApplyLook()
   hudRefreshShown()
 end
 local function hookEditMode()
-  if EventRegistry and EventRegistry.RegisterCallback then
-    EventRegistry:RegisterCallback("EditMode.Enter", function() pcall(setEditMode, true) end, eventFrame)
-    EventRegistry:RegisterCallback("EditMode.Exit", function() pcall(setEditMode, false) end, eventFrame)
-  elseif EditModeManagerFrame and hooksecurefunc then
-    hooksecurefunc(EditModeManagerFrame, "EnterEditMode", function() pcall(setEditMode, true) end)
-    hooksecurefunc(EditModeManagerFrame, "ExitEditMode", function() pcall(setEditMode, false) end)
-  end
+  local UI = LibStub and LibStub("BencepoUI-1.0", true)
+  if not (UI and UI.EditMode) then return end
+  hudCreate()
+  hudRefreshShown()
+  local T = hud.T or UI:Theme({ 0.498, 0.749, 0.247, 1 }, BonanzaSettings and BonanzaSettings.style)
+  UI:EditMode(hud, { addon = "Bonanza", theme = T,
+    onEnter = function() setEditMode(true) end,
+    onExit = function() setEditMode(false) end,
+    onMoved = function(_, edge) hudPlace(edge) end,
+    sliders = { { "Size", 50, 200, 10, function() return floor(hudSettings().scale * 100 + 0.5) end,
+      function(v)
+        hudSettings().scale = v / 100
+        hudApplyLook()
+        if optionsWin then optionsWin:Refresh() end
+      end, function(v) return v .. "%" end, "Scale of the bar." } } })
 end
 
 ---------------------------------------------------------------- minimap button
@@ -3420,7 +3339,7 @@ ns.test = {
   sessionSave = sessionSave, bump = bump, onDeath = onDeath, buildExport = buildExport, enc = enc,
   mergeRecord = mergeRecord, mergeEmptyRealm = mergeEmptyRealm, charKey = charKey,
   migrate = migrate, bankBagIDs = bankBagIDs, store = store, lootQueue = lootQueue, lootReceived = lootReceived,
-  lineOrder = lineOrder, moveLine = moveLine, lineSize = lineSize, hudSettings = hudSettings, snapOffset = snapOffset,
+  lineOrder = lineOrder, moveLine = moveLine, lineSize = lineSize, hudSettings = hudSettings,
   reputation = reputation, talentCount = talentCount, goldDay = goldDay, snapshot = snapshot, dirty = dirty,
   recap = recap,
 }
