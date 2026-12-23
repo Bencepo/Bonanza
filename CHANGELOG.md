@@ -45,6 +45,7 @@ Bonanza 2.0: the Bonanza bar replaces the tracker and the big farm window, new S
 - Bonanza bar and farm card: with Edit Mode's Snap on (Esc > Edit Mode), they now also snap when you drag them outside Edit Mode: to the grid when it is switched on, the screen's edges and centre lines, and other frames.
 - Shared toolkit updated to BencepoUI 28 (auction house helpers for VendorFloor and TransmogSweep: centred tab text, the auction house window movable by its header); no visible change here.
 - Shared toolkit updated to BencepoUI 29 (choices as dropdown rows in the Edit Mode panel, for SwingCast's strip presets later); no visible change here.
+- Shared toolkit updated to BencepoUI 30 (a confirm dialog in the popup look, for ProfCD's questions later; Edit Mode panels can be redrawn by the addon); no visible change here.
 - The bar is centred on its place (it grows to both sides), starts at the top centre, and shows the Bonanza logo (click: settings, drag: move); each part has its value over a symbol and a caption, both centred, with fading lines between the parts and a gradient XP bar under the level.
 - Bar parts as symbol and number: every part shows its symbol in front of the value (coin, star, level arrow, hourglass, skull, clock, map; the green flame on a hyperspawn), the full name on hover. Captions under the values are optional (Settings > Bonanza bar > Captions).
 - Readable without a background: with the bar's or the window's background faint or off, the texts get an outline and the symbols a dark backing.
