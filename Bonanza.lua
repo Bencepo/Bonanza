@@ -2243,9 +2243,6 @@ function Bar.controls()
     local b = CreateFrame("Button", nil, f)
     b:SetSize(22, 22)
     b:SetPoint("LEFT", (i - 1) * 28, 0)
-    b.disc = b:CreateTexture(nil, "BACKGROUND")
-    b.disc:SetTexture(art .. "circle")
-    b.disc:SetAllPoints()
     b.ring = b:CreateTexture(nil, "BORDER")
     b.ring:SetTexture(art .. "ring")
     b.ring:SetAllPoints()
@@ -2253,21 +2250,15 @@ function Bar.controls()
     b.icon:SetTexture(art .. icon)
     b.icon:SetSize(12, 12)
     b.icon:SetPoint("CENTER")
+    -- thin ring and icon, no disc (BencepoUI 25, like the menus' round buttons): the accent colour
+    -- under the mouse and while active (Start while stopped)
     function b:Look(hover)
-      local on = self.active and self.active()
-      local a, w, l, m = T.accent or { 0.5, 0.75, 0.25 }, T.well or { 0, 0, 0 }, T.line or { 0.3, 0.3, 0.3 }, T.muted or { 0.6, 0.6, 0.6 }
-      if on then -- filled in the accent colour: Start while stopped
-        self.disc:SetVertexColor(a[1], a[2], a[3], 1)
-        self.glow:SetVertexColor(a[1], a[2], a[3], 0.6)
-        local bg = T.bg or { 0, 0, 0 }
-        self.icon:SetVertexColor(bg[1], bg[2], bg[3], 1)
-      else
-        self.disc:SetVertexColor(w[1], w[2], w[3], 1)
-        local c = hover and a or l
-        self.ring:SetVertexColor(c[1], c[2], c[3], 1)
-        c = hover and a or m
-        self.icon:SetVertexColor(c[1], c[2], c[3], 1)
-      end
+      local lit = hover or (self.active and self.active())
+      local a, l, m = T.accent or { 0.5, 0.75, 0.25 }, T.line or { 0.3, 0.3, 0.3 }, T.muted or { 0.6, 0.6, 0.6 }
+      local c = lit and a or l
+      self.ring:SetVertexColor(c[1], c[2], c[3], 1)
+      c = lit and a or m
+      self.icon:SetVertexColor(c[1], c[2], c[3], 1)
     end
     b:SetScript("OnClick", function(self) onClick() self:Look(true) Bar.refreshControls() end)
     b:SetScript("OnEnter", function(self)
@@ -2279,8 +2270,6 @@ function Bar.controls()
     end)
     b:SetScript("OnLeave", function(self) self:Look(false) GameTooltip:Hide() end)
     b:Look(false)
-    -- the disc follows a new background colour at once (BencepoUI 24)
-    if UI and UI.OnLook then UI:OnLook(b, function(self) self:Look(self:IsMouseOver()) end) end
     return b
   end
   local Farm, FarmUI = ns.Farm, ns.FarmUI
