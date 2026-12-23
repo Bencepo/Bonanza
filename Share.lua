@@ -41,7 +41,7 @@ local chan
 local nextSend, nextRound = 0, 0
 local sendQueue = {}
 local inCount, heard = {}, {}
-local asked = false
+local queried = false -- "1Q" (who is there?) sent since joining
 local answerAt, answersHeard, lastAnswer = nil, 0, -ANSWER_GAP
 
 local function Now() return time() end
@@ -324,8 +324,8 @@ function Share.Pump()
     end
     answerAt, lastAnswer = nil, now
   end
-  if not asked and ChannelID() then
-    asked = true
+  if not queried and ChannelID() then
+    queried = true
     sendQueue[#sendQueue + 1] = "1Q"
   end
   if now < nextSend or not CanSend() then return end
@@ -371,13 +371,14 @@ end
 
 local function Leave()
   if chan and LeaveChannelByName then pcall(LeaveChannelByName, chan) end
-  chan, asked = nil, false
+  chan, queried = nil, false
   wipe(sendQueue)
   answerAt = nil
 end
 
+-- "asked": answered once (the strip in the Spots window, FarmUI.lua, shows until then)
 function Share.Set(on)
-  Farm.SetSetting("asked", true)
+  Farm.db().settings.asked = true -- no refresh of its own: the next line refreshes
   Farm.SetSetting("share", on and true or false)
   if on then Join() else Leave() end
 end

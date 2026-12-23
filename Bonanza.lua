@@ -2793,9 +2793,6 @@ do
     return nil
   end
 
-  -- other frames of this addon the tracker and the farm window snap to (each other)
-  ns.snapFrames = ns.snapFrames or {}
-
   local function snapToElements(frame, l, r, b, t)
     local hudScale = frame:GetEffectiveScale()
     local k = UIParent:GetEffectiveScale() / hudScale
@@ -2821,7 +2818,6 @@ do
     if type(frames) == "table" then
       for _, other in ipairs(frames) do add(other) end
     end
-    for _, other in ipairs(ns.snapFrames) do add(other) end
     snapEdges[1], snapEdges[2], snapEdges[3] = l, r, (l + r) / 2
     local dx = snapOffset(snapEdges, snapXs, range)
     snapEdges[1], snapEdges[2], snapEdges[3] = b, t, (b + t) / 2
@@ -2848,19 +2844,6 @@ do
     hud:SetPoint(edge, UIParent, "BOTTOMLEFT", (l + r) / 2 + dx, (edge == "BOTTOM" and b or t) + dy)
     hudSavePosition()
   end
-
-  -- for the farm window (FarmUI.lua): Edit Mode open, its Snap setting, the snap shift
-  ns.EditMode = {
-    active = function() return editMode end,
-    snapOn = editModeSnapOn,
-    snap = function(frame)
-      local l, r, b, t = frame:GetLeft(), frame:GetRight(), frame:GetBottom(), frame:GetTop()
-      if not (l and r and b and t) then return 0, 0 end
-      local ok, x, y = pcall(snapToElements, frame, l, r, b, t)
-      if ok then return x, y end
-      return 0, 0
-    end,
-  }
 end
 
 local function hudCreate()
@@ -2908,8 +2891,6 @@ local function hudCreate()
   win.editLabel:SetPoint("BOTTOM", win, "TOP", 0, 4)
   win.editLabel:SetText("Bonanza")
   win.editLabel:Hide()
-  ns.snapFrames = ns.snapFrames or {}
-  tinsert(ns.snapFrames, win)
   -- the tracker's font; each line sets only its own size
   if GameFontHighlightSmall and GameFontHighlightSmall.GetFont then
     local path, _, flags = GameFontHighlightSmall:GetFont()
@@ -3113,7 +3094,7 @@ local function showOptions()
       function() return Farm.Setting("valueAt", "ah") end, function(v) Farm.SetSetting("valueAt", v) end,
       "Auction prices come from Auctionator or VendorFloor. Gear and bound items count at the vendor price.")
     farm:Slider(L, -104, "Text in Spots and Loot", 10, 20, 1, function() return FarmUI.TextSize and FarmUI.TextSize() or 13 end,
-      function(v) Farm.SetSetting("windowText", v) FarmUI.Refresh() end,
+      function(v) Farm.SetSetting("windowText", v) end,
       "Text size of the Spots and Loot windows; rows and columns grow with it.", 180, function(v) return v .. " pt" end)
     local unhide = farm:Button("Show hidden spots", 160, function()
       Farm.db().settings.hiddenSpots = nil
@@ -3191,7 +3172,6 @@ local function setEditMode(on)
   if on then hudCreate() end
   hudApplyLook()
   hudRefreshShown()
-  if ns.FarmUI and ns.FarmUI.SetEditMode then pcall(ns.FarmUI.SetEditMode, on) end
 end
 local function hookEditMode()
   if EventRegistry and EventRegistry.RegisterCallback then
