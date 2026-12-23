@@ -73,8 +73,11 @@
 -- name, drag, Snap (Edit Mode's grid, the screen, the game's frames and the other addons' ones) and
 -- the frame's own size or scale in a small panel on a click. UI:Snap(frame): the same snapping after a
 -- drag of the addon's own move mode, also outside Edit Mode.
+-- Minor 28: skinned auction house tabs keep their text centred, also on the selected tab (the game
+-- moves it down there); UI:AHMovable(db, key) makes the whole auction house movable by its header,
+-- one position shared by every addon that registers (the newest save wins).
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 27)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 28)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -1717,7 +1720,7 @@ end
 -- The auction house's tabs at the bottom (Blizzard's and LibAHTab's) in the logo look while an
 -- addon's own window covers the auction house (minor 13): flat panels with a thin line, the
 -- addon's own tab in its accent colour. UI:UnskinAHTabs puts the game's look back.
-local tabAlpha, tabSkinned = {}, {}
+local tabAlpha, tabSkinned, tabHooked = {}, {}, false
 local tabSkins = setmetatable({}, { __mode = "k" }) -- tab -> our textures (no field on the game's frames)
 local function ahTabs()
 	local list = {}
@@ -1734,8 +1737,32 @@ local function tintTab(sk)
 	sk.bg:SetVertexColor(bg[1], bg[2], bg[3], 1)
 	for _, k in ipairs({ "top", "bottom", "left", "right" }) do sk[k]:SetVertexColor(edge[1], edge[2], edge[3], 1) end
 end
+-- The game moves a tab's text down on the selected tab and up on the others
+-- (PanelTemplates_SelectTab / DeselectTab): on our flat tabs it stays centred on every tab.
+local function centreTabText(tab)
+	if tab and tabSkinned[tab] and tab.Text then tab.Text:SetPoint("CENTER", tab, "CENTER", 0, 0) end
+end
+-- back to the game's offsets (as in PanelTemplates_SelectTab / DeselectTab)
+local function gameTabText(tab)
+	if not tab.Text then return end
+	local selected = tab.LeftActive and tab.LeftActive:IsShown()
+	local x, y
+	if selected then
+		x, y = tab.selectedTextX or 0, tab.selectedTextY or -3
+		if tab.isTopTab then y = -y - 7 end
+	else
+		x, y = tab.deselectedTextX or 0, tab.deselectedTextY or 2
+		if tab.isTopTab then y = -y - 6 end
+	end
+	tab.Text:SetPoint("CENTER", tab, "CENTER", x, y)
+end
 function UI:SkinAHTabs(T, ownTab)
 	UI.ahTabOwner = ownTab or true
+	if not tabHooked and hooksecurefunc and PanelTemplates_SelectTab then
+		tabHooked = true
+		hooksecurefunc("PanelTemplates_SelectTab", centreTabText)
+		hooksecurefunc("PanelTemplates_DeselectTab", centreTabText)
+	end
 	for _, tab in ipairs(ahTabs()) do
 		local sk = tabSkins[tab]
 		if not sk then
@@ -1780,6 +1807,7 @@ function UI:SkinAHTabs(T, ownTab)
 		tintTab(sk)
 		for _, t in ipairs(sk) do t:Show() end
 		tabSkinned[tab] = true
+		centreTabText(tab)
 	end
 end
 -- ownTab: only when that addon still owns the look (another addon's window may have taken over)
@@ -1790,6 +1818,7 @@ function UI:UnskinAHTabs(ownTab)
 	wipe(tabAlpha)
 	for tab in pairs(tabSkinned) do
 		for _, t in ipairs(tabSkins[tab] or {}) do t:Hide() end
+		gameTabText(tab)
 	end
 	wipe(tabSkinned)
 end
@@ -2109,4 +2138,139 @@ function UI:EditMode(frame, o)
 	editHook()
 	if editActive() then editShow(h, true) end
 	return h
+end
+
+-- The auction house movable (minor 28) -------------------------------------------------------------
+-- UI:AHMovable(db, key): the whole auction house window can be dragged by its header: the game's
+-- title bar (a handle the toolkit lays over it) and an addon's own header (UI:AHHandle(frame)).
+-- With Edit Mode's Snap on it snaps (UI:Snap). Right-click on a handle: back to the game's place.
+-- The position lives in db[key] of every addon that registers: { x, y, t } (top left in UIParent
+-- units, time of the save) or { reset = true, t }; the newest one counts, so moving the window in
+-- one addon moves it for all of them, also after one was switched off for a while.
+-- Taint: the game places the auction house itself on every show (its panel manager, in
+-- UpdateUIPanelPositions); a hook on that function puts it back at the saved spot right after.
+-- UIPanelWindows and the attributes stay untouched, no ShowUIPanel / HideUIPanel, nothing in combat.
+-- UI:AHStartDrag(), UI:AHStopDrag(), UI:AHReset() for handles with scripts of their own.
+local ah = { stores = {} }
+
+local function ahSaved()
+	local best
+	for _, s in ipairs(ah.stores) do
+		local p = s[1][s[2]]
+		if type(p) == "table" and tonumber(p.t) and (p.reset or (tonumber(p.x) and tonumber(p.y)))
+			and (not best or p.t > best.t) then best = p end
+	end
+	return best
+end
+
+local function ahWrite(p)
+	for _, s in ipairs(ah.stores) do
+		local c = {}
+		for k, v in pairs(p) do c[k] = v end
+		s[1][s[2]] = c
+	end
+end
+
+-- at the saved spot, right after the game placed it (remembered for the reset)
+local function ahApply(fromGame)
+	local f = AuctionHouseFrame
+	if not (f and f:IsShown()) or ah.dragging or InCombatLockdown() then return end
+	if fromGame then
+		-- the game anchors it to UIParent's top left; ours hangs from the bottom left
+		local pt = { f:GetPoint(1) }
+		if pt[1] and pt[3] ~= "BOTTOMLEFT" then ah.game = pt end
+	end
+	local p = ahSaved()
+	if not p or p.reset then return end
+	local k = UIParent:GetEffectiveScale() / f:GetEffectiveScale()
+	f:ClearAllPoints()
+	f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p.x * k, p.y * k)
+end
+
+function UI:AHStartDrag()
+	local f = AuctionHouseFrame
+	if not f or InCombatLockdown() then return end
+	ah.dragging = true
+	if not f:IsMovable() then f:SetMovable(true) end
+	f:SetClampedToScreen(true)
+	f:StartMoving()
+end
+
+function UI:AHStopDrag()
+	local f = AuctionHouseFrame
+	if not (f and ah.dragging) then return end
+	ah.dragging = false
+	f:StopMovingOrSizing()
+	-- not into the game's layout cache: the saved spot is ours
+	if f.SetUserPlaced then pcall(f.SetUserPlaced, f, false) end
+	if InCombatLockdown() then return end
+	UI:Snap(f)
+	local l, t = f:GetLeft(), f:GetTop()
+	if not (l and t) then return end
+	local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	ahWrite({ x = l * k, y = t * k, t = time() })
+end
+
+function UI:AHReset()
+	local f = AuctionHouseFrame
+	if InCombatLockdown() then return end
+	ahWrite({ reset = true, t = time() })
+	if f and ah.game and ah.game[1] then
+		f:ClearAllPoints()
+		f:SetPoint(unpack(ah.game))
+	end
+end
+
+function UI:AHHandle(frame)
+	frame:EnableMouse(true)
+	frame:RegisterForDrag("LeftButton")
+	frame:SetScript("OnDragStart", function() UI:AHStartDrag() end)
+	frame:SetScript("OnDragStop", function() UI:AHStopDrag() end)
+	frame:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then UI:AHReset() end end)
+	return frame
+end
+
+-- the game's title bar as a handle, once the auction house is loaded
+local function ahTitle()
+	local f = AuctionHouseFrame
+	if ah.title or not f then return end
+	local t = CreateFrame("Frame", nil, f)
+	if f.TitleContainer then
+		t:SetAllPoints(f.TitleContainer)
+	else
+		t:SetPoint("TOPLEFT", 58, -1)
+		t:SetPoint("TOPRIGHT", -24, -1)
+		t:SetHeight(20)
+	end
+	t:SetFrameLevel(f:GetFrameLevel() + 2)
+	UI:AHHandle(t)
+	t:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine("Auction house")
+		GameTooltip:AddLine("Drag: move the window. Right-click: back to its place.", 0.8, 0.8, 0.8, true)
+		GameTooltip:Show()
+	end)
+	t:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	f:HookScript("OnShow", function() ahApply(false) end)
+	ah.title = t
+end
+
+function UI:AHMovable(db, key)
+	if type(db) ~= "table" or not key then return end
+	for _, s in ipairs(ah.stores) do
+		if s[1] == db and s[2] == key then return end
+	end
+	ah.stores[#ah.stores + 1] = { db, key }
+	-- the newest saved spot is everyone's
+	local p = ahSaved()
+	if p then ahWrite(p) end
+	if not ah.hooked and hooksecurefunc and UpdateUIPanelPositions then
+		ah.hooked = true
+		hooksecurefunc("UpdateUIPanelPositions", function()
+			ahTitle()
+			ahApply(true)
+		end)
+	end
+	ahTitle()
+	ahApply(false)
 end
