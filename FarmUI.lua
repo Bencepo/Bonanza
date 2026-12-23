@@ -701,7 +701,11 @@ local function wireCard(frame)
   end)
   frame:SetScript("OnEnter", cardTooltip)
   frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  frame:SetScript("OnShow", function() cfg.cardOn = true refreshCard() end)
+  -- shown for Edit Mode only (editPreview): the card stays switched off
+  frame:SetScript("OnShow", function(self)
+    if not self.editPreview then cfg.cardOn = true end
+    refreshCard()
+  end)
   frame:SetScript("OnHide", function() GameTooltip:Hide() end)
   local tick, angle = 0, 0
   frame:SetScript("OnUpdate", function(self, dt)
@@ -718,6 +722,28 @@ local function wireCard(frame)
       end
     end
   end)
+  -- the game's Edit Mode: the card of the chosen shape shows there (also when switched off)
+  -- and is placed with BencepoUI's mover like the game's own frames
+  if UI.EditMode then
+    UI:EditMode(frame, { addon = "Bonanza", label = "Bonanza card", theme = THEME,
+      onEnter = function()
+        if frame ~= mini then return false end
+        if not frame:IsShown() then
+          frame.editPreview = true
+          frame:Show()
+        end
+      end,
+      onExit = function()
+        if frame.editPreview then
+          frame.editPreview = nil
+          frame:Hide()
+        end
+      end,
+      onMoved = function(self)
+        local p, _, rp, x, y = self:GetPoint(1)
+        cfg.cardPos = { p, rp, x, y }
+      end })
+  end
   frame:Hide()
 end
 
@@ -1418,7 +1444,10 @@ function FarmUI.Toggle(tab)
   if tab == "spots" then return FarmUI.ToggleSpots() end
   if tab == "loot" then return FarmUI.ToggleLoot() end
   local cfg = Farm.db().settings
-  if mini:IsShown() then
+  if mini.editPreview then -- shown for Edit Mode: switching it on keeps it after Edit Mode
+    mini.editPreview = nil
+    cfg.cardOn = true
+  elseif mini:IsShown() then
     mini:Hide()
     cfg.cardOn = nil
   else
