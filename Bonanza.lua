@@ -2279,6 +2279,8 @@ function Bar.controls()
     end)
     b:SetScript("OnLeave", function(self) self:Look(false) GameTooltip:Hide() end)
     b:Look(false)
+    -- the disc follows a new background colour at once (BencepoUI 24)
+    if UI and UI.OnLook then UI:OnLook(b, function(self) self:Look(self:IsMouseOver()) end) end
     return b
   end
   local Farm, FarmUI = ns.Farm, ns.FarmUI
