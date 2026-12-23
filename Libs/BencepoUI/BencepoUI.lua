@@ -58,8 +58,13 @@
 -- enough (by relative luminance) for texts, icons and the round buttons' discs. Settings windows
 -- (opts.solid) keep the style's own colours completely, frame lines and discs included. With
 -- WindowLook's noOpacity there is no "Background colour" (nothing to colour) and a saved one goes.
+-- Minor 24: no discs behind the round buttons. Header bars take theme.head instead: the background
+-- colour, kept as dark as the panels, so names and icons stay readable on a bright colour (the
+-- headers of windows that follow the look get such a bar while a background colour is set).
+-- A background colour applies completely live: UI:OnLook(owner, fn) repaints what an addon colours
+-- itself (gradients, textures) after every look change; switches and auction house tabs follow.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 23)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 24)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -113,6 +118,8 @@ local BASE = {
 -- Every background painted from a theme colour is remembered (weakly), so a change of the window
 -- look (opacity, background colour) repaints it at once. c.op is the look's opacity factor.
 local painted = setmetatable({}, { __mode = "k" })
+-- owner -> function(owner): repaints of colours set by hand (UI:OnLook), run after a look change
+local onLook = setmetatable({}, { __mode = "k" })
 -- Settings windows (opts.solid) and everything in them keep full opacity.
 local function solidOf(f)
 	local o = f
@@ -380,12 +387,12 @@ function UI:CreateWindow(opts)
 	return win
 end
 
--- A round button with an icon (crest header): dark disc, thin ring, icon; accent on hover.
+-- A round button with an icon (crest header): thin ring, icon; accent on hover. No disc (minor 24):
+-- it sits on a header that stays dark (theme.head), so the icon needs no backing.
 local function roundButton(win, icon, size, title, tip, onClick)
 	local T, art = win.T, win.art
 	local b = CreateFrame("Button", nil, win)
 	b:SetSize(size, size)
-	artTex(b, art, "circle", "BACKGROUND", size, T.well)
 	local ring = artTex(b, art, "ring", "BORDER", size, T.line)
 	local ic = artTex(b, art, icon, "ARTWORK", math.floor(size * 0.55), T.muted)
 	ic:SetPoint("CENTER")
@@ -400,6 +407,26 @@ local function roundButton(win, icon, size, title, tip, onClick)
 	end)
 	tooltip(b, title, tip)
 	return b
+end
+
+-- A dark bar behind the header of a window that follows the window look (minor 24), shown while a
+-- background colour is set: theme.head with the window's opacity. Settings windows keep their look.
+local function headBar(win, height)
+	local theme = win.opts and win.opts.theme
+	if win.bencepoSolid or type(theme) ~= "table" then return end
+	local t = win:CreateTexture(nil, "BACKGROUND", nil, -7)
+	t:SetPoint("TOPLEFT", 1, -1)
+	t:SetPoint("TOPRIGHT", -1, -1)
+	t:SetHeight(height)
+	UI:OnLook(t, function()
+		local c, look = theme.head, theme.look
+		if type(c) == "table" and type(look) == "table" and type(look.bg) == "table" then
+			t:SetColorTexture(c[1], c[2], c[3], alphaOf(win.T.bg))
+		else
+			t:SetColorTexture(0, 0, 0, 0)
+		end
+	end)
+	win.headBar = t
 end
 
 -- Crest header (minor 8): the logo large in the middle with a soft glow, the name in Cinzel under
@@ -446,6 +473,7 @@ function Window:CrestHeader(opts)
 	gem:SetRotation(math.rad(45))
 	gem:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
 	self.contentTop = y - 12
+	headBar(self, -y - 1)
 
 	local x = 14
 	if opts.bugUrl then
@@ -492,6 +520,7 @@ function Window:CompactHeader(opts)
 	line:SetPoint("TOPLEFT", 1, -h)
 	line:SetPoint("TOPRIGHT", -1, -h)
 	fade(line, T.accent, 0.7, 0.05)
+	headBar(self, h - 1)
 	self.contentTop = -h - 8
 end
 
@@ -637,6 +666,7 @@ function Window:Check(x, y, label, tip, get, set)
 		fs:SetTextColor((on and T.text or T.muted)[1], (on and T.text or T.muted)[2], (on and T.text or T.muted)[3])
 	end
 	b:SetScript("OnClick", function() changed(self, set, not get()) end)
+	onLook[b] = paint -- the knob is in the background colour
 	b:SetScript("OnEnter", function() hover = true; paint() end)
 	b:SetScript("OnLeave", function() hover = false; paint() end)
 	tooltip(b, label, tip)
@@ -1085,8 +1115,10 @@ local FADING = { "bg", "panel", "well" }
 -- darker than the frame (minor 22). On a bright colour they are darkened further until their
 -- relative luminance (minor 23; gamma 2.2) is at most MAX_Y: on a panel the muted texts and icons
 -- keep 3:1 and the texts 7:1, on a well (fields, the round buttons' discs) the muted ones 4.5:1.
-local DERIVED = { panel = 0.7, well = 0.35 }
-local MAX_Y = { panel = 0.06, well = 0.024 }
+-- theme.head (minor 24), for header bars: the background colour itself, capped like a panel, so the
+-- names and icons on it (Menu, Close, gear) keep their contrast without a disc behind them.
+local DERIVED = { panel = 0.7, well = 0.35, head = 1 }
+local MAX_Y = { panel = 0.06, well = 0.024, head = 0.06 }
 local function luminance(r, g, b)
 	return 0.2126 * r ^ 2.2 + 0.7152 * g ^ 2.2 + 0.0722 * b ^ 2.2
 end
@@ -1117,6 +1149,8 @@ function UI:ApplyLook(theme, look)
 		local c = theme[k]
 		if c and not base[k] then base[k] = { c[1], c[2], c[3] } end
 	end
+	if type(theme.head) ~= "table" and base.bg then theme.head = { base.bg[1], base.bg[2], base.bg[3], 1 } end
+	if theme.head and not base.head then base.head = { base.bg[1], base.bg[2], base.bg[3] } end
 	lookBase[look] = lookBase[look] or base
 	local op = tonumber(look.opacity) or 1
 	for _, k in ipairs(FADING) do
@@ -1146,6 +1180,15 @@ end
 -- Repaints every remembered background (after a look change).
 function UI:Repaint()
 	for f, p in pairs(painted) do setBg(f, p[1], p[2], p[3], p[4]) end
+	for o, fn in pairs(onLook) do fn(o) end
+end
+
+-- owner (a frame or texture) is painted by fn(owner) now and again after every change of the window
+-- look (minor 24): for the colours an addon sets itself from a theme (gradients, textures), so a
+-- background colour applies at once everywhere.
+function UI:OnLook(owner, fn)
+	onLook[owner] = fn
+	fn(owner)
 end
 
 -- After changing look: every theme made with it follows, then everything is repainted.
@@ -1635,6 +1678,13 @@ local function ahTabs()
 	for _, t in ipairs(own or {}) do list[#list + 1] = t end
 	return list
 end
+-- bg and frame line of a skinned tab, again after a look change
+local function tintTab(sk)
+	local T = sk.T
+	local bg, edge = sk.on and T.panel or T.bg, sk.on and T.accent or T.line
+	sk.bg:SetVertexColor(bg[1], bg[2], bg[3], 1)
+	for _, k in ipairs({ "top", "bottom", "left", "right" }) do sk[k]:SetVertexColor(edge[1], edge[2], edge[3], 1) end
+end
 function UI:SkinAHTabs(T, ownTab)
 	UI.ahTabOwner = ownTab or true
 	for _, tab in ipairs(ahTabs()) do
@@ -1668,6 +1718,7 @@ function UI:SkinAHTabs(T, ownTab)
 			sk.right:SetWidth(1)
 			sk.own = {}
 			for _, t in ipairs(sk) do sk.own[t] = true end
+			onLook[sk.bg] = function() tintTab(sk) end
 			tabSkins[tab] = sk
 		end
 		for _, r in ipairs({ tab:GetRegions() }) do
@@ -1676,10 +1727,8 @@ function UI:SkinAHTabs(T, ownTab)
 				r:SetAlpha(0)
 			end
 		end
-		local on = tab == ownTab
-		local bg, edge = on and T.panel or T.bg, on and T.accent or T.line
-		sk.bg:SetVertexColor(bg[1], bg[2], bg[3], 1)
-		for _, k in ipairs({ "top", "bottom", "left", "right" }) do sk[k]:SetVertexColor(edge[1], edge[2], edge[3], 1) end
+		sk.T, sk.on = T, tab == ownTab
+		tintTab(sk)
 		for _, t in ipairs(sk) do t:Show() end
 		tabSkinned[tab] = true
 	end
@@ -1711,7 +1760,6 @@ function UI:SkinCloseButton(button, T, art, size)
 		f:SetPoint("CENTER")
 		f:SetFrameLevel(button:GetFrameLevel() + 1)
 		f:EnableMouse(false)
-		artTex(f, art, "circle", "BACKGROUND", size, T.well)
 		sk.ring = artTex(f, art, "ring", "BORDER", size, T.line)
 		sk.ring:SetPoint("CENTER")
 		sk.icon = artTex(f, art, "close", "ARTWORK", math.floor(size * 0.55), T.muted)
