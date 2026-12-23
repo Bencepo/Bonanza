@@ -2367,6 +2367,46 @@ function Bar.flags()
   return Bar.faint() and "OUTLINE" or hud.fontFlags
 end
 
+-- Fixed part widths: each part reserves the width of its widest usual value, so the bar keeps
+-- its size while the numbers change (other UIs are laid out around it). A value wider than its
+-- slot is drawn in a smaller font instead of making the bar grow.
+Bar.SAMPLE = {
+  gold = function()
+    local UIlib = LibStub and LibStub("BencepoUI-1.0", true)
+    return UIlib and UIlib.Coins and UIlib:Coins(9999999, 12) or "999g 99s 99c"
+  end,
+  xp = function() return ns.FarmUI and ns.FarmUI.num(999999) or "999.9k" end,
+  kills = function() return ns.FarmUI and ns.FarmUI.num(9999) or "9999" end,
+  level = function() return "60  100%" end,
+  next = function() return hm(359940) end,
+  onLevel = function() return hm(359940) end,
+  session = function() return hm(359940) end,
+  cap = function() return hm(3599940) end,
+  pace = function() return ns.FarmUI and ns.FarmUI.num(999999) or "999.9k" end,
+  timer = function() return hm(35940) .. " stopped" end,
+  spot = function() return "999 s" end,
+}
+Bar.SPOT_W = 160 -- the farm spot's name gets a fixed width; longer names are cut with "..."
+function Bar.slot(key, font, size)
+  local cache = hud.slotCache or {}
+  hud.slotCache = cache
+  local id = key .. "|" .. tostring(font) .. "|" .. size
+  if cache[id] then return cache[id] end
+  if key == "spotName" then cache[id] = Bar.SPOT_W return Bar.SPOT_W end
+  local f = Bar.SAMPLE[key]
+  if not f then return nil end
+  if not hud.meter then
+    hud.meter = hud:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    hud.meter:Hide()
+  end
+  if font then hud.meter:SetFont(font, size, "") end
+  local ok, text = pcall(f)
+  hud.meter:SetText(ok and text or "")
+  local w = math.ceil((hud.meter:GetStringWidth() or 0) + 2)
+  cache[id] = w
+  return w
+end
+
 function Bar.draw(lines)
   hud.cells = hud.cells or {}
   local faint = Bar.faint()
@@ -2487,18 +2527,29 @@ function Bar.draw(lines)
       c.value:ClearAllPoints()
       if name then c.value:SetPoint("LEFT", c.icon, "RIGHT", 5, 0) else c.value:SetPoint("LEFT") end
       local vw = c.value:GetStringWidth() or 0
-      if l.key == "spotName" and vw > 200 then
-        vw = 200
-        c.value:SetWidth(vw)
+      local slotW = Bar.slot(l.key, font, size)
+      if slotW and vw > slotW then
+        -- too wide for its slot: a smaller font first, then cut
+        local fs = size
+        while vw > slotW and fs > max(7, size - 5) and font do
+          fs = fs - 1
+          c.value:SetFont(font, fs, Bar.flags())
+          vw = c.value:GetStringWidth() or 0
+        end
+        if vw > slotW then
+          vw = slotW
+          c.value:SetWidth(vw)
+        end
       end
       local rowW = vw + (name and isize + 5 or 0)
+      local slotRowW = slotW and (slotW + (name and isize + 5 or 0)) or rowW
       local vh = c.value:GetStringHeight() or 12
       c.row:SetSize(rowW, max(vh, isize))
       -- the small caption under the row: optional (settings), the name is on hover anyway
       local capOn = hudSettings().captions == true
       c.cap:SetShown(capOn)
       c.cap:SetText(info and info.short or "")
-      w = max(rowW, capOn and (c.cap:GetStringWidth() or 0) or 0)
+      w = max(slotRowW, capOn and (c.cap:GetStringWidth() or 0) or 0)
       h = max(vh, isize) + (capOn and (3 + 11) or 0)
       -- the level part: a thin bar to the next level under the caption
       local showBar = l.key == "level"

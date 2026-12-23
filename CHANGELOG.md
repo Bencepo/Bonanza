@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bonanza bar: every part keeps a fixed width, so the bar no longer grows or shrinks while gold, XP or kills per hour change (handy when other UI elements sit next to it). A value wider than its part is drawn a little smaller; a long spot name is cut with "...".
 - Improvement pass: the XP of a quest reward that never arrived as XP (XP locked, level cap) no longer swallows the XP of your next kills; "Spots of all levels" in the settings updates an open Spots window at once; a session started on a client that reported no realm name stays with your character; gold per hour with VendorFloor installed is worked out without reading its whole price list every minute; spot sharing answers no request it cannot send at once and keeps at most 2000 of other players' spots; a hidden (secret) addon message is no longer read; the bar repaints its lines only when their colour changes.
 - Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
 - Shared settings window (BencepoUI 21): the colour boxes of the window look (background and accent colour) open a small colour picker in the addon's look, with 16 presets and a hex field, instead of the game's. The prompt to reload after a style or accent change is a small window in the same look.
