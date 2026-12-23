@@ -1023,8 +1023,7 @@ local function sizeSlider(f)
   sl:SetScript("OnValueChanged", function(_, v)
     v = floor(v + 0.5)
     if v == textSize() then return end
-    Farm.SetSetting("windowText", v)
-    FarmUI.Refresh()
+    Farm.SetSetting("windowText", v) -- Farm.onChange refreshes the windows
   end)
   sl:EnableMouseWheel(true)
   sl:SetScript("OnMouseWheel", function(self, delta) self:SetValue(min(20, max(10, textSize() + delta))) end)
@@ -1045,20 +1044,54 @@ end
 -- hyperspawn has the green flame. Click: map pin.
 
 local function spotRowH() return textSize() * 2 + 6 end
+
+-- Spot sharing, asked once: a strip at the top of the window until Yes or No is clicked. The
+-- answer is the same option as Settings > Farming > Share spots and /bz share (Share.Set marks it
+-- answered), so the strip also goes once sharing was switched there.
+local STRIP_H = 42
+local function shareStrip(win)
+  local strip = CreateFrame("Frame", nil, win, "BackdropTemplate")
+  strip:SetPoint("TOPLEFT", 10, TOP - 4)
+  strip:SetPoint("TOPRIGHT", -10, TOP - 4)
+  strip:SetHeight(STRIP_H - 6)
+  strip:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+  UI:Paint(strip, THEME.panel, 1)
+  strip:SetBackdropBorderColor(THEME.line[1], THEME.line[2], THEME.line[3], 1)
+  local mark = strip:CreateTexture(nil, "ARTWORK")
+  mark:SetPoint("TOPLEFT", 1, -1)
+  mark:SetPoint("BOTTOMLEFT", 1, 1)
+  mark:SetWidth(2)
+  mark:SetColorTexture(THEME.accent[1], THEME.accent[2], THEME.accent[3], 1)
+  local tip = "Sends what Bonanza measured at your spots (respawn, gold and XP per hour, levels, position) and "
+    .. "receives other Bonanza players' spots. Nothing about your gold, items or character. "
+    .. "Change it any time: Settings > Farming > Share spots, or /bz share."
+  local no = win:Button("No", 44, function() Share.Set(false) end, tip)
+  no:SetParent(strip)
+  no:SetPoint("RIGHT", -6, 0)
+  local yes = win:Button("Yes", 44, function() Share.Set(true) end, tip)
+  yes:SetParent(strip)
+  yes:SetPoint("RIGHT", no, "LEFT", -6, 0)
+  local q = strip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  q:SetPoint("LEFT", 10, 0)
+  q:SetPoint("RIGHT", yes, "LEFT", -8, 0)
+  q:SetJustifyH("LEFT")
+  q:SetText("Share your spots with other Bonanza players?")
+  strip:Hide()
+  return strip
+end
+
 local function buildSpots()
   local cfg = Farm.db().settings
   spotsWin = newWindow("BonanzaSpotsWindow", "Spots", "spotsPos", 360, 380)
   local which = segmented(spotsWin, { { false, "Your level" }, { true, "All" } },
     function() return cfg.spotsAll == true end, function(v) cfg.spotsAll = v or nil refreshSpots() end,
     { "Spots for your level (3 levels around it)", "All spots Bonanza knows" })
-  which:SetPoint("TOPLEFT", 12, TOP - 6)
   which:SetWidth(150)
   local sort = segmented(spotsWin, { { "respawn", nil, "clock" }, { "gold", nil, "coin" }, { "xp", nil, "star" } },
     function() return cfg.spotSort or "respawn" end, function(v) cfg.spotSort = v refreshSpots() end,
     { "Sort by respawn", "Sort by gold per hour", "Sort by XP per hour" })
-  sort:SetPoint("TOPRIGHT", -12, TOP - 6)
   sort:SetWidth(120)
-  separator(spotsWin, TOP - 36)
+  local sep = separator(spotsWin, TOP - 36)
   -- column heads
   local COLS = { { "RESP.", 46 }, { "GOLD/H", 62 }, { "XP/H", 46 } }
   local heads = {}
@@ -1086,11 +1119,27 @@ local function buildSpots()
       x = x - colW(i) - 6
     end
   end
-  placeCols(spotsWin, heads, TOP - 44)
-
   local body = CreateFrame("Frame", nil, spotsWin)
-  body:SetPoint("TOPLEFT", 0, TOP - 60)
-  body:SetPoint("BOTTOMRIGHT", 0, 30)
+  local strip = shareStrip(spotsWin)
+  -- everything below the header moves down while the sharing strip shows
+  local function place()
+    strip:SetShown(Farm.Setting("asked", false) ~= true)
+    local y = TOP - (strip:IsShown() and STRIP_H or 0)
+    which:ClearAllPoints()
+    which:SetPoint("TOPLEFT", 12, y - 6)
+    sort:ClearAllPoints()
+    sort:SetPoint("TOPRIGHT", -12, y - 6)
+    sep:ClearAllPoints()
+    sep:SetPoint("TOPLEFT", 0, y - 36)
+    sep:SetPoint("TOPRIGHT", 0, y - 36)
+    spotHead:ClearAllPoints()
+    spotHead:SetPoint("TOPLEFT", 14, y - 44)
+    placeCols(spotsWin, heads, y - 44)
+    body:ClearAllPoints()
+    body:SetPoint("TOPLEFT", 0, y - 60)
+    body:SetPoint("BOTTOMRIGHT", 0, 30)
+  end
+  place()
   body.rows, body.offset, body.data = {}, 0, {}
   local hint = text(spotsWin, "GameFontDisableSmall", 14, 0, -24)
   hint:ClearAllPoints()
@@ -1253,7 +1302,7 @@ local function buildSpots()
     if not spotsWin:IsShown() then return end
     which:Refresh()
     sort:Refresh()
-    placeCols(spotsWin, heads, TOP - 44)
+    place()
     local sortBy = cfg.spotSort or "respawn"
     local level = UnitLevel("player") or 1
     which.buttons[1].text:SetText(("Level %d"):format(level))
@@ -1375,9 +1424,6 @@ function FarmUI.Toggle(tab)
 end
 
 function FarmUI.CardShown() return mini ~= nil and mini:IsShown() end
-
--- The game's Edit Mode moves the bar (Bonanza.lua); the card is dragged directly.
-function FarmUI.SetEditMode() end
 
 -- Items the game loads later (names "loading..."): the loot window redraws once they arrive.
 local itemPending = false
