@@ -1710,7 +1710,10 @@ end
 -- (else the window shown last). o:
 --   addon     the addon's name (required)
 --   title     the first line, in the accent colour
---   text      one line below it; or lines: { "text", { "text", r, g, b }, ... } (colours 0 to 1)
+--   text      one line below it; or lines: { "text", { "text", r, g, b }, ... } (colours 0 to 1; |c codes
+--             in a line work too)
+--   maxLines  at most this many lines below the title (default 8): a longer list shows its first
+--             ones and ends with "+N more" (o.more: that text as a format string, for translations)
 --   icon      a texture (file ID or path) to the left
 --   sound     a pick as for UI:PlaySound (e.g. "kit:UI_BNET_TOAST"); none: silent
 --   duration  seconds until it fades (default 8); 0 keeps it until it is clicked or closed. The
@@ -1870,8 +1873,14 @@ local function toastShow(o)
 	f.title:SetText(o.title or "")
 	f.title:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
 	local lines = type(o.lines) == "table" and o.lines or (o.text and { o.text }) or {}
-	local out = {}
-	for i, l in ipairs(lines) do out[i] = toastLine(l) end
+	local out, cap = {}, math.max(1, math.floor(tonumber(o.maxLines) or 8))
+	-- a long list keeps the toast on screen: its first lines, then "+N more"
+	local n = #lines > cap and cap - 1 or #lines
+	for i = 1, n do out[i] = toastLine(lines[i]) end
+	if #lines > n then
+		local ok, more = pcall(string.format, o.more or "+%d more", #lines - n)
+		out[n + 1] = ok and more or ("+" .. (#lines - n))
+	end
 	f.body:SetWidth(w - left - TOAST_PAD)
 	f.body:SetText(table.concat(out, "\n"))
 	f.body:SetTextColor(T.text[1], T.text[2], T.text[3])
