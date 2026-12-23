@@ -2258,7 +2258,7 @@ function Bar.controls()
       local a, w, l, m = T.accent or { 0.5, 0.75, 0.25 }, T.well or { 0, 0, 0 }, T.line or { 0.3, 0.3, 0.3 }, T.muted or { 0.6, 0.6, 0.6 }
       if on then -- filled in the accent colour: Start while stopped
         self.disc:SetVertexColor(a[1], a[2], a[3], 1)
-        self.ring:SetVertexColor(a[1], a[2], a[3], 1)
+        self.glow:SetVertexColor(a[1], a[2], a[3], 0.6)
         local bg = T.bg or { 0, 0, 0 }
         self.icon:SetVertexColor(bg[1], bg[2], bg[3], 1)
       else
@@ -2326,23 +2326,18 @@ function Bar.logo()
   f.icon = f:CreateTexture(nil, "ARTWORK")
   -- the round radar alone (transparent outside the gold ring), so no dark square corners show
   -- on a bright background colour
-  f.icon:SetTexture("Interface\\AddOns\\Bonanza\\Icons\\logo_round")
+  f.icon:SetTexture("Interface\\AddOns\\Bonanza\\Icons\\logo")
   f.icon:SetAllPoints()
-  f.ring = f:CreateTexture(nil, "OVERLAY")
-  f.ring:SetTexture(Bar.ART .. "ring")
-  f.ring:SetAllPoints()
-  local line = T and T.line or { 0.3, 0.3, 0.3 }
-  f.ring:SetVertexColor(line[1], line[2], line[3], 1)
   f:SetScript("OnClick", function() if ns.FarmUI then ns.FarmUI.OpenMenu() end end)
   f:SetScript("OnEnter", function(self)
-    self.ring:SetVertexColor(a[1], a[2], a[3], 1)
+    self.glow:SetVertexColor(a[1], a[2], a[3], 0.6)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:AddLine("Bonanza")
     GameTooltip:AddLine("Click: settings. Drag the bar to move it; the game's Edit Mode moves it too.", 1, 1, 1, true)
     GameTooltip:Show()
   end)
   f:SetScript("OnLeave", function(self)
-    self.ring:SetVertexColor(line[1], line[2], line[3], 1)
+    self.glow:SetVertexColor(a[1], a[2], a[3], 0.35)
     GameTooltip:Hide()
   end)
   f:RegisterForDrag("LeftButton")
