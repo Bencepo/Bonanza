@@ -254,7 +254,7 @@ function Share.OnMessage(text, sender)
   end
   if kind ~= "P" or not Allow(tok) then return end
   local key, d = Share.Decode(text)
-  if key then
+  if key and d then
     -- the name comes from the sender (no bytes in the message), kept only when allowed
     if d.named then
       local name = ShortName(sender)
