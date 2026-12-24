@@ -20,4 +20,7 @@ globals = {
 	"Bonanza_OnCompartmentClick",
 }
 
+-- read only: VendorFloor's public scan API (optional)
+read_globals = { "VendorFloorAPI" }
+
 exclude_files = { ".release/**", "Libs/**" }

@@ -111,6 +111,28 @@ describe("Bonanza farming", function()
 		assert.equal(13, (Farm.ItemPrice(2589)))
 	end)
 
+	it("asks VendorFloor's API first, then its saved prices, and empties the cache on PricesUpdated", function()
+		env.items[2589] = { name = "Linen Cloth", sell = 13 }
+		env.items[2592] = { name = "Wool Cloth", sell = 33 }
+		env.VendorFloorDB = { prices = { ["2589:5:0:0"] = { [20000] = 100 }, ["2592:15:0:0"] = { [20000] = 400 } } }
+		local usual, cbs = { [2589] = 250 }, {}
+		env.VendorFloorAPI = { version = 1,
+			GetPrice = function(id) if usual[id] then return usual[id] - 50, usual[id], "scan", 30 end end,
+			RegisterCallback = function(owner, event, fn) cbs[event] = { owner, fn } end,
+		}
+		assert.is_true(Farm.HookVendorFloor())
+		assert.is_not_nil(cbs.PricesUpdated)
+		assert.equal(250, (Farm.ItemPrice(2589)))
+		assert.equal(400, (Farm.ItemPrice(2592))) -- no API price: VendorFloorDB
+		usual[2589] = 300
+		assert.equal(250, (Farm.ItemPrice(2589))) -- cached
+		cbs.PricesUpdated[2]()
+		assert.equal(300, (Farm.ItemPrice(2589)))
+		env.VendorFloorAPI.version = 0 -- an API too old: VendorFloorDB as before
+		cbs.PricesUpdated[2]()
+		assert.equal(100, (Farm.ItemPrice(2589)))
+	end)
+
 	it("starts the session by itself with the first loot (Start on kill or loot)", function()
 		env.items[2589] = { name = "Linen Cloth", sell = 13 }
 		env.GetNumLootItems = function() return 1 end
