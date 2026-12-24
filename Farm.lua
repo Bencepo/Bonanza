@@ -290,8 +290,39 @@ function Farm.Tick()
 end
 
 ---------------------------------------------------------------------------
--- item values: auction price (VendorFloor's saved prices, else Auctionator) or vendor
+-- item values: auction price (VendorFloor's API, its saved prices, else Auctionator) or vendor
 ---------------------------------------------------------------------------
+
+-- VendorFloor's public API (version 1 and later), when VendorFloor is loaded and new enough
+local function vfAPI()
+  local api = _G["VendorFloorAPI"]
+  if type(api) == "table" and type(api.version) == "number" and api.version >= 1 then return api end
+  return nil
+end
+
+-- VendorFloor's price through its API (Ben, Dec 24: VendorFloor's scans are the base of every
+-- addon that needs auction data): the usual price, else the lowest of its last scan.
+local function vfApiPrice(id)
+  local api = vfAPI()
+  if not api or type(api.GetPrice) ~= "function" then return nil end
+  local ok, low, usual = pcall(api.GetPrice, id)
+  if not ok then return nil end
+  local v = (type(usual) == "number" and usual > 0 and usual) or (type(low) == "number" and low > 0 and low) or nil
+  return v
+end
+
+-- "PricesUpdated" (a new scan, shared prices): the price cache is emptied, so values are read again
+local vfHooked = false
+function Farm.HookVendorFloor()
+  if vfHooked then return true end
+  local api = vfAPI()
+  if not api or type(api.RegisterCallback) ~= "function" then return false end
+  local ok = pcall(api.RegisterCallback, Farm, "PricesUpdated", function()
+    wipe(priceCache); vfIndex = nil -- the bar and the windows read them again on their next redraw
+  end)
+  vfHooked = ok
+  return ok
+end
 
 local function vendorPrice(id)
   if not (C_Item and C_Item.GetItemInfo) then return nil end
@@ -359,7 +390,8 @@ function Farm.ItemPrice(id)
   if vendor == nil then return nil end
   local value, source = vendor, "vendor"
   if Farm.Setting("valueAt", "ah") == "ah" and sellableOnAH(id) then
-    local ah = vendorFloorPrice(id) or auctionatorPrice(id) -- VendorFloor leads (Ben, Dec 2026)
+    -- VendorFloor leads (Ben, Dec 2026): its API, its saved prices (older versions), then Auctionator
+    local ah = vfApiPrice(id) or vendorFloorPrice(id) or auctionatorPrice(id)
     if ah and ah > vendor then value, source = ah, "ah" end
   end
   priceCache[id] = { value, source }
@@ -933,6 +965,7 @@ local function onEvent(_, event, a1, a2)
     db()
     xpLast, xpMaxLast, levelLast = UnitXP("player"), UnitXPMax("player"), UnitLevel("player")
     pcall(Farm.Prune)
+    Farm.HookVendorFloor()
     if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, function() pcall(Farm.Tick) end) end
   end
 end
