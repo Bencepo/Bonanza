@@ -2869,8 +2869,14 @@ local function showOptions()
   local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style, UI:Look(db))
   local win = UI:CreateWindow({ name = "BonanzaOptions", solid = true, title = "Bonanza", addon = "Bonanza",
     width = 540, height = 300, theme = THEME, accent = ACCENT, db = db, posKey = "optPos",
-    bugUrl = BUG_URL })
+    bugUrl = BUG_URL, tabs = true, site = "https://bencepo.github.io/leveltrail/" })
   local L, R = 16, 290
+  -- tabs (BencepoUI 33), in this order; the sections below pick theirs with win:Tab(key)
+  for _, tb in ipairs({ { "bar", "Bar", "hourglass" }, { "farm", "Farming", "map" }, { "general", "General", "gear" },
+    { "look", "Look", "palette" } }) do
+    win:Tab(tb[1], tb[2], tb[3])
+  end
+  win:Tab("bar")
 
   -- always visible: the windows Bonanza opens
   local top = win:Banner(84)
@@ -2970,6 +2976,7 @@ local function showOptions()
   end, "The default parts, order and sizes.")
   resetLines:SetPoint("TOPLEFT", L, -20 - #HUD_LINES * 24 - 2)
 
+  win:Tab("general")
   local general = win:Section("general", "General", 32, "gear")
   general:Check(L, -8, "Minimap button", "Show the Bonanza button at the minimap. The addon menu next to the minimap has it either way.",
     function() return minimapShown() end, function(v) setMinimapShown(v) end)
@@ -2980,6 +2987,7 @@ local function showOptions()
   local FarmUI, Farm = ns.FarmUI, ns.Farm
   if Farm and ns.Share then
     local Share = ns.Share
+    win:Tab("farm")
     local farm = win:Section("farm", "Farming", 186, "map")
     farm:Check(L, -8, "Share spots", "Sends what Bonanza measured at your spots (respawn, gold and XP per hour, "
       .. "levels, position) over a hidden addon channel and receives other Bonanza players' spots. Nothing about "
@@ -3014,6 +3022,7 @@ local function showOptions()
   if FarmUI and Farm and FarmUI.ApplyCardLook then
     local function on(key) return function() return Farm.Setting(key, true) ~= false end end
     local function set(key) return function(v) Farm.SetSetting(key, v and true or false) FarmUI.ApplyCardLook() end end
+    win:Tab("farm")
     local card = win:Section("card", "Small card", 186, "target")
     card:Dropdown(L, -6, "Shape", 200, { { "round", "Radar, round" }, { "square", "Radar, square" }, { "simple", "Simple" } },
       function() return Farm.Setting("cardShape", "round") end,
@@ -3046,6 +3055,7 @@ local function showOptions()
   end
 
   local function style() return db.style or "logo" end
+  win:Tab("look")
   local appearance = win:Section("style", "Appearance", 56, "palette")
   appearance:Dropdown(L, -6, "Style", 200, UI:StyleChoices(true), style, function(v)
     if v == style() then return end
@@ -3054,6 +3064,7 @@ local function showOptions()
   end, "Colours of Bonanza's windows and bar. Blizzard keeps the game's look for the bar. Applies after reloading the interface.")
   appearance:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
   appearance:WindowLook(UI:Look(db))
+  win:Footer()
   optionsWin = win
   win:Show()
 end
@@ -3167,6 +3178,28 @@ end
 
 onLoginUI = function()
   pcall(hookEditMode)
+  -- Report a bug, What's new and settings strings (BencepoUI 33): the account-wide options, no
+  -- positions, no records
+  pcall(function()
+    local UI = LibStub("BencepoUI-1.0")
+    local db = BonanzaSettings
+    if not (UI.Register and type(db) == "table") then return end
+    UI:Register("Bonanza", { sv = db, bugUrl = BUG_URL, site = "https://bencepo.github.io/leveltrail/",
+      whatsNew = ns.WhatsNew,
+      theme = function() return optionsWin and optionsWin.T or UI:ApplyStyle({ accent = { 0.498, 0.749, 0.247, 1 } }, db.style, UI:Look(db)) end,
+      share = { version = 1, db = function() return db end, keys = function()
+        local list = {}
+        for k, v in pairs(db) do
+          local t, lk = type(v), type(k) == "string" and k:lower() or ""
+          if lk ~= "" and not lk:find("pos") and not lk:find("point") and not lk:find("moved")
+            and (t == "boolean" or t == "number" or t == "string" or (t == "table" and k == "look")) then
+            list[#list + 1] = k
+          end
+        end
+        table.sort(list)
+        return list
+      end } })
+  end)
   local st = store().hud
   if not (st and st.shown == false) then pcall(hudShow, true) end
   local ok, b = pcall(MinimapIcon, "Bonanza", "Interface\\AddOns\\Bonanza\\Icons\\minimap",
@@ -3217,6 +3250,7 @@ SLASH_BONANZA1 = "/trail"
 SLASH_BONANZA2 = "/lt"
 SlashCmdList["BONANZA"] = function(msg)
   msg = (msg or ""):lower():match("^%s*(.-)%s*$")
+  pcall(function() LibStub("BencepoUI-1.0"):Trail("Bonanza", "/trail " .. msg) end)
   if msg == "hud" then
     local okH, errH = pcall(hudToggle)
     if not okH then print("|cffff5555Bonanza: bar failed:|r " .. tostring(errH)) end

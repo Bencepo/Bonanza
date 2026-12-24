@@ -84,8 +84,14 @@
 -- (UI:CatchErrors, UI:Trail, UI:Errors, UI:ClearErrors, UI:ErrorReport), also through BugGrabber;
 -- UI:WhatsNewDue; settings strings (UI:Export, UI:Import, UI:SettingsPick, UI:SettingsApply,
 -- UI:SettingsDiff). The auction house no longer snaps after a drag (UI:AHMovable).
+-- Minor 33: UI:Register(addon, o) wires an addon into the shared windows: the "Report a bug" window
+-- (UI:ShowBugReport) with a toast once per new error, "What's new" after an update (UI:ShowWhatsNew,
+-- lines from the addon's generated WhatsNew.lua), settings strings with a preview (UI:ShowExport,
+-- UI:ShowImport), the import offer on new characters and one shared queue for these popups.
+-- Settings windows with tabs (opts.tabs: centred header with the logo next to the name, round
+-- buttons, a tab bar, win:Tab, win:Footer); clicks on the controls are noted as steps (UI:Trail).
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 32)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 33)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -238,6 +244,14 @@ local function tooltip(frame, title, text)
 end
 
 local Window = {}
+
+-- minor 33: a click on a control is one of the addon's steps (UI:Trail) for the bug report
+local function trailStep(f, what)
+	local w = f and (f.win or f)
+	local a = w and w.opts and w.opts.addon
+	if a and what and UI.Trail then UI:Trail(a, "Settings: " .. tostring(what)) end
+end
+
 
 -- Popups (minor 21: the link, the reload prompt, the colour picker): a dark box with an accent line
 -- along the top, a title and a close button; Escape closes them. One frame of each, made on first
@@ -393,7 +407,7 @@ function UI:CreateWindow(opts)
 	if opts.name then tinsert(UISpecialFrames, opts.name) end
 
 	win.art = "Interface\\AddOns\\" .. opts.addon .. "\\Libs\\BencepoUI\\art\\"
-	if opts.compact then win:CompactHeader(opts) else win:CrestHeader(opts) end
+	if opts.tabs then win:TabHeader(opts) elseif opts.compact then win:CompactHeader(opts) else win:CrestHeader(opts) end
 
 	win:SetScript("OnShow", function(f)
 		shownT = T
@@ -535,7 +549,8 @@ function Window:CrestHeader(opts)
 
 	local x = 14
 	if opts.bugUrl then
-		roundButton(self, "bug", 32, "Report a bug", "Shows the link to the bug reports to copy.", function()
+		roundButton(self, "bug", 32, "Report a bug", "Shows the link to the bug reports and what to copy into them.", function()
+			if UI.reg and UI.reg[opts.addon] then return UI:ShowBugReport(opts.addon) end
 			UI:ShowLink(T, "Report a bug", opts.bugUrl, "Copy with Ctrl+C. No GitHub account? Comment on CurseForge.")
 		end):SetPoint("TOPLEFT", x, -14)
 		x = x + 38
@@ -573,6 +588,21 @@ function Window:CompactHeader(opts)
 	local close = roundButton(self, "close", 22, CLOSE or "Close", nil, function() self:Hide() end)
 	close:SetPoint("RIGHT", self, "TOPRIGHT", -9, -h / 2)
 	self.headClose = close
+	-- minor 33: settings windows (opts.bugUrl) get Report a bug and What's new on the left
+	if opts.bugUrl then
+		local addon = opts.addon
+		local bug = roundButton(self, "bug", 22, "Report a bug", "Shows the link to the bug reports and what to copy into them.", function()
+			if UI.reg and UI.reg[addon] then return UI:ShowBugReport(addon) end
+			UI:ShowLink(T, "Report a bug", opts.bugUrl, "Copy with Ctrl+C. No GitHub account? Comment on CurseForge.")
+		end)
+		bug:SetPoint("LEFT", self, "TOPLEFT", 9, -h / 2)
+		local r = UI.reg and UI.reg[addon]
+		if r and r.whatsNew then
+			roundButton(self, "sparkle", 22, "What's new", "The changes of this version.", function()
+				UI:ShowWhatsNew(addon)
+			end):SetPoint("LEFT", bug, "RIGHT", 6, 0)
+		end
+	end
 	local line = self:CreateTexture(nil, "ARTWORK")
 	line:SetTexture(WHITE)
 	line:SetHeight(1)
@@ -623,6 +653,7 @@ function Window:Tile(x, y, width, height, icon, label, onClick, tip)
 	b.icon = ic
 	b:SetFontString(fs)
 	b:SetScript("OnClick", function()
+		trailStep(self, label)
 		onClick()
 		self:Refresh()
 	end)
@@ -724,7 +755,10 @@ function Window:Check(x, y, label, tip, get, set)
 		end
 		fs:SetTextColor((on and T.text or T.muted)[1], (on and T.text or T.muted)[2], (on and T.text or T.muted)[3])
 	end
-	b:SetScript("OnClick", function() changed(self, set, not get()) end)
+	b:SetScript("OnClick", function()
+		trailStep(self, label .. (get() and " off" or " on"))
+		changed(self, set, not get())
+	end)
 	onLook[b] = paint -- the knob is in the background colour
 	b:SetScript("OnEnter", function() hover = true; paint() end)
 	b:SetScript("OnLeave", function() hover = false; paint() end)
@@ -806,6 +840,7 @@ function Window:Button(text, width, onClick, tip, icon)
 	local need = math.ceil((fs:GetStringWidth() or 0) + 16 + (ic and 20 or 0))
 	if need > (width or 100) then b:SetWidth(need) end
 	b:SetScript("OnClick", function()
+		trailStep(self, text)
 		onClick()
 		self:Refresh()
 	end)
@@ -880,6 +915,7 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip, none)
 				r:SetScript("OnLeave", function() r.hl:Hide() end)
 				r:SetScript("OnClick", function(row)
 					list:Hide()
+					trailStep(list.win, (list.label or "") .. ": " .. tostring(row.fs:GetText()))
 					changed(list.win, list.set, row.value)
 				end)
 				r:EnableMouseWheel(true)
@@ -899,7 +935,7 @@ function Window:Dropdown(x, y, label, width, items, get, set, tip, none)
 	b:SetScript("OnClick", function()
 		local list = listFrame(self)
 		if list:IsShown() and list.owner == b then list:Hide() return end
-		list.owner, list.set, list.win = b, set, self
+		list.owner, list.set, list.win, list.label = b, set, self, label
 		list.items = getItems()
 		-- open with the current choice in view
 		local cur, at = get(), 1
@@ -1023,6 +1059,7 @@ local function centreLater(win)
 end
 
 local function layoutSections(win)
+	if win.tabs then return UI.layoutTabs(win) end
 	local y = win.contentTop - (win.banner and (win.banner.h + SECTION_GAP) or 0)
 	local w = win:GetWidth()
 	for _, sec in ipairs(win.sections) do
@@ -1057,6 +1094,7 @@ end
 -- An always visible box above the sections, for the one thing every player should see
 -- (e.g. a key binding). Same controls as a section; height is its content height.
 function Window:Banner(height)
+	if self.tabs then return UI.tabBanner(self, height) end
 	local win, T = self, self.T
 	local b = CreateFrame("Frame", nil, win, "BackdropTemplate")
 	adopt(b, win)
@@ -1078,6 +1116,7 @@ function Window:Relayout() layoutSections(self.win or self) end
 -- icon (minor 8, crest windows): an art icon name shown before the title; may take open's place.
 function Window:Section(key, title, height, open, icon)
 	if type(open) == "string" then open, icon = nil, open end
+	if self.tabs then return UI.tabSection(self, key, title, height) end
 	local win, T = self, self.T
 	local store = sectionStore(win)
 	if store and store[key] ~= nil then open = store[key] end
@@ -3203,4 +3242,1179 @@ do
 		end
 		return rows
 	end
+end
+
+-- Tabs (minor 33) --------------------------------------------------------------------------------
+-- For the larger settings windows: CreateWindow{ tabs = true, site = url, ... } gives a centred header
+-- (the round logo next to the name in Cinzel, the version and opts.subtitle below; What's new, Report
+-- a bug and Website as round buttons on the left, the X on the right) and a tab bar under it.
+--   local tab = win:Tab("alerts", "Alerts", "bell") -- key, short label, art icon; again: switch to it
+--   win:Section(...) / win:Banner(h)                -- go into the tab made or picked last (tab:Section too)
+--   win:SelectTab("alerts")                          -- e.g. from a button elsewhere
+--   win:Footer({ actions = { { "Preview", fn, tip, "play", primary = true } } })
+-- Sections inside a tab are always open: a centred Cinzel title with lines fading out to both sides,
+-- then the controls. The window is as tall as the tallest tab, so switching never makes it jump, and
+-- at least as wide as the tab bar needs. The last tab is kept in opts.db.uiTab.
+local TAB_HEAD, TAB_BAR, TAB_FOOT, TSEC_HEAD, TSEC_GAP = 84, 54, 46, 28, 8
+
+local function logoOf(addon, logo)
+	return logo or ("Interface\\AddOns\\" .. addon .. "\\Icons\\logo")
+end
+
+-- a centred title with lines fading out to the left and right; returns the frame (height TSEC_HEAD)
+local function fadeTitle(parent, T, art, text, size)
+	local head = CreateFrame("Frame", nil, parent)
+	head:SetHeight(TSEC_HEAD)
+	local fs = head:CreateFontString(nil, "OVERLAY")
+	titleFont(fs, art, size or 13, "GameFontNormal")
+	fs:SetPoint("CENTER", 0, 0)
+	fs:SetTextColor(T.text[1], T.text[2], T.text[3])
+	fs:SetText(text)
+	local l = head:CreateTexture(nil, "ARTWORK")
+	l:SetTexture(WHITE)
+	l:SetHeight(1)
+	l:SetPoint("LEFT", head, "LEFT", 8, 0)
+	l:SetPoint("RIGHT", fs, "LEFT", -12, 0)
+	fade(l, T.accent, 0, 0.45)
+	local r = head:CreateTexture(nil, "ARTWORK")
+	r:SetTexture(WHITE)
+	r:SetHeight(1)
+	r:SetPoint("LEFT", fs, "RIGHT", 12, 0)
+	r:SetPoint("RIGHT", head, "RIGHT", -8, 0)
+	fade(r, T.accent, 0.45, 0)
+	head.fs = fs
+	return head
+end
+UI.fadeTitle = fadeTitle
+
+local function versionOf(addon)
+	local get = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+	local ok, v = false, nil
+	if get then ok, v = pcall(get, addon, "Version") end
+	if not ok or type(v) ~= "string" or v == "" or v:find("@", 1, true) then return nil end
+	return v
+end
+UI.versionOf = versionOf
+
+function Window:TabHeader(opts)
+	local T, art, addon = self.T, self.art, opts.addon
+	local LOGO = 40
+	local title = self:CreateFontString(nil, "OVERLAY")
+	titleFont(title, art, 22)
+	title:SetTextColor(T.text[1], T.text[2], T.text[3])
+	title:SetText(opts.title or addon)
+	title:SetPoint("CENTER", self, "TOP", (LOGO + 10) / 2, -34)
+	local logo = self:CreateTexture(nil, "ARTWORK")
+	logo:SetTexture(logoOf(addon, opts.logo))
+	logo:SetSize(LOGO, LOGO)
+	logo:SetPoint("RIGHT", title, "LEFT", -10, 0)
+	local ring = artTex(self, art, "ring", "OVERLAY", LOGO + 6, { T.accent[1], T.accent[2], T.accent[3], 0.55 })
+	ring:SetPoint("CENTER", logo, "CENTER")
+	local glow = artTex(self, art, "glow", "BACKGROUND", 96, { T.accent[1], T.accent[2], T.accent[3], 0.25 })
+	glow:SetDrawLayer("BACKGROUND", 2)
+	glow:SetPoint("CENTER", logo, "CENTER")
+	local v = versionOf(addon)
+	local line = (v and opts.subtitle) and (v .. " \194\183 " .. opts.subtitle) or v or opts.subtitle
+	if line then
+		local sub = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		sub:SetPoint("TOP", self, "TOP", 0, -60)
+		sub:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
+		sub:SetText(line)
+	end
+	self.headTitle = title
+	local x = 14
+	roundButton(self, "sparkle", 30, "What's new", "The changes of this version.", function()
+		UI:ShowWhatsNew(addon)
+	end):SetPoint("TOPLEFT", x, -16)
+	x = x + 36
+	roundButton(self, "bug", 30, "Report a bug", "Shows the link to the bug reports and what to copy into them.", function()
+		if UI.reg and UI.reg[addon] then return UI:ShowBugReport(addon) end
+		if opts.bugUrl then UI:ShowLink(T, "Report a bug", opts.bugUrl, "Copy with Ctrl+C. No GitHub account? Comment on CurseForge.") end
+	end):SetPoint("TOPLEFT", x, -16)
+	x = x + 36
+	local site = opts.site or (UI.reg and UI.reg[addon] and UI.reg[addon].site)
+	if site then
+		roundButton(self, "compass", 30, "Website", "Shows the link to " .. addon .. "'s page to copy.", function()
+			UI:ShowLink(T, "Website", site, "Copy with Ctrl+C.")
+		end):SetPoint("TOPLEFT", x, -16)
+	end
+	roundButton(self, "close", 30, CLOSE or "Close", nil, function() self:Hide() end):SetPoint("TOPRIGHT", -14, -16)
+	-- lines under the header and under the tab bar
+	for _, y in ipairs({ TAB_HEAD, TAB_HEAD + TAB_BAR }) do
+		local l = self:CreateTexture(nil, "ARTWORK")
+		l:SetTexture(WHITE)
+		l:SetHeight(1)
+		l:SetPoint("TOPLEFT", 1, -y)
+		l:SetPoint("TOPRIGHT", -1, -y)
+		l:SetVertexColor(T.line[1], T.line[2], T.line[3], 1)
+	end
+	local bar = CreateFrame("Frame", nil, self)
+	bar:SetPoint("TOPLEFT", 0, -TAB_HEAD)
+	bar:SetPoint("TOPRIGHT", 0, -TAB_HEAD)
+	bar:SetHeight(TAB_BAR)
+	self.tabBar = bar
+	self.tabs = {}
+	-- the tabs' sections lie in a scroll frame: a tab taller than the screen scrolls with the wheel
+	local sf = CreateFrame("ScrollFrame", nil, self)
+	sf:SetPoint("TOPLEFT", 0, -TAB_HEAD - TAB_BAR - 1)
+	sf:SetPoint("BOTTOMRIGHT", 0, 0)
+	local body = CreateFrame("Frame", nil, sf)
+	body:SetSize(opts.width or 500, 10)
+	sf:SetScrollChild(body)
+	sf:EnableMouseWheel(true)
+	sf:SetScript("OnMouseWheel", function(f, d)
+		local max = f:GetVerticalScrollRange() or 0
+		f:SetVerticalScroll(math.max(0, math.min(max, (f:GetVerticalScroll() or 0) - d * 40)))
+	end)
+	self.tabScroll, self.tabBody = sf, body
+	self.contentTop = -TAB_HEAD - TAB_BAR - 8
+	headBar(self, TAB_HEAD - 1, 24)
+end
+
+local function paintTab(win, t)
+	local T = win.T
+	local on = win.shownTab == t
+	local c = (on or t.hover) and (on and T.accent or T.text) or T.muted
+	t.button.icon:SetVertexColor(c[1], c[2], c[3], 1)
+	t.button.fs:SetTextColor(c[1], c[2], c[3])
+	t.button.line:SetShown(on)
+end
+
+local function layoutTabBar(win)
+	local total, gap = 0, 4
+	for _, t in ipairs(win.tabs) do total = total + t.button:GetWidth() + gap end
+	total = total - gap
+	-- never cut a label: the window grows to the tab bar
+	if total + 40 > win:GetWidth() then win:SetWidth(total + 40) end
+	local x = math.floor((win:GetWidth() - total) / 2)
+	for _, t in ipairs(win.tabs) do
+		t.button:ClearAllPoints()
+		t.button:SetPoint("TOPLEFT", win.tabBar, "TOPLEFT", x, 0)
+		x = x + t.button:GetWidth() + gap
+		paintTab(win, t)
+	end
+end
+
+function UI.layoutTabs(win)
+	local w = win:GetWidth()
+	local body = win.tabBody
+	local tallest, shownH = 0, 0
+	for _, tab in ipairs(win.tabs) do
+		local shown = tab == win.shownTab
+		local y = -8
+		for _, sec in ipairs(tab.sections) do
+			if sec.headFrame then
+				sec.headFrame:ClearAllPoints()
+				sec.headFrame:SetPoint("TOPLEFT", body, "TOPLEFT", 12, y)
+				sec.headFrame:SetWidth(w - 24)
+				sec.headFrame:SetShown(shown)
+				y = y - TSEC_HEAD
+			end
+			sec:ClearAllPoints()
+			if sec.isBanner then
+				sec:SetPoint("TOPLEFT", body, "TOPLEFT", 12, y)
+				sec:SetSize(w - 24, sec.h)
+			else
+				sec:SetPoint("TOPLEFT", body, "TOPLEFT", 0, y)
+				sec:SetSize(w, sec.h)
+			end
+			sec.open = shown
+			sec:SetShown(shown)
+			y = y - sec.h - TSEC_GAP
+		end
+		tallest = math.max(tallest, -y)
+		if shown then shownH = -y end
+	end
+	local foot = win.footer and TAB_FOOT or 0
+	local chrome = TAB_HEAD + TAB_BAR + 1 + foot
+	local h = tallest + chrome
+	-- never taller than most of the screen: a longer tab scrolls
+	local screen = UIParent and UIParent.GetHeight and UIParent:GetHeight() or 0
+	if screen and screen > 0 then h = math.min(h, math.floor(screen * 0.85)) end
+	win:SetHeight(h)
+	body:SetSize(w, math.max(shownH, 10))
+	win.tabScroll:ClearAllPoints()
+	win.tabScroll:SetPoint("TOPLEFT", 0, -TAB_HEAD - TAB_BAR - 1)
+	win.tabScroll:SetPoint("BOTTOMRIGHT", 0, foot)
+	centreLater(win)
+end
+
+function Window:SelectTab(key)
+	local win = self.win or self
+	if not win.tabs then return end
+	for _, t in ipairs(win.tabs) do
+		if t.key == key then
+			win.shownTab = t
+			if win.opts.db then win.opts.db.uiTab = key end
+			if win.list then win.list:Hide() end
+			if win.tabScroll.SetVerticalScroll then win.tabScroll:SetVerticalScroll(0) end
+			for _, x in ipairs(win.tabs) do paintTab(win, x) end
+			UI.layoutTabs(win)
+			win:Refresh()
+			return t
+		end
+	end
+end
+
+local TabProto = {}
+function TabProto:Section(...) self.win.curTab = self return self.win:Section(...) end
+function TabProto:Banner(...) self.win.curTab = self return self.win:Banner(...) end
+function TabProto:Select() return self.win:SelectTab(self.key) end
+
+function Window:Tab(key, label, icon)
+	local win = self.win or self
+	if not win.tabs then return nil end
+	for _, t in ipairs(win.tabs) do
+		if t.key == key then
+			win.curTab = t
+			return t
+		end
+	end
+	local T, art = win.T, win.art
+	local t = setmetatable({ key = key, label = label, win = win, sections = {} }, { __index = TabProto })
+	local b = CreateFrame("Button", nil, win.tabBar)
+	b:SetHeight(TAB_BAR)
+	b.icon = artTex(b, art, icon or "gear", "ARTWORK", 18)
+	b.icon:SetPoint("TOP", 0, -9)
+	b.fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	b.fs:SetPoint("TOP", b.icon, "BOTTOM", 0, -5)
+	b.fs:SetText(label)
+	b:SetWidth(math.max(64, math.ceil((b.fs:GetStringWidth() or 0) + 24)))
+	b.line = b:CreateTexture(nil, "OVERLAY")
+	b.line:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
+	b.line:SetHeight(2)
+	b.line:SetPoint("BOTTOMLEFT", 6, 0)
+	b.line:SetPoint("BOTTOMRIGHT", -6, 0)
+	b:SetScript("OnClick", function()
+		trailStep(win, "tab " .. label)
+		win:SelectTab(key)
+	end)
+	b:SetScript("OnEnter", function() t.hover = true paintTab(win, t) end)
+	b:SetScript("OnLeave", function() t.hover = false paintTab(win, t) end)
+	t.button = b
+	win.tabs[#win.tabs + 1] = t
+	win.curTab = t
+	local saved = win.opts.db and win.opts.db.uiTab
+	if not win.shownTab or saved == key then win.shownTab = t end
+	layoutTabBar(win)
+	UI.layoutTabs(win)
+	return t
+end
+
+local function curTab(win)
+	return win.curTab or win:Tab("main", win.opts.title or win.opts.addon, "gear")
+end
+
+function UI.tabSection(win, key, title, height)
+	local tab = curTab(win)
+	local sec = CreateFrame("Frame", nil, win.tabBody)
+	adopt(sec, win)
+	sec.key, sec.h, sec.open, sec.tab = key, height, true, tab
+	sec.headFrame = fadeTitle(win.tabBody, win.T, win.art, title)
+	-- the old field for addons that read it (a plain frame; nothing to click)
+	sec.head = sec.headFrame
+	tab.sections[#tab.sections + 1] = sec
+	win.sections[#win.sections + 1] = sec
+	UI.layoutTabs(win)
+	return sec
+end
+
+function UI.tabBanner(win, height)
+	local tab = curTab(win)
+	local b = CreateFrame("Frame", nil, win.tabBody, "BackdropTemplate")
+	adopt(b, win)
+	b.h, b.isBanner, b.tab = height, true, tab
+	flat(b, win.T.bg, win.T.bg)
+	table.insert(tab.sections, 1, b)
+	win.banner = b
+	UI.layoutTabs(win)
+	return b
+end
+
+-- The footer of a tabbed window: o.share (default true) puts Export and Import on the left (the
+-- addon's settings string, UI:Register); o.actions = { { text, onClick, tip, icon, primary = true }, ... }
+-- on the right, the last one outermost. Returns the footer: footer:AddLeft(frame) and
+-- footer:AddRight(frame) place more, footer:Choice(label, width, items, get, set, tip) a labelled
+-- dropdown on the left (e.g. the addon's own named profiles).
+function Window:Footer(o)
+	o = o or {}
+	local win = self.win or self
+	local T = win.T
+	local f = CreateFrame("Frame", nil, win)
+	adopt(f, win)
+	f:SetPoint("BOTTOMLEFT", 0, 0)
+	f:SetPoint("BOTTOMRIGHT", 0, 0)
+	f:SetHeight(TAB_FOOT)
+	local l = f:CreateTexture(nil, "ARTWORK")
+	l:SetTexture(WHITE)
+	l:SetHeight(1)
+	l:SetPoint("TOPLEFT", 1, 0)
+	l:SetPoint("TOPRIGHT", -1, 0)
+	l:SetVertexColor(T.line[1], T.line[2], T.line[3], 1)
+	local lx, rx = 16, -16
+	function f.AddLeft(_, fr, gap)
+		fr:ClearAllPoints()
+		fr:SetPoint("LEFT", f, "LEFT", lx, 0)
+		lx = lx + fr:GetWidth() + (gap or 8)
+		return fr
+	end
+	function f.AddRight(_, fr, gap)
+		fr:ClearAllPoints()
+		fr:SetPoint("RIGHT", f, "RIGHT", rx, 0)
+		rx = rx - fr:GetWidth() - (gap or 8)
+		return fr
+	end
+	function f.Choice(_, label, width, items, get, set, tip, none)
+		local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		fs:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
+		fs:SetText(label)
+		fs:SetWidth(math.ceil(fs:GetStringWidth() or 0) + 2)
+		f:AddLeft(fs, 6)
+		local b = f:Dropdown(0, 0, "", width, items, get, set, tip, none)
+		f:AddLeft(b)
+		return b
+	end
+	local addon = win.opts.addon
+	if o.share ~= false then
+		f:AddLeft(f:Button("Export", 80, function() UI:ShowExport(addon) end,
+			"A text with your settings, to copy to another character or a friend.", "export"))
+		f:AddLeft(f:Button("Import", 80, function() UI:ShowImport(addon) end,
+			"Paste a settings text: you see what changes before anything is applied.", "copy"))
+	end
+	for i = #(o.actions or {}), 1, -1 do
+		local a = o.actions[i]
+		local b = f:Button(a[1], 80, a[2], a[3], a[4])
+		if a.primary then
+			paint(b, T.accent, nil, T.accent)
+			local fs = b:GetFontString()
+			if fs then fs:SetTextColor(T.bg[1], T.bg[2], T.bg[3]) end
+			if b.icon then b.icon:SetVertexColor(T.bg[1], T.bg[2], T.bg[3], 1) end
+		end
+		f:AddRight(b)
+	end
+	win.footer = f
+	if win.tabs then UI.layoutTabs(win) end
+	return f
+end
+
+-- Shared windows (minor 33) ----------------------------------------------------------------------
+-- UI:Register(addon, o), once at login after the saved variables are there:
+--   sv        the addon's account-wide saved table: errors, whatsNewSeen, whatsNewOff, offerOff, offerSkip
+--   theme     the addon's theme (a table or a function returning it); logo: a texture (default Icons\logo)
+--   bugUrl    the new-issue link; site: the addon's web page (the Website button)
+--   whatsNew  the lines of WhatsNew.lua: { "p", text } paragraph, { "h", text } section title,
+--             { 1, text } bullet, { 2, text } nested bullet
+--   share     settings strings: { version = 1, db = function() return savedTable end,
+--             keys = { key, { key, label }, ... } or a function, or defaults = DEFAULTS (its keys) with
+--             skip = { key = true }; labels = { key = label }; names = { keys with character names, only
+--             exported with "Include character names" }; fmt(key, value) -> text; apply(data) instead
+--             of copying the keys; after() once applied; reload = false: no reload prompt }
+--   offer     the import on new characters: { has() -> this character has its own settings (read now),
+--             sources() -> { { key, label }, ... } newest first, data(key) -> that character's part,
+--             rows(data) -> { { label, now, new }, ... }, apply(data) }
+-- Errors of the addon are caught (UI:CatchErrors) with a toast once per new error and session; What's
+-- new and the offer go into one queue for all addons: a few seconds after the loading screen, What's
+-- new first, one popup at a time, never opened in combat, "1 of N" over the whole queue.
+UI.reg = UI.reg or {}
+local queue = UI.popupQueue or { items = {}, total = 0, done = 0 }
+UI.popupQueue = queue
+
+local function regOf(addon) return UI.reg[addon] end
+local function themeOf(r)
+	local t = r and r.theme
+	if type(t) == "function" then
+		local ok, v = pcall(t)
+		t = ok and v or nil
+	end
+	return type(t) == "table" and t.accent and t or shownT or BASE
+end
+local function charKey()
+	local n = UnitName and UnitName("player") or "?"
+	local r = GetRealmName and GetRealmName() or "?"
+	return tostring(n) .. "-" .. tostring(r)
+end
+
+-- a popup in the look of the approved sketch: the logo and a centred Cinzel title, a line under it,
+-- one frame per addon and kind (the controls keep the addon's colours)
+local sheets = {}
+local function sheet(addon, kind, w)
+	local id = addon .. kind
+	local f = sheets[id]
+	if f then return f, false end
+	f = popup("BencepoUI" .. kind .. addon, w, 200)
+	for k, fn in pairs(Window) do f[k] = fn end
+	f.refreshers, f.art = {}, UI:Art(addon)
+	f.opts = { addon = addon }
+	f.T = themeOf(regOf(addon))
+	f.top:Hide()
+	f.close:Hide()
+	f.title:Hide()
+	f.head = f:CreateFontString(nil, "OVERLAY")
+	titleFont(f.head, f.art, 15)
+	f.logo = f:CreateTexture(nil, "ARTWORK")
+	f.logo:SetSize(24, 24)
+	f.logo:SetPoint("RIGHT", f.head, "LEFT", -8, 0)
+	f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	f.sub:SetPoint("TOP", 0, -40)
+	f.hline = f:CreateTexture(nil, "ARTWORK")
+	f.hline:SetTexture(WHITE)
+	f.hline:SetHeight(1)
+	f:SetScript("OnHide", function()
+		if f.list then f.list:Hide() end
+		local d = f.qdone
+		f.qdone = nil
+		if f.onHide then f.onHide() end
+		if d then d() end
+	end)
+	sheets[id] = f
+	return f, true
+end
+
+-- paints a sheet for addon r and sets its title; returns the y where the body starts
+local function sheetDress(f, r, title, sub)
+	local T = themeOf(r)
+	f.T = T
+	dress(f, T, nil)
+	f.title:Hide()
+	f.head:SetText(title)
+	f.head:SetTextColor(T.text[1], T.text[2], T.text[3])
+	f.head:ClearAllPoints()
+	f.head:SetPoint("TOP", f, "TOP", 16, -16)
+	f.logo:SetTexture(logoOf(r.addon, r.logo))
+	f.sub:SetShown(sub ~= nil)
+	f.sub:SetText(sub or "")
+	f.sub:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
+	local y = sub and -60 or -46
+	f.hline:ClearAllPoints()
+	f.hline:SetPoint("TOPLEFT", 1, y)
+	f.hline:SetPoint("TOPRIGHT", -1, y)
+	f.hline:SetVertexColor(T.line[1], T.line[2], T.line[3], 1)
+	for _, b in ipairs(f.buttons) do
+		if b.primary then
+			paint(b, T.accent, nil, T.accent)
+			local fs = b:GetFontString()
+			if fs then fs:SetTextColor(T.bg[1], T.bg[2], T.bg[3]) end
+		end
+	end
+	f:ClearAllPoints()
+	f:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+	return y
+end
+
+local function primaryButton(f, text, width, onClick)
+	local b = popupButton(f, text, width, onClick)
+	b.primary = true
+	b:SetScript("OnLeave", function() local c = f.T.accent b:SetBackdropBorderColor(c[1], c[2], c[3], 1) end)
+	return b
+end
+
+-- a scrolling read-only (or pasting) text box in a well
+local function textBox(f, readOnly)
+	local well = CreateFrame("Frame", nil, f, "BackdropTemplate")
+	well:SetBackdrop(BACKDROP)
+	local sf = CreateFrame("ScrollFrame", nil, well)
+	sf:SetPoint("TOPLEFT", 8, -6)
+	sf:SetPoint("BOTTOMRIGHT", -8, 6)
+	local eb = CreateFrame("EditBox", nil, sf)
+	eb:SetMultiLine(true)
+	eb:SetAutoFocus(false)
+	eb:SetFontObject(GameFontHighlightSmall)
+	eb:SetWidth(200)
+	sf:SetScrollChild(eb)
+	well:SetScript("OnSizeChanged", function(_, w) eb:SetWidth(math.max(40, (w or 200) - 16)) end)
+	sf:EnableMouseWheel(true)
+	sf:SetScript("OnMouseWheel", function(self, d)
+		local max = self:GetVerticalScrollRange() or 0
+		self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - d * 30)))
+	end)
+	eb:SetScript("OnCursorChanged", function(_, _, y, _, h)
+		local top, view = sf:GetVerticalScroll(), sf:GetHeight()
+		y = -y
+		if y < top then sf:SetVerticalScroll(y) elseif y + h > top + view then sf:SetVerticalScroll(y + h - view) end
+	end)
+	eb:SetScript("OnEscapePressed", function() f:Hide() end)
+	if readOnly then
+		eb:SetScript("OnTextChanged", function(self, user)
+			if user and self:GetText() ~= well.text then self:SetText(well.text or "") self:HighlightText() end
+		end)
+	end
+	well:EnableMouse(true)
+	well:SetScript("OnMouseDown", function() eb:SetFocus() end)
+	well.eb, well.sf = eb, sf
+	function well.Set(_, text)
+		well.text = text
+		eb:SetText(text)
+		sf:SetVerticalScroll(0)
+	end
+	f.well = well
+	return well
+end
+
+-- Report a bug ------------------------------------------------------------------------------------
+function UI:ShowBugReport(addon)
+	local r = regOf(addon) or { addon = addon }
+	local f, new = sheet(addon, "Bug", 560)
+	if new then
+		f.link = CreateFrame("Frame", nil, f, "BackdropTemplate")
+		f.link:SetBackdrop(BACKDROP)
+		f.link:SetHeight(24)
+		local eb = CreateFrame("EditBox", nil, f.link)
+		eb:SetPoint("TOPLEFT", 6, 0)
+		eb:SetPoint("BOTTOMRIGHT", -6, 0)
+		eb:SetFontObject(GameFontHighlight)
+		eb:SetAutoFocus(false)
+		eb:SetScript("OnTextChanged", function(self, user)
+			if user and self:GetText() ~= f.url then self:SetText(f.url or "") self:HighlightText() end
+		end)
+		eb:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+		eb:SetScript("OnEscapePressed", function() f:Hide() end)
+		f.linkEb = eb
+		f.box = textBox(f, true)
+		local close = primaryButton(f, CLOSE or "Close", 80, function() f:Hide() end)
+		close:SetPoint("BOTTOMRIGHT", -14, 12)
+		local all = popupButton(f, "Select all", 90, function()
+			f.box.eb:SetFocus()
+			f.box.eb:HighlightText()
+		end)
+		all:SetPoint("RIGHT", close, "LEFT", -8, 0)
+		local clear = popupButton(f, "Clear errors", 100, function()
+			UI:ClearErrors(f.addon)
+			f.box:Set(UI:ErrorReport(f.addon, { stackLines = 6 }))
+		end)
+		clear:SetPoint("BOTTOMLEFT", 14, 12)
+		f.linkNote = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	end
+	f.addon = addon
+	local y = sheetDress(f, r, "Report a bug", "Copy the text below into a new issue:")
+	local T = f.T
+	paint(f.link, T.well, nil, T.line)
+	f.url = r.bugUrl or ("https://github.com/Bencepo/" .. addon .. "/issues/new")
+	f.link:ClearAllPoints()
+	f.link:SetPoint("TOPLEFT", 14, y - 10)
+	f.link:SetPoint("TOPRIGHT", -14, y - 10)
+	f.linkEb:SetText(f.url)
+	f.linkEb:SetTextColor(T.accent[1], T.accent[2], T.accent[3])
+	f.linkNote:ClearAllPoints()
+	f.linkNote:SetPoint("TOPLEFT", f.link, "BOTTOMLEFT", 0, -4)
+	f.linkNote:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
+	f.linkNote:SetText("No GitHub account? Paste it into a comment on CurseForge.")
+	f.box:ClearAllPoints()
+	f.box:SetPoint("TOPLEFT", 14, y - 56)
+	f.box:SetPoint("TOPRIGHT", -14, y - 56)
+	f.box:SetHeight(220)
+	f:SetHeight(-y + 56 + 220 + 12 + 22 + 14)
+	f.box:Set(UI:ErrorReport(addon, { stackLines = 6 }))
+	f.box.eb:SetTextColor(T.text[1], T.text[2], T.text[3])
+	f:Show()
+	f:Raise()
+	f.linkEb:SetFocus()
+	f.linkEb:HighlightText()
+	return f
+end
+
+-- What's new ---------------------------------------------------------------------------------------
+local function plain(s)
+	s = tostring(s or "")
+	s = s:gsub("%*%*(.-)%*%*", "%1"):gsub("`", ""):gsub("%[([^%]]-)%]%([^%)]-%)", "%1")
+	return s
+end
+
+function UI:ShowWhatsNew(addon, o)
+	o = o or {}
+	local r = regOf(addon) or { addon = addon }
+	local f, new = sheet(addon, "News", 520)
+	if new then
+		f.sf = CreateFrame("ScrollFrame", nil, f)
+		f.body = CreateFrame("Frame", nil, f.sf)
+		f.sf:SetScrollChild(f.body)
+		f.sf:EnableMouseWheel(true)
+		f.sf:SetScript("OnMouseWheel", function(self, d)
+			local max = self:GetVerticalScrollRange() or 0
+			self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - d * 40)))
+		end)
+		f.parts = {}
+		local close = primaryButton(f, CLOSE or "Close", 80, function() f:Hide() end)
+		close:SetPoint("BOTTOMRIGHT", -14, 12)
+		f.flineTop = f:CreateTexture(nil, "ARTWORK")
+		f.flineTop:SetTexture(WHITE)
+		f.flineTop:SetHeight(1)
+		f.flineTop:SetPoint("BOTTOMLEFT", 1, 46)
+		f.flineTop:SetPoint("BOTTOMRIGHT", -1, 46)
+		f.switch = f:Check(14, 0, "Show after an update", "Opens this window once after each update of " .. addon .. ".",
+			function() local rr = regOf(f.addon) return not (rr and rr.sv and rr.sv.whatsNewOff) end,
+			function(v) local rr = regOf(f.addon) if rr and rr.sv then rr.sv.whatsNewOff = (not v) or nil end end)
+		f.switch:ClearAllPoints()
+		f.switch:SetPoint("BOTTOMLEFT", 16, 17)
+	end
+	f.addon = addon
+	local v = versionOf(addon)
+	local count = o.total and o.total > 1 and ("  \194\183  " .. o.index .. " of " .. o.total) or ""
+	local y = sheetDress(f, r, "What's new in " .. addon .. (v and (" " .. v) or "") .. count, nil)
+	local T = f.T
+	f.flineTop:SetVertexColor(T.line[1], T.line[2], T.line[3], 1)
+	for _, p in ipairs(f.parts) do p:Hide() end
+	local used = 0
+	local function part(kind)
+		used = used + 1
+		local p = f.parts[used]
+		if p and p.kind ~= kind then p = nil end
+		if not p then
+			if kind == "h" then
+				p = fadeTitle(f.body, T, f.art, "", 12)
+			else
+				p = CreateFrame("Frame", nil, f.body)
+				p.fs = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+				p.fs:SetJustifyH("LEFT")
+				p.fs:SetWordWrap(true)
+				p.dot = artTex(p, f.art, "circle", "ARTWORK", 5)
+			end
+			p.kind = kind
+			if f.parts[used] then f.parts[used]:Hide() end
+			f.parts[used] = p
+		end
+		return p
+	end
+	local W = 520 - 28 - 8
+	f.body:SetWidth(W)
+	local yy = 0
+	local lines = r.whatsNew or {}
+	if #lines == 0 then lines = { { "p", "No notes for this version." } } end
+	for _, l in ipairs(lines) do
+		local kind, text = l[1], plain(l[2])
+		if kind == "h" then
+			local p = part("h")
+			p.fs:SetText(text)
+			p.fs:SetTextColor(T.text[1], T.text[2], T.text[3])
+			p:ClearAllPoints()
+			p:SetPoint("TOPLEFT", 0, yy - 4)
+			p:SetWidth(W)
+			p:Show()
+			yy = yy - 4 - TSEC_HEAD
+		else
+			local p = part("t")
+			local indent = kind == 2 and 30 or (kind == 1 and 14 or 0)
+			p:ClearAllPoints()
+			p:SetPoint("TOPLEFT", indent, yy - 3)
+			p:SetWidth(W - indent)
+			p.fs:ClearAllPoints()
+			p.fs:SetPoint("TOPLEFT", 0, 0)
+			p.fs:SetWidth(W - indent)
+			p.fs:SetText(text)
+			local c = kind == "p" and T.muted or T.text
+			p.fs:SetTextColor(c[1], c[2], c[3])
+			p.dot:SetShown(kind ~= "p")
+			p.dot:ClearAllPoints()
+			p.dot:SetPoint("TOPRIGHT", p, "TOPLEFT", -6, -5)
+			p.dot:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
+			local h = math.ceil(p.fs:GetStringHeight() or 12)
+			p:SetHeight(h)
+			p:Show()
+			yy = yy - 3 - h - 3
+		end
+	end
+	f.body:SetHeight(-yy + 6)
+	local maxH = math.floor((UIParent:GetHeight() or 768) * 0.7)
+	local bodyH = math.min(-yy + 8, maxH + y - 8 - 48)
+	f.sf:ClearAllPoints()
+	f.sf:SetPoint("TOPLEFT", 18, y - 8)
+	f.sf:SetPoint("TOPRIGHT", -18, y - 8)
+	f.sf:SetHeight(bodyH)
+	f.sf:SetVerticalScroll(0)
+	f:SetHeight(-y + 8 + bodyH + 8 + 48)
+	f:Refresh()
+	f.qdone = o.done
+	f:Show()
+	f:Raise()
+	return f
+end
+
+-- Settings strings: export and import ------------------------------------------------------------
+local function humanize(key)
+	local s = tostring(key):gsub("(%l)(%u)", "%1 %2"):gsub("(%a)(%d)", "%1 %2"):gsub("_", " ")
+	s = s:lower()
+	return s:sub(1, 1):upper() .. s:sub(2)
+end
+
+local NOT_SHARED = { errors = true, whatsNewSeen = true, whatsNewOff = true, offerOff = true, offerSkip = true,
+	uiSections = true, uiTab = true, minimap = true }
+local function shareKeys(r, withNames)
+	local sh = r.share or {}
+	local keys = sh.keys
+	if type(keys) == "function" then keys = keys() end
+	local out, seen = {}, {}
+	local function add(k)
+		local key = type(k) == "table" and k[1] or k
+		if seen[key] or NOT_SHARED[key] then return end
+		seen[key] = true
+		local label = type(k) == "table" and k[2] or (sh.labels and sh.labels[key]) or humanize(key)
+		out[#out + 1] = { key, label }
+	end
+	if type(keys) == "table" then
+		for _, k in ipairs(keys) do add(k) end
+	elseif type(sh.defaults) == "table" then
+		local list = {}
+		for k in pairs(sh.defaults) do
+			if type(k) == "string" and not NOT_SHARED[k] and not (sh.skip and sh.skip[k])
+				and not k:lower():find("pos") and not k:lower():find("point") then
+				list[#list + 1] = k
+			end
+		end
+		table.sort(list)
+		for _, k in ipairs(list) do add(k) end
+	end
+	if withNames and type(sh.names) == "table" then for _, k in ipairs(sh.names) do add(k) end end
+	return out
+end
+
+local function shareDb(r)
+	local sh = r.share or {}
+	local db = type(sh.db) == "function" and sh.db() or sh.db
+	return type(db) == "table" and db or {}
+end
+
+local function fmtValue(r, key, v)
+	local sh = r.share or {}
+	if sh.fmt then
+		local ok, t = pcall(sh.fmt, key, v)
+		if ok and t ~= nil then return tostring(t) end
+	end
+	if v == nil then return "-" end
+	if type(v) == "boolean" then return v and "On" or "Off" end
+	if type(v) == "number" then
+		if v == math.floor(v) then return tostring(v) end
+		return (("%.2f"):format(v):gsub("0+$", ""):gsub("%.$", ""))
+	end
+	if type(v) == "table" then
+		local n = 0
+		for _ in pairs(v) do n = n + 1 end
+		return n == 1 and "1 entry" or (n .. " entries")
+	end
+	return tostring(v)
+end
+
+local REFUSED = {
+	empty = "Paste a settings text first.",
+	broken = "This is not a settings text, or it is incomplete.",
+	foreign = "This is a %s text.",
+	newer = "Made by a newer version of %s. Update it first.",
+	codec = "This text is compressed and this game client cannot read it.",
+}
+
+function UI:ShowExport(addon)
+	local r = regOf(addon)
+	if not (r and r.share) then return end
+	local f, new = sheet(addon, "Export", 420)
+	if new then
+		f.box = textBox(f, true)
+		local close = primaryButton(f, CLOSE or "Close", 80, function() f:Hide() end)
+		close:SetPoint("BOTTOMRIGHT", -14, 12)
+		f.note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		f.note:SetJustifyH("LEFT")
+		if r.share.names then
+			f.names = f:Check(16, 0, "Include character names", "Adds the parts that are kept per character name.",
+				function() return f.withNames end, function(v) f.withNames = v f.fill() end)
+		end
+	end
+	local y = sheetDress(f, r, "Export settings", "Copy this text and paste it into Import on another character.")
+	local T = f.T
+	function f.fill()
+		local db = shareDb(r)
+		local data = {}
+		for _, k in ipairs(shareKeys(r, f.withNames)) do
+			if db[k[1]] ~= nil then data[k[1]] = db[k[1]] end
+		end
+		if r.share.export then data = r.share.export(data, f.withNames) or data end
+		local ok, text = pcall(UI.Export, UI, addon, data, r.share.version or 1)
+		f.box:Set(ok and text or "")
+		f.box.eb:SetFocus()
+		f.box.eb:HighlightText()
+	end
+	f.box:ClearAllPoints()
+	f.box:SetPoint("TOPLEFT", 14, y - 12)
+	f.box:SetPoint("TOPRIGHT", -14, y - 12)
+	f.box:SetHeight(80)
+	f.box.eb:SetTextColor(T.text[1], T.text[2], T.text[3])
+	f.note:ClearAllPoints()
+	f.note:SetPoint("TOPLEFT", f.box, "BOTTOMLEFT", 2, -6)
+	f.note:SetPoint("TOPRIGHT", f.box, "BOTTOMRIGHT", -2, -6)
+	f.note:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
+	f.note:SetText("Ctrl+A, Ctrl+C. Window positions and histories are not part of it.")
+	local h = -y + 12 + 80 + 6 + 14
+	if f.names then
+		f.names:ClearAllPoints()
+		f.names:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -h - 8)
+		h = h + 28
+	end
+	f:SetHeight(h + 12 + 22 + 14)
+	f:Show()
+	f:Raise()
+	f.fill()
+	f:Refresh()
+	return f
+end
+
+-- UI:ShowImport(addon, o): paste a string, see "Setting: now -> new", Import or Cancel. o.offer: the
+-- new-character offer (a "Copy from" dropdown instead of the paste box, Skip and Not for new characters).
+function UI:ShowImport(addon, o)
+	o = o or {}
+	local r = regOf(addon)
+	if not r or not (r.share or (o.offer and r.offer)) then return end
+	local f, new = sheet(addon, "Import", 400)
+	local ROWS = 12
+	if new then
+		f.paste = textBox(f, false)
+		f.paste.eb:SetScript("OnTextChanged", function(_, user) if user then f.parse() end end)
+		f.hint = f.paste:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		f.hint:SetPoint("CENTER")
+		f.hint:SetText("Paste a settings text here (Ctrl+V).")
+		f.err = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		f.err:SetJustifyH("LEFT")
+		f.err:SetWordWrap(true)
+		f.count = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		f.count:SetJustifyH("CENTER")
+		f.count:SetWordWrap(true)
+		f.rows = {}
+		for i = 1, ROWS + 1 do
+			local a = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			a:SetJustifyH("LEFT")
+			a:SetWordWrap(true)
+			local b = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			b:SetJustifyH("RIGHT")
+			b:SetWordWrap(true)
+			f.rows[i] = { a, b }
+		end
+		f.ok = primaryButton(f, "Import", 80, function() f.accept() end)
+		f.ok:SetPoint("BOTTOMRIGHT", -14, 12)
+		f.cancel = popupButton(f, CANCEL or "Cancel", 80, function() f:Hide() end)
+		f.cancel:SetPoint("RIGHT", f.ok, "LEFT", -8, 0)
+		f.never = popupButton(f, "Not for new characters", 150, function()
+			local rr = regOf(f.addon)
+			if rr and rr.sv then rr.sv.offerOff = true end
+			f:Hide()
+		end)
+		f.never:SetPoint("BOTTOMLEFT", 14, 12)
+		if r.offer then
+			f.src = f:Dropdown(16, 0, "Copy from", 220, function() return f.sources or {} end,
+				function() return f.source end, function(v) f.source = v f.parse() end, nil, "Choose a character")
+		end
+	end
+	f.addon, f.data, f.offer = addon, nil, o.offer and true or false
+	local count = o.total and o.total > 1 and ("  \194\183  " .. o.index .. " of " .. o.total) or ""
+	local y = sheetDress(f, r, "Import settings" .. count,
+		f.offer and ("Settings for " .. (UnitName and UnitName("player") or "this character") .. " from another character")
+		or "From another character or a friend")
+	local T = f.T
+	paint(f.paste, T.well, nil, T.line)
+	f.paste.eb:SetTextColor(T.text[1], T.text[2], T.text[3])
+	f.hint:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
+	f.cancel:SetText(f.offer and "Skip" or (CANCEL or "Cancel"))
+	f.never:SetShown(f.offer)
+	if f.src then f.src:SetShown(f.offer) end
+	local W = 400 - 28
+
+	function f.layout()
+		local yy = y - 12
+		local srcTitle = f.src and select(2, f.src:GetPoint(1))
+		if srcTitle and srcTitle.SetShown then srcTitle:SetShown(f.offer) end
+		if f.offer then
+			-- the dropdown's label sits above its box
+			local p = select(2, f.src:GetPoint(1))
+			if p and p.ClearAllPoints then
+				p:ClearAllPoints()
+				p:SetPoint("TOPLEFT", f, "TOPLEFT", 16, yy)
+			end
+			yy = yy - 46
+			f.paste:Hide()
+		else
+			f.paste:ClearAllPoints()
+			f.paste:SetPoint("TOPLEFT", 14, yy)
+			f.paste:SetPoint("TOPRIGHT", -14, yy)
+			f.paste:SetHeight(f.data and 34 or 70)
+			f.paste:Show()
+			f.hint:SetShown(f.paste.eb:GetText() == "")
+			yy = yy - (f.data and 34 or 70) - 8
+		end
+		f.err:SetShown(f.errText ~= nil)
+		if f.errText then
+			f.err:ClearAllPoints()
+			f.err:SetPoint("TOPLEFT", 16, yy)
+			f.err:SetWidth(W - 4)
+			f.err:SetText(f.errText)
+			f.err:SetTextColor(1, 0.35, 0.3)
+			yy = yy - math.ceil(f.err:GetStringHeight() or 12) - 8
+		end
+		local rows = f.data and f.rowsList or {}
+		f.count:SetShown(f.data ~= nil)
+		if f.data then
+			f.count:ClearAllPoints()
+			f.count:SetPoint("TOPLEFT", 14, yy)
+			f.count:SetWidth(W)
+			f.count:SetText(f.countText)
+			f.count:SetTextColor(T.text[1], T.text[2], T.text[3])
+			yy = yy - math.ceil(f.count:GetStringHeight() or 14) - 8
+		end
+		local shown = math.min(#rows, #rows > ROWS + 1 and ROWS or ROWS + 1)
+		for i, pair in ipairs(f.rows) do
+			local a, b = pair[1], pair[2]
+			local row = rows[i]
+			if i <= shown and row then
+				a:ClearAllPoints()
+				a:SetPoint("TOPLEFT", 16, yy)
+				a:SetWidth(math.floor(W * 0.5) - 6)
+				a:SetText(row.label)
+				a:SetTextColor(T.text[1], T.text[2], T.text[3])
+				b:ClearAllPoints()
+				b:SetPoint("TOPRIGHT", -16, yy)
+				b:SetWidth(math.floor(W * 0.5) - 6)
+				local c = T.accent
+				local r8, g8, b8 = math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255)
+				b:SetText(("%s |T%schevron_right:10:10:0:0:64:64:0:64:0:64:%d:%d:%d|t |cff%02x%02x%02x%s|r"):format(
+					tostring(row.now), f.art, r8, g8, b8, r8, g8, b8, tostring(row.new)))
+				b:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
+				a:Show()
+				b:Show()
+				yy = yy - math.max(math.ceil(a:GetStringHeight() or 12), math.ceil(b:GetStringHeight() or 12)) - 7
+			elseif i == shown + 1 and #rows > shown then
+				a:ClearAllPoints()
+				a:SetPoint("TOPLEFT", 16, yy)
+				a:SetWidth(W - 4)
+				a:SetJustifyH("CENTER")
+				a:SetText("+ " .. (#rows - shown) .. " more")
+				a:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
+				a:Show()
+				b:Hide()
+				yy = yy - 18
+			else
+				a:Hide()
+				b:Hide()
+			end
+			if not (i == shown + 1 and #rows > shown) then a:SetJustifyH("LEFT") end
+		end
+		local enable = f.data ~= nil and #rows > 0
+		f.ok:SetEnabled(enable)
+		f.ok:SetAlpha(enable and 1 or 0.45)
+		f:SetHeight(-yy + 8 + 22 + 14)
+	end
+
+	function f.parse()
+		f.errText, f.data, f.rowsList = nil, nil, nil
+		local rr = regOf(f.addon)
+		if f.offer then
+			if f.source ~= nil then
+				local ok, data = pcall(rr.offer.data, f.source)
+				if ok and data ~= nil then
+					local ok2, rows = pcall(rr.offer.rows, data)
+					f.data, f.rowsList = data, ok2 and rows or {}
+					local n = #f.rowsList
+					f.countText = n == 0 and "Nothing changes" or (n == 1 and "1 setting changes" or (n .. " settings change"))
+				end
+			end
+		else
+			local text = f.paste.eb:GetText()
+			if text and text:find("%S") then
+				local data, why, detail = UI:Import(f.addon, text, rr.share.version or 1)
+				if data == nil then
+					f.errText = (REFUSED[why] or REFUSED.broken):format(why == "foreign" and tostring(detail) or f.addon)
+				elseif type(data) ~= "table" then
+					f.errText = REFUSED.broken
+				else
+					local db, rows, lists = shareDb(rr), {}, 0
+					for _, k in ipairs(shareKeys(rr, true)) do
+						local key, label = k[1], k[2]
+						local a, b = db[key], data[key]
+						if b ~= nil then
+							local d = UI:SettingsDiff({ [key] = a }, { [key] = b }, { key })
+							if d[1] then
+								rows[#rows + 1] = { label = label, now = fmtValue(rr, key, a), new = fmtValue(rr, key, b) }
+								if type(b) == "table" then lists = lists + 1 end
+							end
+						end
+					end
+					f.data, f.rowsList = data, rows
+					local n = #rows - lists
+					local parts = {}
+					if n > 0 then parts[#parts + 1] = n == 1 and "1 setting changes" or (n .. " settings change") end
+					if lists > 0 then parts[#parts + 1] = lists == 1 and "1 list is replaced" or (lists .. " lists are replaced") end
+					f.countText = #parts > 0 and table.concat(parts, " \194\183 ") or "Nothing changes: these are your settings already."
+				end
+			end
+		end
+		f.layout()
+	end
+
+	function f.accept()
+		local rr = regOf(f.addon)
+		local data = f.data
+		if not (rr and data) then return end
+		local ok, err
+		if f.offer then
+			ok, err = pcall(rr.offer.apply, data)
+		elseif rr.share.apply then
+			ok, err = pcall(rr.share.apply, data)
+		else
+			ok, err = pcall(function()
+				local db = shareDb(rr)
+				local keys = {}
+				for _, k in ipairs(shareKeys(rr, true)) do keys[#keys + 1] = k[1] end
+				UI:SettingsApply(db, data, keys)
+			end)
+		end
+		if not ok then
+			f.errText = "Could not apply: " .. tostring(err)
+			f.layout()
+			return
+		end
+		if rr.share and rr.share.after then pcall(rr.share.after) end
+		UI:Trail(f.addon, f.offer and "Import offer accepted" or "Settings imported")
+		local reload = rr.share == nil or rr.share.reload ~= false
+		if f.offer and rr.offer.reload ~= nil then reload = rr.offer.reload end
+		f.answered = true
+		f:Hide()
+		if reload then UI:AskReload(themeOf(rr)) end
+	end
+
+	f.onHide = function()
+		-- Skip on a new character: never asked again for this one
+		if f.offer and not f.answered then
+			local rr = regOf(f.addon)
+			if rr and rr.sv then
+				rr.sv.offerSkip = type(rr.sv.offerSkip) == "table" and rr.sv.offerSkip or {}
+				rr.sv.offerSkip[charKey()] = true
+			end
+		end
+		f.answered = nil
+	end
+
+	f.paste.eb:SetText("")
+	f.errText = nil
+	if f.offer then
+		local ok, list = pcall(r.offer.sources)
+		f.sources = {}
+		for _, s in ipairs(ok and list or {}) do f.sources[#f.sources + 1] = { s[1], s[2] or s[1] } end
+		f.source = f.sources[1] and f.sources[1][1]
+	end
+	f.qdone = o.done
+	f:Show()
+	f:Raise()
+	f:Refresh()
+	f.parse()
+	if not f.offer then f.paste.eb:SetFocus() end
+	return f
+end
+
+-- A "Share settings" block for a section of the small addons: Export, Import and, with an offer, the
+-- switch to offer the import on new characters again. Returns the height used.
+function Window:ShareSettings(x, y, addon)
+	local win = self.win or self
+	addon = addon or win.opts.addon
+	self:Button("Export", 90, function() UI:ShowExport(addon) end,
+		"A text with your settings, to copy to another character or a friend.", "export"):SetPoint("TOPLEFT", x, y)
+	self:Button("Import", 90, function() UI:ShowImport(addon) end,
+		"Paste a settings text: you see what changes before anything is applied.", "copy"):SetPoint("TOPLEFT", x + 100, y)
+	local r = regOf(addon)
+	if r and r.offer then
+		self:OfferCheck(x, y - 34, addon)
+		return 56
+	end
+	return 24
+end
+
+function Window:OfferCheck(x, y, addon)
+	local win = self.win or self
+	addon = addon or win.opts.addon
+	return self:Check(x, y, "Offer the import on new characters",
+		"On the first login of a character without its own settings, offers to copy them from another character.",
+		function() local r = regOf(addon) return not (r and r.sv and r.sv.offerOff) end,
+		function(v) local r = regOf(addon) if r and r.sv then r.sv.offerOff = (not v) or nil end end)
+end
+
+-- The queue --------------------------------------------------------------------------------------
+local function qNext()
+	if not queue.started or queue.open then return end
+	if InCombatLockdown and InCombatLockdown() then
+		queue.wait = true
+		return
+	end
+	-- What's new first, then the offers, each in the order they came
+	local pick
+	for i, it in ipairs(queue.items) do
+		if not pick or (it.rank < queue.items[pick].rank) then pick = i end
+	end
+	if not pick then return end
+	local it = table.remove(queue.items, pick)
+	queue.done = queue.done + 1
+	queue.open = it
+	local function done()
+		if queue.open ~= it then return end
+		queue.open = nil
+		if C_Timer and C_Timer.After then C_Timer.After(0.3, qNext) else qNext() end
+	end
+	local ok, f = pcall(it.show, { index = queue.done, total = queue.total, done = done })
+	if not ok and geterrorhandler then pcall(geterrorhandler(), f) end
+	if not ok or not f then done() end
+end
+UI.queueNext = qNext
+
+local function qAdd(rank, show)
+	queue.items[#queue.items + 1] = { rank = rank, show = show }
+	queue.total = queue.total + 1
+	qNext()
+end
+
+do
+	local qf = queue.frame or (CreateFrame and CreateFrame("Frame"))
+	queue.frame = qf
+	if qf then
+		qf:RegisterEvent("PLAYER_ENTERING_WORLD")
+		qf:RegisterEvent("PLAYER_REGEN_ENABLED")
+		qf:SetScript("OnEvent", function(_, event)
+			if event == "PLAYER_ENTERING_WORLD" then
+				if queue.timer then return end
+				queue.timer = true
+				local function go()
+					queue.started = true
+					qNext()
+				end
+				if C_Timer and C_Timer.After then C_Timer.After(5, go) else go() end
+			elseif queue.wait then
+				queue.wait = nil
+				qNext()
+			end
+		end)
+	end
+end
+
+function UI:Register(addon, o)
+	if type(addon) ~= "string" or type(o) ~= "table" then return end
+	local r = UI.reg[addon] or {}
+	for k, v in pairs(o) do r[k] = v end
+	r.addon = addon
+	UI.reg[addon] = r
+	local sv = r.sv
+	if type(sv) ~= "table" then return r end
+	UI:CatchErrors(addon, sv, { onError = function(_, first)
+		if not first then return end
+		UI:Toast(themeOf(r), { addon = addon, key = "bencepoError", title = addon .. " caught an error",
+			text = "Click to see the report.", icon = logoOf(addon, r.logo), duration = 12,
+			onClick = function() UI:ShowBugReport(addon) end })
+	end })
+	if r.queued then return r end
+	r.queued = true
+	if r.whatsNew and UI:WhatsNewDue(addon, sv) and not sv.whatsNewOff then
+		qAdd(1, function(q) return UI:ShowWhatsNew(addon, q) end)
+	end
+	if r.offer then
+		local ok, has = pcall(r.offer.has)
+		local skip = type(sv.offerSkip) == "table" and sv.offerSkip[charKey()]
+		if ok and not has and not sv.offerOff and not skip then
+			local ok2, list = pcall(r.offer.sources)
+			if ok2 and type(list) == "table" and #list > 0 then
+				qAdd(2, function(q)
+					q.offer = true
+					return UI:ShowImport(addon, q)
+				end)
+			end
+		end
+	end
+	return r
 end
