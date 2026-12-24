@@ -350,6 +350,76 @@ describe("Bonanza farming", function()
 		assert.truthy(#all >= #ns.SPOTS + 1)
 	end)
 
+	it("adds name flag and class only with the leaderboard name switch on, older readers unaffected", function()
+		env.UnitClass = function() return "Mage", "MAGE" end
+		local spot = Farm.spotRec("1411|Skull Rock")
+		spot.active, spot.copper, spot.xp = 3600, 50000, 20000
+		local plain = Share.Encode("1411|Skull Rock", spot)
+		local _, d = Share.Decode(plain)
+		assert.is_nil(d.class)
+		Farm.SetSetting("shareName", true)
+		local msg = Share.Encode("1411|Skull Rock", spot)
+		assert.truthy(msg:match(";1;M$"))
+		assert.truthy(#msg <= 250)
+		local _, d2 = Share.Decode(msg)
+		assert.equal("M", d2.class)
+		assert.is_true(d2.named)
+		-- the name comes from the sender, only when allowed
+		env.Ambiguate = function(s) return (s:gsub("%-.*", "")) end
+		Farm.SetSetting("share", true)
+		local tail = { "137", "Beren's Peril", "a", "5", "1hs", "", "i", "l", "", "", "1e", "Ghoul" }
+		Share.OnMessage("1P " .. table.concat(tail, ";") .. ";1;W", "Named-Realm")
+		Share.OnMessage("1P " .. table.concat(tail, ";"), "Anon-Realm")
+		local named, anon = 0, 0
+		for _, p in pairs(Farm.db().shared["1411|Beren's Peril"].players) do
+			if p.name == "Named" and p.class == "W" then named = named + 1 end
+			if not p.name and not p.class then anon = anon + 1 end
+		end
+		assert.equal(1, named)
+		assert.equal(1, anon)
+	end)
+
+	it("ranks the leaderboard: 30 minutes, outliers dropped, anonymous players numbered", function()
+		Farm.SetSetting("share", true)
+		local today = math.floor(env.now / 86400)
+		local players = {
+			a = { day = today, mins = 60, gph = 100, name = "Ann" },
+			b = { day = today, mins = 60, gph = 120 },
+			c = { day = today, mins = 60, gph = 110 },
+			d = { day = today, mins = 60, gph = 1000 }, -- more than 3x the median
+			e = { day = today, mins = 10, gph = 500 },  -- too short
+			f = { day = today - 8, mins = 60, gph = 300 }, -- older than a week
+		}
+		Farm.db().shared["1411|Skull Rock"] = { map = 1411, sub = "Skull Rock", players = players }
+		local board = Share.Board("gph")
+		assert.equal(3, #board)
+		assert.equal("Player 1", board[1].label)
+		assert.equal(120, board[1].gph)
+		assert.equal("Player 2", board[2].label)
+		assert.equal("Ann", board[3].label)
+		Farm.SetSetting("share", false)
+		assert.equal(0, #Share.Board("gph"))
+	end)
+
+	it("sorts spots for you with a reason, the right level first", function()
+		local near = Farm.spotRec("1411|Skull Rock")
+		near.map, near.active, near.kills, near.xp = 1411, 3600, 60, 50000
+		near.mobs[1] = { name = "Fanatic", kills = 60, min = 10, max = 11 }
+		near.samples = { { 20 }, { 22 }, { 24 } }
+		local low = Farm.spotRec("1411|Low")
+		low.map, low.active, low.kills, low.xp = 1411, 3600, 60, 60000
+		low.mobs[2] = { name = "Boar", kills = 60, min = 6, max = 6 }
+		local rows = FarmUI.SpotsFor(10, 5, "foryou", false)
+		assert.equal("1411|Skull Rock", rows[1].key)
+		assert.truthy(rows[1].fy.reason:find("Your level", 1, true))
+		assert.truthy(rows[1].fy.reason:find("hyperspawn", 1, true))
+		assert.truthy(rows[1].fy.reason:find("same zone", 1, true))
+		local lines = {}
+		FarmUI.WhyLines({ AddLine = function(_, t) lines[#lines + 1] = t end,
+			AddDoubleLine = function(_, t) lines[#lines + 1] = t end }, rows[1])
+		assert.truthy(#lines >= 6)
+	end)
+
 	it("formats money and numbers", function()
 		assert.equal("12g 34s", FarmUI.money(123456, true))
 		assert.equal("5s 6c", FarmUI.money(506, true))
