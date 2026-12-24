@@ -15,6 +15,7 @@ globals = {
 	"SLASH_BONANZAFARM1",
 	"SLASH_BONANZAFARM2",
 	"BonanzaFarm",
+	"BonanzaRested",
 	"SlashCmdList",
 	"Bonanza_OnCompartmentClick",
 }
