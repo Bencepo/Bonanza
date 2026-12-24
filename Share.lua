@@ -5,11 +5,14 @@
 -- players exchange what they measured at their farm spots over a hidden addon channel, so the
 -- spot list knows hyperspawns before you got there. No website, no server. Sent: map, spot
 -- name, median respawn and samples, gold and XP per hour, mob levels, position, minutes
--- farmed and the main mob. Nothing about you, your gold or your character. Others' data is
--- never passed on.
+-- farmed and the main mob. Nothing about you, your gold or your character, unless "Show my name on
+-- the leaderboard" is on: then a flag (receivers may show the sender's name) and the class letter. Others'
+-- data is never passed on.
 --
 -- Messages (prefix "Bonanza", channel "BonanzaShare"), numbers in base 36, at most 250 chars:
---   1P map;spot;respawn;samples;gold/h;xp/h;minLvl;maxLvl;x;y;minutes;mob
+--   1P map;spot;respawn;samples;gold/h;xp/h;minLvl;maxLvl;x;y;minutes;mob[;name;class]
+--      (name and class only with "Show my name on the leaderboard" on: "1" and one class letter;
+--      older versions read the first 12 fields and ignore the rest)
 --   1Q        a player who just joined asks for spots (answered by at most two players)
 --   1A        "I answer that request"
 
@@ -36,6 +39,15 @@ local JOIN_DELAY = 15
 local ANSWER_GAP = 10 * 60
 local IN_WINDOW, IN_PER_SENDER = 600, 60
 local MAX_NUM = 2147483647
+local BOARD_DAYS = 7         -- the leaderboard: the last 7 days, rolling
+local BOARD_MINUTES = 30     -- an entry needs this long farmed at the spot
+local BOARD_TOP = 10
+-- one letter per class (only sent with the leaderboard name switch on)
+local CLASS_LETTER = { WARRIOR = "W", PALADIN = "P", HUNTER = "H", ROGUE = "R", PRIEST = "I", SHAMAN = "S",
+  MAGE = "M", WARLOCK = "L", DRUID = "D" }
+local LETTER_CLASS = {}
+for k, v in pairs(CLASS_LETTER) do LETTER_CLASS[v] = k end
+Share.LETTER_CLASS = LETTER_CLASS
 
 local chan
 local nextSend, nextRound = 0, 0
@@ -49,6 +61,15 @@ local function isSecret(v) return issecretvalue ~= nil and issecretvalue(v) == t
 local function Today() return floor(time() / 86400) end
 function Share.Enabled() return Farm.Setting("share", false) == true end
 local Enabled = Share.Enabled
+-- "Show my name on the leaderboard": receivers may show the sender's name, and the class goes along
+function Share.ShowName() return Farm.Setting("shareName", false) == true end
+
+local function MyClassLetter()
+  if not UnitClass then return nil end
+  local _, file = UnitClass("player")
+  return type(file) == "string" and CLASS_LETTER[file] or nil
+end
+Share.MyClassLetter = MyClassLetter
 
 ---------------------------------------------------------------------------
 -- encoding
@@ -100,6 +121,10 @@ function Share.Encode(key, spot)
     r.gph and B36(r.gph) or "", r.xph and B36(r.xph) or "", B36(lo or 0), B36(hi or 0),
     B36((spot.x or 0) * 10), B36((spot.y or 0) * 10), B36(minutes), clean(Farm.SpotMainMob(spot) or "", 40),
   }
+  if Share.ShowName() then
+    fields[13] = "1"
+    fields[14] = MyClassLetter() or ""
+  end
   local msg = "1P " .. tconcat(fields, ";")
   if #msg > MAX_LEN then return nil end
   return msg
@@ -126,6 +151,9 @@ function Share.Decode(text)
     mins = Num(f[11], 1000000) or 0,
     mob = f[12] ~= "" and f[12] or nil,
   }
+  -- optional trailing fields (leaderboard opt-in): name allowed, class letter
+  if f[13] == "1" then d.named = true end
+  if f[14] and LETTER_CLASS[f[14]] then d.class = f[14] end
   if d.lo == 0 then d.lo = nil end
   if d.hi == 0 then d.hi = nil end
   local key = map .. "|" .. name
@@ -162,9 +190,12 @@ local function Allow(tok)
   return true
 end
 
+local function ShortName(sender)
+  return Ambiguate and Ambiguate(sender, "none") or sender:match("^[^%-]+")
+end
+
 local function Me(sender)
-  local name = Ambiguate and Ambiguate(sender, "none") or sender:match("^[^%-]+")
-  return name == (UnitName and UnitName("player"))
+  return ShortName(sender) == (UnitName and UnitName("player"))
 end
 
 -- Number of spots in BonanzaFarm.shared, counted once and then kept up to date.
@@ -223,7 +254,15 @@ function Share.OnMessage(text, sender)
   end
   if kind ~= "P" or not Allow(tok) then return end
   local key, d = Share.Decode(text)
-  if key then Store(key, d, tok) end
+  if key and d then
+    -- the name comes from the sender (no bytes in the message), kept only when allowed
+    if d.named then
+      local name = ShortName(sender)
+      d.name = type(name) == "string" and name ~= "" and name:sub(1, 24) or nil
+    end
+    d.named = nil
+    Store(key, d, tok)
+  end
 end
 
 -- Merged view of the players' data for a spot: median respawn, samples, gold/h, XP/h,
@@ -246,6 +285,103 @@ function Share.Summary(e)
   if players == 0 then return nil end
   return { resp = Farm.median(resps), n = n, gph = Farm.median(gphs), xph = Farm.median(xphs),
     lo = lo, hi = hi, x = x, y = y, players = players, mob = mob }
+end
+
+---------------------------------------------------------------------------
+-- leaderboard (#70): the gold and XP per hour players reported in their spot messages, the last 7
+-- days. Only entries with 30 minutes farmed; once a spot has 3 players, entries above 3 times the
+-- spot's median are dropped. Self-reported, so it is labelled "measured by players, unverified".
+---------------------------------------------------------------------------
+
+local function fitsLevel(lo, hi, level, range)
+  if not level then return true end
+  if not lo and not hi then return false end
+  lo, hi = lo or hi, hi or lo
+  return lo <= level + range and hi >= level - range
+end
+
+-- Entries of one shared spot that pass the plausibility rules.
+local function spotEntries(key, e, metric, cut)
+  local list, vals = {}, {}
+  for tok, p in pairs(e.players or {}) do
+    if type(p) == "table" and (p.day or 0) > cut and (p.mins or 0) >= BOARD_MINUTES and p[metric] then
+      list[#list + 1] = { tok = tok, key = key, p = p }
+      vals[#vals + 1] = p[metric]
+    end
+  end
+  if #vals >= 3 then
+    local med = Farm.median(vals)
+    for i = #list, 1, -1 do
+      if med and list[i].p[metric] > 3 * med then table.remove(list, i) end
+    end
+  end
+  return list
+end
+
+-- The ranking: rows { rank, label, you, name, key, spot, map, x, y, gph, xph, mins, n, class }.
+-- metric "gph" or "xph"; level and range filter the spots (nil: all); limit default 10.
+function Share.Board(metric, level, range, limit, onlyKey)
+  metric = metric == "xph" and "xph" or "gph"
+  local rows = {}
+  local d = Farm.db()
+  local cut = Today() - BOARD_DAYS
+  if Enabled() then
+    for key, e in pairs(d.shared) do
+      if type(e) == "table" and (not onlyKey or key == onlyKey) then
+        for _, it in ipairs(spotEntries(key, e, metric, cut)) do
+          local p = it.p
+          if fitsLevel(p.lo, p.hi, level, range or 3) then
+            rows[#rows + 1] = { key = key, tok = it.tok, name = p.name, map = e.map, sub = e.sub, x = p.x, y = p.y,
+              gph = p.gph, xph = p.xph, mins = p.mins, n = p.n, class = p.class, lo = p.lo, hi = p.hi }
+          end
+        end
+      end
+    end
+    -- your own spots (never sent back to you by others)
+    local tcut = time() - BOARD_DAYS * 86400
+    for key, s in pairs(d.spots) do
+      if type(s) == "table" and (s.last or 0) > tcut and (not onlyKey or key == onlyKey)
+        and floor((s.active or 0) / 60) >= BOARD_MINUTES then
+        local r = Farm.Rates(s)
+        local lo, hi = Farm.SpotLevels(s)
+        if r[metric] and fitsLevel(lo, hi, level, range or 3) then
+          rows[#rows + 1] = { key = key, you = true, map = s.map, sub = s.sub, x = s.x, y = s.y, gph = r.gph,
+            xph = r.xph, mins = floor((s.active or 0) / 60), n = #(s.samples or {}), class = MyClassLetter(),
+            lo = lo, hi = hi, spot = Farm.SpotName(s, key) }
+        end
+      end
+    end
+  end
+  tsort(rows, function(a, b)
+    if a[metric] ~= b[metric] then return a[metric] > b[metric] end
+    return (a.tok or "") < (b.tok or "")
+  end)
+  local out, anon = {}, 0
+  for i = 1, min(#rows, limit or BOARD_TOP) do
+    local r = rows[i]
+    r.rank = i
+    if r.you then
+      r.label = "You"
+    elseif r.name then
+      r.label = r.name
+    else
+      anon = anon + 1
+      r.label = "Player " .. anon
+    end
+    out[i] = r
+  end
+  return out
+end
+
+-- The class median of a spot's metric, when at least 2 players of that class reported it.
+function Share.ClassRate(e, letter, metric)
+  if not letter or type(e) ~= "table" then return nil end
+  local vals, cut = {}, Today() - KEEP_DAYS
+  for _, p in pairs(e.players or {}) do
+    if type(p) == "table" and p.class == letter and (p.day or 0) > cut and p[metric] then vals[#vals + 1] = p[metric] end
+  end
+  if #vals < 2 then return nil end
+  return Farm.median(vals), #vals
 end
 
 -- Players heard in the last 35 minutes.

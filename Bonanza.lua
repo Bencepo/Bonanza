@@ -2980,7 +2980,7 @@ local function showOptions()
   local FarmUI, Farm = ns.FarmUI, ns.Farm
   if Farm and ns.Share then
     local Share = ns.Share
-    local farm = win:Section("farm", "Farming", 160, "map")
+    local farm = win:Section("farm", "Farming", 186, "map")
     farm:Check(L, -8, "Share spots", "Sends what Bonanza measured at your spots (respawn, gold and XP per hour, "
       .. "levels, position) over a hidden addon channel and receives other Bonanza players' spots. Nothing about "
       .. "your gold, items or character.", function() return Share.Enabled() end, function(v) Share.Set(v) end)
@@ -3005,6 +3005,9 @@ local function showOptions()
       FarmUI.Refresh()
     end, "Spots you hid with a right-click in the Spots window come back.", "eye")
     unhide:SetPoint("TOPLEFT", farm, "TOPLEFT", R, -112)
+    farm:Check(L, -150, "Show my name on the leaderboard", "Other Bonanza players see your character name and class in "
+      .. "the Spots window's Top list instead of \"Player n\". Off: you are listed without a name. Needs Share spots.",
+      function() return ns.Share.ShowName() end, function(v) Farm.SetSetting("shareName", v and true or nil) end)
   end
 
   -- the small card of the farm window: shape and every part of the radar

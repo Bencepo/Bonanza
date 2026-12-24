@@ -120,7 +120,7 @@ function FarmUI.AllSpots()
       if sm and not hidden[key] then
         local own = have[key]
         if own then
-          own.players = sm.players
+          own.players, own.entry = sm.players, e
           if not own.resp and sm.resp then own.resp, own.n = sm.resp, sm.n end
         else
           local name = e.sub ~= "" and e.sub or nil
@@ -128,7 +128,7 @@ function FarmUI.AllSpots()
           local zone = info and info.name or "?"
           out[#out + 1] = { key = key, name = name and (name .. " (" .. zone .. ")") or zone, lo = sm.lo, hi = sm.hi,
             resp = sm.resp, n = sm.n, gph = sm.gph, xph = sm.xph, source = "shared", map = e.map, x = sm.x,
-            y = sm.y, mob = sm.mob, players = sm.players }
+            y = sm.y, mob = sm.mob, players = sm.players, entry = e }
         end
       end
     end
@@ -152,6 +152,132 @@ local function spotScore(s, sortBy)
   return 0
 end
 
+---------------------------------------------------------------------------
+-- "For you" (#70, 1a): one score per spot from its parts, each 0..1 times its weight.
+-- Value: XP per hour while levelling, gold per hour at max level (your class's median where 2 or
+-- more players of your class reported the spot, else everyone's), measured against the best spot
+-- in the list. Level fit: mobs from 1 below to 2 above you best, 3 or more below low (grey XP).
+-- Data: your own measurements > other players' medians > the starting list. Hyperspawn. Travel:
+-- same zone > same continent > elsewhere (no flight path data, so it stays that coarse).
+---------------------------------------------------------------------------
+
+local WEIGHTS = { value = 35, level = 25, data = 15, hyper = 15, travel = 10 }
+local PART_NAMES = { value = "Value", level = "Level fit", data = "Data", hyper = "Respawn", travel = "Travel" }
+local PART_ORDER = { "value", "level", "data", "hyper", "travel" }
+FarmUI.WEIGHTS = WEIGHTS
+local LIST_HYPER = { confirmed = 0.8, reported = 0.6, quest = 0.4, unconfirmed = 0.3, slowed = 0 }
+
+local continentOf = {}
+local function continent(map)
+  if not map then return nil end
+  if continentOf[map] ~= nil then return continentOf[map] or nil end
+  local id, found = map, false
+  for _ = 1, 8 do
+    local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(id)
+    if not info then break end
+    if info.mapType == 2 then found = id break end -- Enum.UIMapType.Continent
+    if not info.parentMapID or info.parentMapID == 0 then break end
+    id = info.parentMapID
+  end
+  continentOf[map] = found
+  return found or nil
+end
+
+local function maxLevel()
+  local m = GetMaxPlayerLevel and GetMaxPlayerLevel()
+  return tonumber(m) or 60
+end
+
+-- What "For you" needs about the player, read once per refresh.
+function FarmUI.ForYouContext(level)
+  local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  if (issecretvalue and issecretvalue(map)) or type(map) ~= "number" then map = nil end
+  return { level = level, max = level >= maxLevel(), map = map, continent = continent(map),
+    class = Share and Share.MyClassLetter and Share.MyClassLetter() or nil }
+end
+
+local function levelFit(s, level)
+  if not (s.lo or s.hi) then return 0.5, nil end
+  local lo, hi = s.lo or s.hi, s.hi or s.lo
+  local d = floor((lo + hi) / 2 + 0.5) - level
+  local fit
+  if d >= -1 and d <= 2 then fit = 1
+  elseif d > 2 then fit = max(0, 1 - (d - 2) * 0.3)
+  elseif d == -2 then fit = 0.5
+  else fit = 0.1 end
+  local why
+  if d >= -1 and d <= 1 then why = "Your level" elseif d > 0 then why = ("+%d levels"):format(d) else why = ("%d levels"):format(d) end
+  return fit, why
+end
+
+-- Score, parts and reason of every row (in place: s.fy = { score, parts, reason }).
+function FarmUI.ScoreForYou(rows, ctx)
+  local metric = ctx.max and "gph" or "xph"
+  local best = 0
+  for _, s in ipairs(rows) do
+    local v, cls = s[metric], nil
+    if s.entry and ctx.class and Share and Share.ClassRate then
+      local cv = Share.ClassRate(s.entry, ctx.class, metric)
+      if cv then v, cls = cv, true end
+    end
+    s.fyValue, s.fyClass = v, cls
+    if v and v > best then best = v end
+  end
+  for _, s in ipairs(rows) do
+    local parts, why = {}, {}
+    local lf, lwhy = levelFit(s, ctx.level)
+    parts.level = lf
+    if lwhy then why[#why + 1] = lwhy end
+    local hyper = Farm.IsHyper(s.resp, s.n)
+    if hyper then
+      parts.hyper = 1
+      why[#why + 1] = ("hyperspawn (%d s)"):format(floor(s.resp + 0.5))
+    elseif s.resp then
+      parts.hyper = max(0, min(0.7, 1 - s.resp / 300))
+    else
+      parts.hyper = LIST_HYPER[s.status or ""] or 0
+    end
+    if s.fyValue and best > 0 then
+      parts.value = s.fyValue / best
+      if s.fyClass then why[#why + 1] = "your class did well" end
+      if s.source == "shared" and s.players then
+        local amount = metric == "gph" and money(s.fyValue, true) or num(s.fyValue) .. " XP"
+        why[#why + 1] = ("%s/h from %d player%s"):format(amount, s.players, s.players == 1 and "" or "s")
+      end
+    else
+      parts.value = s.source == "list" and 0.3 or 0
+    end
+    parts.data = s.source == "own" and 1 or (s.source == "shared" and min(0.8, 0.4 + 0.1 * (s.players or 1)) or 0.25)
+    if s.source == "own" then why[#why + 1] = "your data" end
+    if ctx.map and s.map == ctx.map then
+      parts.travel = 1
+      why[#why + 1] = "same zone"
+    elseif ctx.continent and continent(s.map) == ctx.continent then
+      parts.travel = 0.5
+      why[#why + 1] = "same continent"
+    else
+      parts.travel = 0
+      local zone = (s.name or ""):match("%(([^()]*)%)$")
+      if zone then why[#why + 1] = zone .. " (other zone)" end
+    end
+    local score = 0
+    for k, w in pairs(WEIGHTS) do score = score + (parts[k] or 0) * w end
+    s.fy = { score = score, parts = parts, reason = table.concat(why, " · ") }
+  end
+end
+
+-- The "Why" block of a spot's tooltip.
+function FarmUI.WhyLines(tip, s)
+  if not s.fy then return end
+  tip:AddLine(" ")
+  tip:AddLine(("Why (score %d of 100)"):format(floor(s.fy.score + 0.5)), THEME.accent[1], THEME.accent[2], THEME.accent[3])
+  for _, k in ipairs(PART_ORDER) do
+    local got = (s.fy.parts[k] or 0) * WEIGHTS[k]
+    tip:AddDoubleLine(PART_NAMES[k], ("%d / %d"):format(floor(got + 0.5), WEIGHTS[k]), 0.8, 0.8, 0.8, 1, 1, 1)
+  end
+  if s.fyClass then tip:AddLine("Value from players of your class.", 0.66, 0.55, 1) end
+end
+
 function FarmUI.SpotsFor(level, range, sortBy, all)
   local rows = {}
   for _, s in ipairs(FarmUI.AllSpots()) do
@@ -166,11 +292,34 @@ function FarmUI.SpotsFor(level, range, sortBy, all)
     end
     if fits then rows[#rows + 1] = s end
   end
+  if sortBy == "foryou" then
+    FarmUI.ScoreForYou(rows, FarmUI.ForYouContext(level))
+    tsort(rows, function(a, b)
+      if a.fy.score ~= b.fy.score then return a.fy.score > b.fy.score end
+      return a.name < b.name
+    end)
+    return rows
+  end
   tsort(rows, function(a, b)
     local sa, sb = spotScore(a, sortBy), spotScore(b, sortBy)
     if sa ~= sb then return sa > sb end
     return a.name < b.name
   end)
+  return rows
+end
+
+-- Leaderboard rows (Share.Board) with a spot name for the list and the map pin.
+function FarmUI.TopRows(metric, level, all)
+  if not Share then return {} end
+  local rows = Share.Board(metric, not all and level or nil, 3)
+  for _, b in ipairs(rows) do
+    if not b.spot then
+      local info = b.map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(b.map)
+      local zone = info and info.name or "?"
+      b.spot = (b.sub and b.sub ~= "" and not b.sub:match("^~")) and (b.sub .. " (" .. zone .. ")") or zone
+    end
+    b.name = b.spot
+  end
   return rows
 end
 
@@ -1117,11 +1266,24 @@ local function buildSpots()
   local which = segmented(spotsWin, { { false, "Your level" }, { true, "All" } },
     function() return cfg.spotsAll == true end, function(v) cfg.spotsAll = v or nil refreshSpots() end,
     { "Spots for your level (3 levels around it)", "All spots Bonanza knows" })
-  which:SetWidth(150)
-  local sort = segmented(spotsWin, { { "respawn", nil, "clock" }, { "gold", nil, "coin" }, { "xp", nil, "star" } },
-    function() return cfg.spotSort or "respawn" end, function(v) cfg.spotSort = v refreshSpots() end,
-    { "Sort by respawn", "Sort by gold per hour", "Sort by XP per hour" })
-  sort:SetWidth(120)
+  which:SetWidth(130)
+  -- Spots | Top in the header row, left of the title (#70)
+  local view = segmented(spotsWin, { { "spots", "Spots" }, { "top", "Top", "chart" } },
+    function() return cfg.spotsView or "spots" end, function(v) cfg.spotsView = v ~= "spots" and v or nil refreshSpots() end,
+    { "Spots for you", "Leaderboard: gold and XP per hour players measured this week" })
+  view:SetWidth(100)
+  view:SetPoint("LEFT", spotsWin, "TOPLEFT", 10, -19)
+  local sort = segmented(spotsWin, { { "foryou", nil, "target" }, { "respawn", nil, "clock" }, { "gold", nil, "coin" },
+    { "xp", nil, "star" } },
+    function() return cfg.spotSort or "foryou" end, function(v) cfg.spotSort = v refreshSpots() end,
+    { "For you: your level, class, data, respawn and travel", "Sort by respawn", "Sort by gold per hour",
+      "Sort by XP per hour" })
+  sort:SetWidth(132)
+  local topSort = segmented(spotsWin, { { "gph", nil, "coin" }, { "xph", nil, "star" } },
+    function() return cfg.topSort or "gph" end, function(v) cfg.topSort = v ~= "gph" and v or nil refreshSpots() end,
+    { "Rank by gold per hour", "Rank by XP per hour" })
+  topSort:SetWidth(68)
+  local function isTop() return cfg.spotsView == "top" end
   local sep = separator(spotsWin, TOP - 36)
   -- column heads
   local COLS = { { "RESP.", 46 }, { "GOLD/H", 62 }, { "XP/H", 46 } }
@@ -1160,6 +1322,10 @@ local function buildSpots()
     which:SetPoint("TOPLEFT", 12, y - 6)
     sort:ClearAllPoints()
     sort:SetPoint("TOPRIGHT", -12, y - 6)
+    topSort:ClearAllPoints()
+    topSort:SetPoint("TOPRIGHT", -12, y - 6)
+    sort:SetShown(not isTop())
+    topSort:SetShown(isTop())
     sep:ClearAllPoints()
     sep:SetPoint("TOPLEFT", 0, y - 36)
     sep:SetPoint("TOPRIGHT", 0, y - 36)
@@ -1192,8 +1358,35 @@ local function buildSpots()
     if s.players then tip:AddLine(("Measured by %d player%s"):format(s.players, s.players == 1 and "" or "s"), 0.66, 0.55, 1) end
     if s.status then tip:AddLine(STATUS_TEXT[s.status] or s.status, 0.8, 0.8, 0.8) end
     if s.note then tip:AddLine(s.note, 1, 0.82, 0, true) end
+    FarmUI.WhyLines(tip, s)
+    -- this week's top 3 at the spot
+    if s.key and Share and Share.Enabled() then
+      local board = Share.Board(cfg.topSort == "xph" and "xph" or "gph", nil, nil, 3, s.key)
+      if board[1] then
+        tip:AddLine(" ")
+        tip:AddLine("Top this week", THEME.accent[1], THEME.accent[2], THEME.accent[3])
+        for _, b in ipairs(board) do
+          tip:AddDoubleLine(("%d. %s"):format(b.rank, b.label), (b.gph and money(b.gph, true) or "-") .. "/h  "
+            .. (b.xph and num(b.xph) or "-") .. " XP/h", b.you and 0.37 or 1, b.you and 0.83 or 1, b.you and 0.6 or 1, 1, 1, 1)
+        end
+      end
+    end
     if s.x then tip:AddLine("Click: map pin", 0.6, 0.8, 1) end
     tip:AddLine("Right-click: hide this spot", 0.6, 0.8, 1)
+  end
+
+  local CLASS_NAME = { W = "Warrior", P = "Paladin", H = "Hunter", R = "Rogue", I = "Priest", S = "Shaman", M = "Mage",
+    L = "Warlock", D = "Druid" }
+  local function topTip(tip, b)
+    tip:AddLine(("%d. %s"):format(b.rank, b.label))
+    tip:AddLine(b.name or "", 1, 1, 1, true)
+    if b.gph then tip:AddLine("Gold per hour " .. money(b.gph), 0.8, 0.8, 0.8) end
+    if b.xph then tip:AddLine("XP per hour " .. num(b.xph), 0.8, 0.8, 0.8) end
+    tip:AddLine(("Farmed %s"):format(hm((b.mins or 0) * 60)), 0.8, 0.8, 0.8)
+    if (b.n or 0) > 0 then tip:AddLine(("%d respawn samples"):format(b.n), 0.8, 0.8, 0.8) end
+    if b.class and CLASS_NAME[b.class] then tip:AddLine("Class: " .. CLASS_NAME[b.class], 0.8, 0.8, 0.8) end
+    tip:AddLine("Measured by players, unverified.", 0.66, 0.55, 1, true)
+    if b.x and b.x > 0 then tip:AddLine("Click: map pin", 0.6, 0.8, 1) end
   end
 
   local function row(i)
@@ -1239,6 +1432,10 @@ local function buildSpots()
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r:SetScript("OnClick", function(self, button)
       if not self.spot then return end
+      if self.top then
+        if button ~= "RightButton" then setWaypoint(self.spot) end
+        return
+      end
       if button == "RightButton" then
         -- right-click: hide this spot (Settings > Farming > Show hidden spots brings it back)
         cfg.hiddenSpots = cfg.hiddenSpots or {}
@@ -1251,7 +1448,7 @@ local function buildSpots()
     r:SetScript("OnEnter", function(self)
       if not self.spot then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      spotTip(GameTooltip, self.spot)
+      if self.top then topTip(GameTooltip, self.spot) else spotTip(GameTooltip, self.spot) end
       GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1282,8 +1479,24 @@ local function buildSpots()
         r.sub:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
       end
       local s = self.data[i + self.offset]
-      r.spot = s
-      if s then
+      r.spot, r.top = s, isTop()
+      if s and r.top then
+        -- leaderboard row: rank and player, the spot below; gold and XP per hour
+        r.icon:Hide()
+        r.dot:Hide()
+        r.name:ClearAllPoints()
+        r.name:SetPoint("TOPLEFT", 14, -4)
+        r.name:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
+        r.name:SetText(("%s%d.|r  %s"):format(MUTED, s.rank, s.you and (GREEN .. "You|r") or s.label))
+        r.sub:SetText(s.name or "")
+        r.cols[1]:SetText("")
+        r.cols[2]:SetText(s.gph and UI:Coins(s.gph, 10) or (MUTED .. "-|r"))
+        r.cols[3]:SetText(s.xph and (VIOLET .. num(s.xph) .. "|r") or (MUTED .. "-|r"))
+        r.line:SetShown(i > 1)
+        r.bg:SetColorTexture(THEME.accent[1], THEME.accent[2], THEME.accent[3], s.you and 0.10 or 0)
+        r.mark:SetColorTexture(0.373, 0.827, 0.604, s.you and 1 or 0)
+        r:Show()
+      elseif s then
         local hyper = Farm.IsHyper(s.resp, s.n)
         local mine = s.key and here and s.key == here
         r.icon:SetShown(hyper)
@@ -1294,7 +1507,11 @@ local function buildSpots()
         r.name:SetText((s.name or ""):gsub(" %(.*%)$", ""))
         local lv = s.lo and ("lvl " .. (s.lo == s.hi and s.lo or (s.lo .. "-" .. (s.hi or s.lo)))) or ""
         local zone = (s.name or ""):match("%(([^()]*)%)$") or ""
-        r.sub:SetText((zone ~= "" and (zone .. (lv ~= "" and " · " or "")) or "") .. lv)
+        if s.fy then
+          r.sub:SetText(s.fy.reason) -- "For you": the reason instead of zone and levels
+        else
+          r.sub:SetText((zone ~= "" and (zone .. (lv ~= "" and " · " or "")) or "") .. lv)
+        end
         local dot = s.source == "own" and { 0.498, 0.749, 0.247 } or (s.source == "shared" and { 0.663, 0.545, 1 } or nil)
         r.dot:SetShown(dot ~= nil)
         if dot then
@@ -1314,7 +1531,9 @@ local function buildSpots()
         r.cols[3]:SetText(s.xph and (VIOLET .. num(s.xph) .. "|r") or (MUTED .. "-|r"))
         r.line:SetShown(i > 1)
         r.bg:SetColorTexture(THEME.accent[1], THEME.accent[2], THEME.accent[3], mine and 0.10 or 0)
-        r.mark:SetColorTexture(0.373, 0.827, 0.604, hyper and 1 or 0)
+        -- "For you": the top three get the green mark, else hyperspawns
+        local marked = s.fy and (i + self.offset) <= 3 or (not s.fy and hyper)
+        r.mark:SetColorTexture(0.373, 0.827, 0.604, marked and 1 or 0)
         r:Show()
       else
         r:Hide()
@@ -1333,16 +1552,32 @@ local function buildSpots()
     if not spotsWin:IsShown() then return end
     which:Refresh()
     sort:Refresh()
+    topSort:Refresh()
+    view:Refresh()
     place()
-    local sortBy = cfg.spotSort or "respawn"
     local level = UnitLevel("player") or 1
     which.buttons[1].text:SetText(("Level %d"):format(level))
-    body.data = FarmUI.SpotsFor(level, 3, sortBy, cfg.spotsAll == true)
+    if isTop() then
+      heads[1]:SetText("")
+      spotHead:SetText("PLAYER · SPOT")
+      hint:SetText("Click: map pin. Measured by players.")
+      body.data = FarmUI.TopRows(cfg.topSort or "gph", level, cfg.spotsAll == true)
+      local msg = ""
+      if #body.data == 0 then
+        msg = Share.Enabled() and "No results this week yet." or "Turn on Share spots to see other players' results."
+      end
+      empty:SetText(msg)
+    else
+      heads[1]:SetText("RESP.")
+      spotHead:SetText("SPOT")
+      hint:SetText("Click: map pin. Right-click: hide.")
+      body.data = FarmUI.SpotsFor(level, 3, cfg.spotSort or "foryou", cfg.spotsAll == true)
+      empty:SetText(#body.data == 0 and "No spots for your level yet. Farm somewhere: Bonanza measures the respawn." or "")
+    end
     body.offset = max(0, min(body.offset, max(0, #body.data - visible())))
-    empty:SetText(#body.data == 0 and "No spots for your level yet. Farm somewhere: Bonanza measures the respawn." or "")
     body:Draw()
   end
-  addGrip(spotsWin, 300, 240, 560, 800, "spotsSize", function() body:Draw() end)
+  addGrip(spotsWin, 330, 240, 560, 800, "spotsSize", function() body:Draw() end)
   sizeSlider(spotsWin)
   spotsWin:HookScript("OnShow", function() cfg.spotsOpen = true refreshSpots() end)
   spotsWin:HookScript("OnHide", function() cfg.spotsOpen = nil end)
