@@ -80,8 +80,12 @@
 -- Minor 30: UI:Confirm(T, o), a question with two buttons and an optional edit box in the look of UI:ShowLink (for StaticPopupDialogs of the addons); UI:EditMode handles get h:Refresh() and h.panel is documented.
 -- Minor 31: UI:Toast(T, o), a short message that goes by itself (title, lines, icon, sound, click), stacked
 -- at a place of each addon's own that Edit Mode moves (UI:ToastAnchor); UI:CloseToast, UI:CloseToasts.
+-- Minor 32: errors of the addon's own files kept with their count and the addon's last steps
+-- (UI:CatchErrors, UI:Trail, UI:Errors, UI:ClearErrors, UI:ErrorReport), also through BugGrabber;
+-- UI:WhatsNewDue; settings strings (UI:Export, UI:Import, UI:SettingsPick, UI:SettingsApply,
+-- UI:SettingsDiff). The auction house no longer snaps after a drag (UI:AHMovable).
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 31)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 32)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -2559,7 +2563,7 @@ end
 -- The auction house movable (minor 28) -------------------------------------------------------------
 -- UI:AHMovable(db, key): the whole auction house window can be dragged by its header: the game's
 -- title bar (a handle the toolkit lays over it) and an addon's own header (UI:AHHandle(frame)).
--- With Edit Mode's Snap on it snaps (UI:Snap). Right-click on a handle: back to the game's place.
+-- No snapping (minor 32): it stays where it is dropped. Right-click on a handle: back to the game's place.
 -- The position lives in db[key] of every addon that registers: { x, y, t } (top left in UIParent
 -- units, time of the save) or { reset = true, t }; the newest one counts, so moving the window in
 -- one addon moves it for all of them, also after one was switched off for a while.
@@ -2620,7 +2624,6 @@ function UI:AHStopDrag()
 	-- not into the game's layout cache: the saved spot is ours
 	if f.SetUserPlaced then pcall(f.SetUserPlaced, f, false) end
 	if InCombatLockdown() then return end
-	UI:Snap(f)
 	local l, t = f:GetLeft(), f:GetTop()
 	if not (l and t) then return end
 	local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
@@ -2689,4 +2692,515 @@ function UI:AHMovable(db, key)
 	end
 	ahTitle()
 	ahApply(false)
+end
+
+-- Errors (minor 32) ------------------------------------------------------------------------
+-- UI:CatchErrors(addon, sv, o) keeps the Lua errors that come from the addon's own files in sv.errors
+-- (sv: the addon's account-wide saved table), across reloads: the last UI.ERROR_MAX distinct ones,
+-- newest first, the same error counted, not kept twice. One entry: { msg, stack, n (count), t (time of
+-- the last one), first (time of the first one), ver (the addon's version), trail (its last steps) }.
+-- An error is the addon's when its folder (AddOns/<addon>/) is the first registered one named in the
+-- message, then in the stack; a path into Libs/ only counts when no other one follows, so an error in
+-- the shared toolkit goes to the addon that called it. The game's ADDON_ACTION_BLOCKED and
+-- ADDON_ACTION_FORBIDDEN naming the addon are kept too.
+-- How: one handler for all Bencepo addons, in front of the one that was there (geterrorhandler). It only
+-- reads the error and the stack and always passes the error on, so the game's error frame and BugSack
+-- see everything as before. !BugGrabber keeps the handler to itself (it turns seterrorhandler into a
+-- no-op); then the lib listens to its "BugGrabber.BugGrabbed" callback (EventRegistry) instead and reads
+-- the error object (BugGrabber:GetErrorByID). Secret values are never read. More than 10 errors in a
+-- second stop the catching until it calms down.
+-- o.onError(e, first): after an error is kept; first is true the first time this session. Never in
+--   combat: it waits until combat ends (the hint, e.g. a toast, is the addon's).
+-- UI:Trail(addon, text): one step of the addon (a slash command, a click, a key event), the last
+-- UI.TRAIL_MAX per session; every kept error takes a copy.
+-- UI:Errors(addon): the kept list (newest first). UI:ClearErrors(addon) empties it.
+-- UI:ErrorReport(addon, o): the copyable report text: addon and version, client version and build,
+-- locale, then per error its count, times, message, the stack (o.stackLines lines, default 12) and the
+-- steps before it; without errors only the version block and a line asking for a description.
+UI.ERROR_MAX, UI.TRAIL_MAX, UI.ERRORS_PER_SEC = 10, 15, 10
+
+-- kept on the library table, so a later minor takes over the same state and handler
+local errs = UI.errState or { addons = {}, order = {}, trail = {}, seen = {}, queue = {} }
+UI.errState = errs
+
+local function errPlain(v)
+	if v == nil then return nil end
+	if issecretvalue and issecretvalue(v) then return nil end
+	if type(v) ~= "string" then
+		local ok, s = pcall(tostring, v)
+		if not ok or (issecretvalue and issecretvalue(s)) then return nil end
+		v = s
+	end
+	return v
+end
+
+local function errVersion(addon)
+	local get = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+	if not get then return "?" end
+	local ok, v = pcall(get, addon, "Version")
+	return ok and type(v) == "string" and v or "?"
+end
+
+-- the registered addon an error belongs to; text: message and stack, slashes made forward
+local function errOwner(text)
+	local lib
+	for name, rest in text:gmatch("AddOns/([^/\n]+)/([^\n]*)") do
+		if errs.addons[name] then
+			if rest:sub(1, 5) ~= "Libs/" then return name end
+			lib = lib or name
+		end
+	end
+	return lib
+end
+
+local function errStack(stack, lines)
+	if not stack then return nil end
+	local out, n = {}, 0
+	for line in stack:gmatch("[^\n]+") do
+		n = n + 1
+		if n > (lines or 12) then
+			out[#out + 1] = "..."
+			break
+		end
+		out[#out + 1] = line
+	end
+	return table.concat(out, "\n")
+end
+
+local function errFlush()
+	if InCombatLockdown and InCombatLockdown() then return end
+	local q = errs.queue
+	errs.queue = {}
+	for _, it in ipairs(q) do
+		local a = errs.addons[it[1]]
+		if a and a.o.onError then pcall(a.o.onError, it[2], it[3]) end
+	end
+end
+
+local function errKeep(name, msg, stack)
+	local a = errs.addons[name]
+	if not a then return end
+	local list = a.sv.errors
+	if type(list) ~= "table" then
+		list = {}
+		a.sv.errors = list
+	end
+	local now = time and time() or 0
+	local e
+	for i, x in ipairs(list) do
+		if type(x) == "table" and x.msg == msg then
+			e = table.remove(list, i)
+			break
+		end
+	end
+	if e then
+		e.n, e.t = (tonumber(e.n) or 1) + 1, now
+		e.stack = stack or e.stack
+	else
+		e = { msg = msg, stack = stack, n = 1, t = now, first = now }
+	end
+	e.ver = errVersion(name)
+	local trail = {}
+	for i, s in ipairs(errs.trail[name] or {}) do trail[i] = s end
+	e.trail = trail
+	table.insert(list, 1, e)
+	for i = #list, UI.ERROR_MAX + 1, -1 do list[i] = nil end
+	local key = name .. "\0" .. msg
+	local first = not errs.seen[key]
+	errs.seen[key] = true
+	if a.o.onError then
+		errs.queue[#errs.queue + 1] = { name, e, first }
+		errFlush()
+	end
+end
+
+-- one error from any source; returns nothing and never fails
+function UI.errCatch(msg, stack)
+	local now = GetTime and GetTime() or 0
+	errs.budget = math.min(UI.ERRORS_PER_SEC, (errs.budget or UI.ERRORS_PER_SEC)
+		+ (now - (errs.budgetAt or now)) * UI.ERRORS_PER_SEC)
+	errs.budgetAt = now
+	if errs.budget < 1 then return end
+	errs.budget = errs.budget - 1
+	msg, stack = errPlain(msg), errPlain(stack)
+	if not msg then return end
+	msg = msg:sub(1, 1000)
+	local m, s = msg:gsub("\\", "/"), stack and stack:gsub("\\", "/")
+	local name = errOwner(m) or (s and errOwner(s))
+	if name then errKeep(name, msg, errStack(stack, 30)) end
+end
+
+-- the game's taint messages for our addons (BugGrabber takes these over when it is there)
+local function errBlocked(event, addonName, func)
+	if BugGrabber then return end
+	local name = errPlain(addonName)
+	if not (name and errs.addons[name]) then return end
+	errKeep(name, ("%s: %s tried to call the protected function '%s'."):format(event, name,
+		errPlain(func) or "?"), nil)
+end
+
+local function errInstall()
+	if not errs.frame and CreateFrame then
+		local f = CreateFrame("Frame")
+		errs.frame = f
+		f:RegisterEvent("PLAYER_REGEN_ENABLED")
+		f:RegisterEvent("ADDON_ACTION_BLOCKED")
+		f:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+	end
+	if errs.frame then
+		errs.frame:SetScript("OnEvent", function(_, event, ...)
+			if event == "PLAYER_REGEN_ENABLED" then
+				errFlush()
+			else
+				pcall(errBlocked, event, ...)
+			end
+		end)
+	end
+	if not errs.bugGrabber and EventRegistry and EventRegistry.RegisterCallback then
+		errs.bugGrabber = true
+		EventRegistry:RegisterCallback("BugGrabber.BugGrabbed", function(_, id)
+			local bg = BugGrabber
+			if not (bg and bg.GetErrorByID) then return end
+			local ok, e = pcall(bg.GetErrorByID, bg, id)
+			if ok and type(e) == "table" then pcall(UI.errCatch, e.message, e.stack) end
+		end, errs)
+	end
+	if not errs.handler and geterrorhandler and seterrorhandler and not BugGrabber then
+		local prev = geterrorhandler()
+		errs.handler = function(msg, ...)
+			-- BugGrabber, loaded later, reports through its callback
+			if not BugGrabber then
+				pcall(UI.errCatch, msg, debugstack and errPlain(debugstack(2)))
+			end
+			if prev then return prev(msg, ...) end
+		end
+		seterrorhandler(errs.handler)
+	end
+end
+
+function UI:CatchErrors(addon, sv, o)
+	if type(addon) ~= "string" or type(sv) ~= "table" then return end
+	if type(sv.errors) ~= "table" then sv.errors = {} end
+	if not errs.addons[addon] then errs.order[#errs.order + 1] = addon end
+	errs.addons[addon] = { sv = sv, o = o or {} }
+	errInstall()
+end
+
+function UI:Trail(addon, text)
+	text = errPlain(text)
+	if type(addon) ~= "string" or not text then return end
+	local t = errs.trail[addon]
+	if not t then
+		t = {}
+		errs.trail[addon] = t
+	end
+	local at = date and date("%H:%M:%S") or ""
+	t[#t + 1] = at .. " " .. text:sub(1, 200)
+	while #t > UI.TRAIL_MAX do table.remove(t, 1) end
+end
+
+function UI:Errors(addon)
+	local a = errs.addons[addon]
+	return a and a.sv.errors or {}
+end
+
+function UI:ClearErrors(addon)
+	local a = errs.addons[addon]
+	if a then a.sv.errors = {} end
+	for k in pairs(errs.seen) do
+		if k:sub(1, #addon + 1) == addon .. "\0" then errs.seen[k] = nil end
+	end
+end
+
+function UI:ErrorReport(addon, o)
+	o = o or {}
+	local out = {}
+	local function add(s) out[#out + 1] = s end
+	local ver, build, _, toc = "?", "?", nil, "?"
+	if GetBuildInfo then ver, build, _, toc = GetBuildInfo() end
+	add(("%s %s"):format(addon, errVersion(addon)))
+	add(("WoW %s (%s, %s), %s"):format(tostring(ver), tostring(build), tostring(toc),
+		GetLocale and GetLocale() or "?"))
+	local list = UI:Errors(addon)
+	if #list == 0 then
+		add("")
+		add(o.none or "No errors caught. Please describe what happened.")
+		return table.concat(out, "\n")
+	end
+	for i, e in ipairs(list) do
+		add("")
+		local when = date and e.t and date("%d %b %Y %H:%M", e.t) or ""
+		local n = tonumber(e.n) or 1
+		add(("%d) %s%s, %s %s"):format(i, n > 1 and ("x" .. n .. ", last ") or "", when,
+			addon, tostring(e.ver or "?")))
+		add(tostring(e.msg))
+		local s = errStack(e.stack, o.stackLines or 12)
+		if s and s ~= "" then add(s) end
+		if type(e.trail) == "table" and #e.trail > 0 then
+			add("Steps before it:")
+			for _, step in ipairs(e.trail) do add("  " .. tostring(step)) end
+		end
+	end
+	return table.concat(out, "\n")
+end
+
+-- What's new (minor 32) --------------------------------------------------------------------
+-- UI:WhatsNewDue(addon, sv, key): true once per version and account after an update. The first run
+-- (nothing saved yet) only notes the version; a dev checkout (the version still reads
+-- "@project-version@") never counts. key: the saved field (default "whatsNewSeen"). The caller shows
+-- the window a few seconds after login and outside combat, and only when its switch is on.
+function UI:WhatsNewDue(addon, sv, key)
+	if type(sv) ~= "table" then return false end
+	key = key or "whatsNewSeen"
+	local v = errVersion(addon)
+	if v == "?" or v:find("@", 1, true) then return false end
+	local seen = sv[key]
+	sv[key] = v
+	return seen ~= nil and seen ~= v
+end
+
+-- Settings strings (minor 32) --------------------------------------------------------------
+-- UI:Export(addon, data, version): one line of text, "BUI1:<addon>:<body>:<sum>". body is "c" and
+-- base64 of deflated CBOR (C_EncodingUtil) where the client has it, else "s" and base64 of the
+-- toolkit's own plain serialisation; sum: an Adler-32 of the body, 8 hex digits. version: the
+-- addon's own settings format number, so an older addon can refuse a newer string.
+-- data: strings, numbers, booleans and tables of them (no functions, no cycles).
+-- UI:Import(addon, text, version): data, version on success; nil, reason, detail otherwise. Reasons:
+--   "empty", "broken" (not a settings string or damaged), "foreign" (detail: the addon it is for),
+--   "newer" (made by a newer format; detail: its version), "codec" (compressed, this client cannot
+--   read it). White space and line breaks in the pasted text are ignored.
+-- UI:SettingsPick(src, keys): a deep copy of the listed keys. UI:SettingsApply(dst, data, keys): writes
+-- the listed keys from data (a value of another type than the one there is skipped); returns how many.
+-- UI:SettingsDiff(now, new, keys, fmt): the rows { key, label, now, new } that differ, as texts (a list
+-- as "N entries"); keys: { key, ... } or { { key, label }, ... }; fmt(key, value) may give a text.
+do
+	local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	local B64I = {}
+	for i = 1, 64 do B64I[B64:byte(i)] = i - 1 end
+
+	local function b64enc(s)
+		local out = {}
+		for i = 1, #s, 3 do
+			local a, b, c = s:byte(i, i + 2)
+			local n = a * 65536 + (b or 0) * 256 + (c or 0)
+			local q1, q2 = math.floor(n / 262144), math.floor(n / 4096) % 64
+			local q3, q4 = math.floor(n / 64) % 64, n % 64
+			out[#out + 1] = B64:sub(q1 + 1, q1 + 1) .. B64:sub(q2 + 1, q2 + 1)
+				.. (b and B64:sub(q3 + 1, q3 + 1) or "=") .. (c and B64:sub(q4 + 1, q4 + 1) or "=")
+		end
+		return table.concat(out)
+	end
+
+	local function b64dec(s)
+		s = s:gsub("=+$", "")
+		if #s % 4 == 1 or s:find("[^%w%+/]") then return nil end
+		local out = {}
+		for i = 1, #s, 4 do
+			local n, k = 0, 0
+			for j = i, math.min(i + 3, #s) do
+				n = n * 64 + B64I[s:byte(j)]
+				k = k + 1
+			end
+			for _ = k + 1, 4 do n = n * 64 end
+			local c1, c2, c3 = math.floor(n / 65536), math.floor(n / 256) % 256, n % 256
+			out[#out + 1] = string.char(c1) .. (k > 2 and string.char(c2) or "") .. (k > 3 and string.char(c3) or "")
+		end
+		return table.concat(out)
+	end
+
+	local function adler(s)
+		local a, b = 1, 0
+		for i = 1, #s do
+			a = (a + s:byte(i)) % 65521
+			b = (b + a) % 65521
+		end
+		return ("%08x"):format(b * 65536 + a)
+	end
+
+	-- the plain serialisation: S<len>:<bytes>, N<number>;, B (true), b (false), T<pairs>t, keys sorted
+	local function ser(v, out, depth)
+		local tv = type(v)
+		if tv == "string" then
+			out[#out + 1] = "S" .. #v .. ":" .. v
+		elseif tv == "number" then
+			if v ~= v or v == math.huge or v == -math.huge then error("bad number") end
+			out[#out + 1] = ("N%.17g;"):format(v)
+		elseif tv == "boolean" then
+			out[#out + 1] = v and "B" or "b"
+		elseif tv == "table" then
+			if depth > 20 then error("too deep") end
+			local keys = {}
+			for k in pairs(v) do
+				local tk = type(k)
+				if tk ~= "string" and tk ~= "number" and tk ~= "boolean" then error("bad key") end
+				keys[#keys + 1] = k
+			end
+			table.sort(keys, function(x, y)
+				local tx, ty = type(x), type(y)
+				if tx ~= ty then return tx < ty end
+				if tx == "boolean" then return (not x) and y end
+				return x < y
+			end)
+			out[#out + 1] = "T"
+			for _, k in ipairs(keys) do
+				ser(k, out, depth + 1)
+				ser(v[k], out, depth + 1)
+			end
+			out[#out + 1] = "t"
+		else
+			error("bad value")
+		end
+	end
+
+	-- reads one value at i; returns value, next index (nil on anything unexpected)
+	local function deser(s, i, depth)
+		local c = s:sub(i, i)
+		if c == "S" then
+			local len, j = s:match("^(%d+):()", i + 1)
+			len = tonumber(len)
+			if not len or j + len - 1 > #s then return nil end
+			return s:sub(j, j + len - 1), j + len
+		elseif c == "N" then
+			local num, j = s:match("^([%d%.eE%+%-]+);()", i + 1)
+			num = tonumber(num)
+			if not num then return nil end
+			return num, j
+		elseif c == "B" then
+			return true, i + 1
+		elseif c == "b" then
+			return false, i + 1
+		elseif c == "T" then
+			if depth > 20 then return nil end
+			local t = {}
+			i = i + 1
+			while s:sub(i, i) ~= "t" do
+				if i > #s then return nil end
+				local k, v
+				k, i = deser(s, i, depth + 1)
+				if k == nil then return nil end
+				v, i = deser(s, i, depth + 1)
+				if v == nil then return nil end
+				t[k] = v
+			end
+			return t, i + 1
+		end
+		return nil
+	end
+
+	local function codec()
+		local E = C_EncodingUtil
+		return E and E.SerializeCBOR and E.DeserializeCBOR and E.CompressString and E.DecompressString
+			and E.EncodeBase64 and E.DecodeBase64 and E
+	end
+
+	function UI:Export(addon, data, version)
+		local payload = { v = tonumber(version) or 1, a = addon, d = data }
+		local body
+		local E = codec()
+		if E then
+			local ok, s = pcall(function()
+				return E.EncodeBase64(E.CompressString(E.SerializeCBOR(payload)))
+			end)
+			if ok and type(s) == "string" then body = "c" .. s end
+		end
+		if not body then
+			local out = {}
+			ser(payload, out, 0)
+			body = "s" .. b64enc(table.concat(out))
+		end
+		return ("BUI1:%s:%s:%s"):format(addon, body, adler(body))
+	end
+
+	function UI:Import(addon, text, version)
+		if type(text) ~= "string" then return nil, "empty" end
+		text = text:gsub("%s+", "")
+		if text == "" then return nil, "empty" end
+		local who, body, sum = text:match("^BUI1:([^:]+):([cs][%w%+/=]+):(%x%x%x%x%x%x%x%x)$")
+		if not who then return nil, "broken" end
+		if who ~= addon then return nil, "foreign", who end
+		if adler(body) ~= sum:lower() then return nil, "broken" end
+		local payload
+		if body:sub(1, 1) == "c" then
+			local E = codec()
+			if not E then return nil, "codec" end
+			local ok, p = pcall(function()
+				return E.DeserializeCBOR(E.DecompressString(E.DecodeBase64(body:sub(2))))
+			end)
+			if ok then payload = p end
+		else
+			local raw = b64dec(body:sub(2))
+			if raw then
+				local ok, p, nxt = pcall(deser, raw, 1, 0)
+				if ok and nxt == #raw + 1 then payload = p end
+			end
+		end
+		if type(payload) ~= "table" or payload.a ~= addon or type(payload.v) ~= "number" then
+			return nil, "broken"
+		end
+		if payload.v > (tonumber(version) or 1) then return nil, "newer", payload.v end
+		return payload.d, payload.v
+	end
+
+	local function copy(v)
+		if type(v) ~= "table" then return v end
+		local t = {}
+		for k, x in pairs(v) do t[k] = copy(x) end
+		return t
+	end
+	local function keyOf(k) if type(k) == "table" then return k[1], k[2] end return k, k end
+
+	function UI:SettingsPick(src, keys)
+		local out = {}
+		for _, k in ipairs(keys or {}) do
+			local key = keyOf(k)
+			if src[key] ~= nil then out[key] = copy(src[key]) end
+		end
+		return out
+	end
+
+	function UI:SettingsApply(dst, data, keys)
+		local n = 0
+		if type(data) ~= "table" then return 0 end
+		for _, k in ipairs(keys or {}) do
+			local key = keyOf(k)
+			local v = data[key]
+			if v ~= nil and (dst[key] == nil or type(dst[key]) == type(v)) then
+				dst[key] = copy(v)
+				n = n + 1
+			end
+		end
+		return n
+	end
+
+	local function same(a, b)
+		if type(a) ~= type(b) then return false end
+		if type(a) ~= "table" then return a == b end
+		for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+		for k in pairs(b) do if a[k] == nil then return false end end
+		return true
+	end
+
+	local function show(v)
+		if type(v) == "table" then
+			local n = 0
+			for _ in pairs(v) do n = n + 1 end
+			return n == 1 and "1 entry" or (n .. " entries")
+		end
+		if v == nil then return "-" end
+		return tostring(v)
+	end
+
+	function UI:SettingsDiff(now, new, keys, fmt)
+		local rows = {}
+		if type(new) ~= "table" then return rows end
+		for _, k in ipairs(keys or {}) do
+			local key, label = keyOf(k)
+			local a, b = now and now[key], new[key]
+			if b ~= nil and not same(a, b) then
+				rows[#rows + 1] = { key = key, label = label,
+					now = (fmt and fmt(key, a)) or show(a), new = (fmt and fmt(key, b)) or show(b) }
+			end
+		end
+		return rows
+	end
 end
