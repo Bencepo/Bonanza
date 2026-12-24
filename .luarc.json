@@ -41,6 +41,10 @@
     "SlashCmdList",
     "UiMapPoint",
     "UnitCharacterPoints",
-    "VendorFloor_Ledger"
+    "VendorFloor_Ledger",
+    "UNKNOWNOBJECT",
+    "MAX_PLAYER_LEVEL",
+    "CUSTOM_CLASS_COLORS",
+    "RAID_CLASS_COLORS"
   ]
 }

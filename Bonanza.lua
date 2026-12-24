@@ -2026,7 +2026,7 @@ local HUD_LINES = {
   { key = "cap", label = "Time to the level cap", short = "to the cap" },
   { key = "farm", label = "Farming: gold and XP per hour in one line", short = "farming", off = true },
   { key = "spot", label = "Farming: respawn at this spot", short = "respawn", off = true },
-  { key = "controls", label = "Buttons: start / stop, loot, spots, menu", short = "" },
+  { key = "controls", label = "Buttons: start / stop, loot, spots, rested, menu", short = "" },
 }
 local HUD_INFO = {}
 for _, l in ipairs(HUD_LINES) do HUD_INFO[l.key] = l end
@@ -2238,7 +2238,7 @@ function Bar.controls()
   local T = hud.T or (UI and UI:Theme({ 0.498, 0.749, 0.247, 1 }, nil)) or {}
   local art = "Interface\\AddOns\\Bonanza\\Libs\\BencepoUI\\art\\"
   local f = CreateFrame("Frame", nil, hud)
-  f:SetSize(4 * 22 + 3 * 6, 22)
+  f:SetSize(5 * 22 + 4 * 6, 22)
   local function button(i, icon, title, tip, onClick)
     local b = CreateFrame("Button", nil, f)
     b:SetSize(22, 22)
@@ -2281,7 +2281,8 @@ function Bar.controls()
   button(2, "bag", "Loot", "The loot and the mobs of this session, in a window of their own.", function() FarmUI.ToggleLoot() end)
   button(3, "map", "Spots", "Farm spots for your level: respawn, gold and XP per hour. Click a spot: map pin.",
     function() FarmUI.ToggleSpots() end)
-  button(4, "gear", "Settings", "Opens the Bonanza menu: the bar's parts, layout and look.", function() FarmUI.OpenMenu() end)
+  button(4, "hourglass", "Rested", "Rested XP of all your characters and when each is full.", function() ns.Rested.Toggle() end)
+  button(5, "gear", "Settings", "Opens the Bonanza menu: the bar's parts, layout and look.", function() FarmUI.OpenMenu() end)
   hud.controls = f
   return f
 end
@@ -3311,6 +3312,8 @@ SlashCmdList["BONANZAFARM"] = function(msg)
     FarmUI.ToggleLoot()
   elseif m == "spots" then
     FarmUI.ToggleSpots()
+  elseif m == "rested" then
+    ns.Rested.Toggle()
   elseif m == "reset" or m == "new" then
     Farm.ResetSession()
     print("|cff7fbf3fBonanza:|r new farming session started.")
@@ -3331,7 +3334,7 @@ SlashCmdList["BONANZAFARM"] = function(msg)
   elseif m == "export" then
     SlashCmdList["BONANZA"]("")
   elseif m == "help" then
-    print("|cff7fbf3f" .. TITLE .. "|r /bz: the Bonanza bar on/off, /bz card: the small card, /bz spots: spots for your level, /bz loot: loot of the session, /bz start, /bz stop, /bz reset: new farming session, /bz share: spot sharing on/off, /bz export: export for the web viewer. Leveling: /trail help")
+    print("|cff7fbf3f" .. TITLE .. "|r /bz: the Bonanza bar on/off, /bz card: the small card, /bz spots: spots for your level, /bz loot: loot of the session, /bz rested: rested XP of your characters, /bz start, /bz stop, /bz reset: new farming session, /bz share: spot sharing on/off, /bz export: export for the web viewer. Leveling: /trail help")
   else
     SlashCmdList["BONANZA"](msg)
   end

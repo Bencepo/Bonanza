@@ -7,7 +7,7 @@
 ## X-License: All Rights Reserved
 ## X-Curse-Project-ID: 1798692
 ## X-Wago-ID: n6VYm8Nd
-## SavedVariables: BonanzaDB, BonanzaSettings, BonanzaFarm
+## SavedVariables: BonanzaDB, BonanzaSettings, BonanzaFarm, BonanzaRested
 ## IconTexture: Interface\AddOns\Bonanza\Icons\minimap
 ## AddonCompartmentFunc: Bonanza_OnCompartmentClick
 ## OptionalDeps: VendorFloor, Auctionator, LevelTrail
@@ -21,4 +21,5 @@ SpotsData.lua
 Farm.lua
 Share.lua
 FarmUI.lua
+Rested.lua
 Bonanza.lua
