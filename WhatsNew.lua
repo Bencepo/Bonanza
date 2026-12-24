@@ -4,6 +4,7 @@ local _, ns = ...
 ns.WhatsNew = {
 	{ "p", "Bonanza 2.0: the Bonanza bar replaces the tracker and the big farm window, new Spots and Loot windows, measured respawns and hyperspawns, opt-in spot sharing, a new look in the Bencepo logo colours, and fixes for taint, nameplates in combat and quest XP." },
 	{ "h", "New" },
+	{ 1, "Farming: auction prices come from VendorFloor first; Auctionator is used when VendorFloor has no price for an item." },
 	{ 1, "Rested (#75, replaces Rested XP / RestedAlts): a small window with the rested XP of all your characters, from a new hourglass button on the Bonanza bar or /bz rested. One row per character: level, name in its class colour, a bar of rested XP now against the cap (one and a half levels), \"full in 3d 4h\" or \"Full\", and the rest icon when it logged out in an inn or a city. The estimate counts 5% of a level per 8 hours in an inn or a city and a quarter of that elsewhere. Most rested first; max-level characters only with the switch at the bottom. Tooltip: exact XP, rested at logout and now, logout time. Right-click forgets a character. Each character is written down at logout and whenever its XP or rest changes (account-wide, new saved table BonanzaRested); a character shows up after logging in with it once. The window is movable and remembers its place." },
 	{ 1, "Settings in tabs (BencepoUI 33): Bar, Farming, General and Look. A centred header with the logo next to the name, What's new, Report a bug and Website as round buttons, and Export and Import at the bottom. Sections inside a tab are always open; the window opens on the tab you used last; a tab taller than the screen scrolls." },
 	{ 1, "Report a bug (round bug button in the settings header): a window with the link for a new issue and a report to copy: version, game client, language, the errors this addon caught (with how often) and its last steps. \"Clear errors\" empties the list." },
@@ -83,4 +84,4 @@ ns.WhatsNew = {
 	{ 1, "Simplify pass: the text size slider (Settings > Farming and the \"Aa\" slider) redraws the Spots and Loot windows once instead of twice, and so does switching spot sharing; leftovers of the old farm window's Edit Mode snapping are gone. No other visible change." },
 	{ 1, "Shared settings window (BencepoUI 20): simpler and faster code, no visible change." },
 }
-ns.WhatsNewSum = "5bedac9f"
+ns.WhatsNewSum = "3e8dd70f"

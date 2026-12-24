@@ -3005,7 +3005,7 @@ local function showOptions()
       function(v) return v .. " s" end)
     farm:Dropdown(R, -58, "Value items at", 200, { { "ah", "Auction, else vendor" }, { "vendor", "Vendor price" } },
       function() return Farm.Setting("valueAt", "ah") end, function(v) Farm.SetSetting("valueAt", v) end,
-      "Auction prices come from Auctionator or VendorFloor. Gear and bound items count at the vendor price.")
+      "Auction prices come from VendorFloor, else Auctionator. Gear and bound items count at the vendor price.")
     farm:Slider(L, -104, "Text in Spots and Loot", 10, 20, 1, function() return FarmUI.TextSize and FarmUI.TextSize() or 13 end,
       function(v) Farm.SetSetting("windowText", v) end,
       "Text size of the Spots and Loot windows; rows and columns grow with it.", 180, function(v) return v .. " pt" end)

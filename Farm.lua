@@ -290,7 +290,7 @@ function Farm.Tick()
 end
 
 ---------------------------------------------------------------------------
--- item values: auction price (Auctionator, else VendorFloor's saved prices) or vendor
+-- item values: auction price (VendorFloor's saved prices, else Auctionator) or vendor
 ---------------------------------------------------------------------------
 
 local function vendorPrice(id)
@@ -359,7 +359,7 @@ function Farm.ItemPrice(id)
   if vendor == nil then return nil end
   local value, source = vendor, "vendor"
   if Farm.Setting("valueAt", "ah") == "ah" and sellableOnAH(id) then
-    local ah = auctionatorPrice(id) or vendorFloorPrice(id)
+    local ah = vendorFloorPrice(id) or auctionatorPrice(id) -- VendorFloor leads (Ben, Dec 2026)
     if ah and ah > vendor then value, source = ah, "ah" end
   end
   priceCache[id] = { value, source }
