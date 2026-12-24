@@ -90,8 +90,13 @@
 -- UI:ShowImport), the import offer on new characters and one shared queue for these popups.
 -- Settings windows with tabs (opts.tabs: centred header with the logo next to the name, round
 -- buttons, a tab bar, win:Tab, win:Footer); clicks on the controls are noted as steps (UI:Trail).
+-- Minor 34: pages inside a long tab (tab:SubTabs): a small centred pill switch under the tab bar,
+-- the selected page in the accent colour; sections go into a page as into a tab (page:Section,
+-- tab:Page(key) then win:Section). The last page per tab is kept in opts.db.uiPage[tabKey]. Each page
+-- counts on its own for the window's height, so a split tab no longer makes the window tall.
+-- win:SelectPage(tabKey, pageKey), win:ShowSection(key) (the tab and page of a section, scrolled to it).
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 33)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 34)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -3256,6 +3261,8 @@ end
 -- then the controls. The window is as tall as the tallest tab, so switching never makes it jump, and
 -- at least as wide as the tab bar needs. The last tab is kept in opts.db.uiTab.
 local TAB_HEAD, TAB_BAR, TAB_FOOT, TSEC_HEAD, TSEC_GAP = 84, 54, 46, 28, 8
+-- minor 34: the page switch inside a tab: its room under the tab bar and the pill's height
+local SUB_BAR, SUB_H = 36, 22
 
 local function logoOf(addon, logo)
 	return logo or ("Interface\\AddOns\\" .. addon .. "\\Icons\\logo")
@@ -3399,10 +3406,10 @@ function UI.layoutTabs(win)
 	local w = win:GetWidth()
 	local body = win.tabBody
 	local tallest, shownH = 0, 0
-	for _, tab in ipairs(win.tabs) do
-		local shown = tab == win.shownTab
+	-- one tab or one page of a tab: its sections one under the other; returns its height
+	local function stack(sections, shown)
 		local y = -8
-		for _, sec in ipairs(tab.sections) do
+		for _, sec in ipairs(sections) do
 			if sec.headFrame then
 				sec.headFrame:ClearAllPoints()
 				sec.headFrame:SetPoint("TOPLEFT", body, "TOPLEFT", 12, y)
@@ -3422,8 +3429,29 @@ function UI.layoutTabs(win)
 			sec:SetShown(shown)
 			y = y - sec.h - TSEC_GAP
 		end
-		tallest = math.max(tallest, -y)
-		if shown then shownH = -y end
+		return -y
+	end
+	local sub = 0 -- the page switch's room under the tab bar, while the shown tab has pages
+	for _, tab in ipairs(win.tabs) do
+		local shown = tab == win.shownTab
+		if tab.pages then
+			-- minor 34: every page counts on its own, the switch's room on top of it
+			for _, page in ipairs(tab.pages) do
+				local on = shown and page == tab.shownPage
+				local ph = stack(page.sections, on)
+				tallest = math.max(tallest, ph + SUB_BAR)
+				if on then shownH = ph end
+			end
+			if tab.switch then
+				tab.switch:SetShown(shown)
+				if shown then tab.switch:Layout() end
+			end
+			if shown then sub = SUB_BAR end
+		else
+			local th = stack(tab.sections, shown)
+			tallest = math.max(tallest, th)
+			if shown then shownH = th end
+		end
 	end
 	local foot = win.footer and TAB_FOOT or 0
 	local chrome = TAB_HEAD + TAB_BAR + 1 + foot
@@ -3434,7 +3462,7 @@ function UI.layoutTabs(win)
 	win:SetHeight(h)
 	body:SetSize(w, math.max(shownH, 10))
 	win.tabScroll:ClearAllPoints()
-	win.tabScroll:SetPoint("TOPLEFT", 0, -TAB_HEAD - TAB_BAR - 1)
+	win.tabScroll:SetPoint("TOPLEFT", 0, -TAB_HEAD - TAB_BAR - 1 - sub)
 	win.tabScroll:SetPoint("BOTTOMRIGHT", 0, foot)
 	centreLater(win)
 end
@@ -3505,15 +3533,23 @@ local function curTab(win)
 	return win.curTab or win:Tab("main", win.opts.title or win.opts.addon, "gear")
 end
 
+-- where a new section goes: the tab, or with pages (minor 34) the page picked last (else the first)
+local function curHolder(tab)
+	if not tab.pages then return tab, nil end
+	local page = tab.curPage or tab.pages[1]
+	return page, page
+end
+
 function UI.tabSection(win, key, title, height)
 	local tab = curTab(win)
+	local holder, page = curHolder(tab)
 	local sec = CreateFrame("Frame", nil, win.tabBody)
 	adopt(sec, win)
-	sec.key, sec.h, sec.open, sec.tab = key, height, true, tab
+	sec.key, sec.h, sec.open, sec.tab, sec.page = key, height, true, tab, page
 	sec.headFrame = fadeTitle(win.tabBody, win.T, win.art, title)
 	-- the old field for addons that read it (a plain frame; nothing to click)
 	sec.head = sec.headFrame
-	tab.sections[#tab.sections + 1] = sec
+	holder.sections[#holder.sections + 1] = sec
 	win.sections[#win.sections + 1] = sec
 	UI.layoutTabs(win)
 	return sec
@@ -3521,14 +3557,221 @@ end
 
 function UI.tabBanner(win, height)
 	local tab = curTab(win)
+	local holder, page = curHolder(tab)
 	local b = CreateFrame("Frame", nil, win.tabBody, "BackdropTemplate")
 	adopt(b, win)
-	b.h, b.isBanner, b.tab = height, true, tab
+	b.h, b.isBanner, b.tab, b.page = height, true, tab, page
 	flat(b, win.T.bg, win.T.bg)
-	table.insert(tab.sections, 1, b)
+	table.insert(holder.sections, 1, b)
 	win.banner = b
 	UI.layoutTabs(win)
 	return b
+end
+
+-- Pages inside a tab (minor 34) -------------------------------------------------------------------
+-- For a tab too long to see at once: a small pill switch, centred under the tab bar, picks one page.
+--   local pages = win:Tab("cons"):SubTabs({ { "items", "Items", "bag" }, { "bar", "Bar" }, ... })
+--   pages.items:Section(...)          -- or pages[1]; same controls as in a tab
+--   win:Tab("cons"):Page("bar")       -- then win:Section(...) goes into that page (for code that gets win)
+--   win:SelectPage("cons", "bar")     -- shows the tab on that page
+-- Sections the tab had before go into the first page. The page shown last is kept per tab in
+-- opts.db.uiPage[tabKey]. The window is as tall as the tallest page or tab (switching never makes it
+-- jump), a page taller than most of the screen scrolls.
+
+-- a pill of any width from three pieces of the art's pill (64x32, round ends of 16)
+local function pillTex(parent, art, layer, sub)
+	local p = {}
+	local coords = { { 0, 0.25 }, { 0.25, 0.75 }, { 0.75, 1 } }
+	for i = 1, 3 do
+		local t = parent:CreateTexture(nil, layer, nil, sub)
+		t:SetTexture(art .. "pill")
+		t:SetTexCoord(coords[i][1], coords[i][2], 0, 1)
+		p[i] = t
+	end
+	local pill = {}
+	function pill.Place(_, x, w, h)
+		local cap = h / 2
+		for _, t in ipairs(p) do
+			t:ClearAllPoints()
+			t:SetHeight(h)
+		end
+		p[1]:SetWidth(cap)
+		p[1]:SetPoint("LEFT", parent, "LEFT", x, 0)
+		p[3]:SetWidth(cap)
+		p[3]:SetPoint("LEFT", parent, "LEFT", x + w - cap, 0)
+		p[2]:SetPoint("TOPLEFT", p[1], "TOPRIGHT")
+		p[2]:SetPoint("BOTTOMRIGHT", p[3], "BOTTOMLEFT")
+	end
+	function pill.Color(_, c, a)
+		for _, t in ipairs(p) do t:SetVertexColor(c[1], c[2], c[3], a or 1) end
+	end
+	return pill
+end
+
+-- the switch of one tab: a segment per page, each as wide as its text (never cut: the window grows)
+local function pageSwitch(win, tab)
+	local T, art = win.T, win.art
+	local sw = CreateFrame("Frame", nil, win)
+	sw:SetHeight(SUB_H)
+	local rim, track, thumb = pillTex(sw, art, "BACKGROUND", 1), pillTex(sw, art, "BACKGROUND", 2), pillTex(sw, art, "ARTWORK", 0)
+	local segs = {}
+	local function paint()
+		for _, s in ipairs(segs) do
+			local on = tab.shownPage == s.page
+			local c = on and T.bg or (s.hover and T.text or T.muted)
+			s.fs:SetTextColor(c[1], c[2], c[3])
+			if s.icon then s.icon:SetVertexColor(c[1], c[2], c[3], 1) end
+		end
+		rim:Color(T.line)
+		track:Color(T.well or T.bg)
+		thumb:Color(T.accent)
+	end
+	function sw.Layout()
+		local total = 2
+		for _, s in ipairs(segs) do
+			local tw = math.ceil(s.fs:GetStringWidth() or 0)
+			s.w = tw + 24 + (s.icon and 18 or 0)
+			total = total + s.w
+		end
+		total = total + 2
+		if total + 40 > win:GetWidth() then win:SetWidth(total + 40) end
+		sw:SetWidth(total)
+		sw:ClearAllPoints()
+		sw:SetPoint("TOP", win, "TOP", 0, -TAB_HEAD - TAB_BAR - 1 - math.floor((SUB_BAR - SUB_H) / 2) - 2)
+		rim:Place(0, total, SUB_H)
+		track:Place(1, total - 2, SUB_H - 2)
+		local x = 2
+		for _, s in ipairs(segs) do
+			s.b:ClearAllPoints()
+			s.b:SetPoint("LEFT", sw, "LEFT", x, 0)
+			s.b:SetSize(s.w, SUB_H - 4)
+			local tw = math.ceil(s.fs:GetStringWidth() or 0) + (s.icon and 18 or 0)
+			s.fs:ClearAllPoints()
+			if s.icon then
+				s.icon:ClearAllPoints()
+				s.icon:SetPoint("LEFT", s.b, "LEFT", math.floor((s.w - tw) / 2), 0)
+				s.fs:SetPoint("LEFT", s.icon, "RIGHT", 5, 0)
+			else
+				s.fs:SetPoint("CENTER", s.b, "CENTER", 0, 0)
+			end
+			if tab.shownPage == s.page then thumb:Place(x, s.w, SUB_H - 4) end
+			x = x + s.w
+		end
+		paint()
+	end
+	function sw.Add(_, page, icon)
+		local b = CreateFrame("Button", nil, sw)
+		local s = { page = page, b = b }
+		if icon then s.icon = artTex(b, art, icon, "OVERLAY", 13) end
+		s.fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		s.fs:SetText(page.label)
+		b:SetScript("OnClick", function()
+			trailStep(win, "page " .. tostring(page.label))
+			win:SelectPage(tab.key, page.key)
+		end)
+		b:SetScript("OnEnter", function() s.hover = true paint() end)
+		b:SetScript("OnLeave", function() s.hover = false paint() end)
+		segs[#segs + 1] = s
+	end
+	onLook[sw] = paint
+	sw:Hide()
+	return sw
+end
+
+local PageProto = {}
+function PageProto:Section(...)
+	self.win.curTab, self.tab.curPage = self.tab, self
+	return self.win:Section(...)
+end
+function PageProto:Banner(...)
+	self.win.curTab, self.tab.curPage = self.tab, self
+	return self.win:Banner(...)
+end
+function PageProto:Select() return self.win:SelectPage(self.tab.key, self.key) end
+function PageProto:Relayout() return self.win:Relayout() end
+function PageProto:Refresh() return self.win:Refresh() end
+function PageProto:OnRefresh(fn) return self.win:OnRefresh(fn) end
+
+-- list: { { key, label, icon }, ... } (or { key = , label = , icon = }); returns the pages, in order
+-- and by key. Called again on the same tab: the pages it has.
+function TabProto:SubTabs(list)
+	local win = self.win
+	if self.pages then return self.pages end
+	local pages = {}
+	self.switch = pageSwitch(win, self)
+	local store = win.opts.db and win.opts.db.uiPage
+	for i, it in ipairs(list or {}) do
+		local key, label, icon = it[1] or it.key, it[2] or it.label, it[3] or it.icon
+		local page = setmetatable({ key = key, label = label or tostring(key), tab = self, win = win,
+			T = win.T, art = win.art, sections = {} }, { __index = PageProto })
+		pages[i], pages[key] = page, page
+		self.switch:Add(page, icon)
+		if i == 1 or (type(store) == "table" and store[self.key] == key) then self.shownPage = page end
+	end
+	if not pages[1] then return pages end
+	-- what the tab already held goes into the first page
+	for _, sec in ipairs(self.sections) do
+		sec.page = pages[1]
+		pages[1].sections[#pages[1].sections + 1] = sec
+	end
+	wipe(self.sections)
+	self.pages = pages
+	win.curTab, self.curPage = self, nil
+	UI.layoutTabs(win)
+	return pages
+end
+
+-- picks a page: the sections made next on this tab go into it (also through win:Section)
+function TabProto:Page(key)
+	local page = self.pages and self.pages[key]
+	self.win.curTab = self
+	if page then self.curPage = page end
+	return page
+end
+
+function Window:SelectPage(tabKey, pageKey)
+	local win = self.win or self
+	local tab
+	for _, t in ipairs(win.tabs or {}) do
+		if t.key == tabKey then tab = t end
+	end
+	local page = tab and tab.pages and tab.pages[pageKey]
+	if not page then return win:SelectTab(tabKey) end
+	tab.shownPage = page
+	local db = win.opts.db
+	if db then
+		if type(db.uiPage) ~= "table" then db.uiPage = {} end
+		db.uiPage[tab.key] = page.key
+	end
+	if win.shownTab ~= tab then
+		win:SelectTab(tabKey)
+		return page
+	end
+	if win.list then win.list:Hide() end
+	if win.tabScroll.SetVerticalScroll then win.tabScroll:SetVerticalScroll(0) end
+	UI.layoutTabs(win)
+	win:Refresh()
+	return page
+end
+
+-- shows the tab (and page) that holds the section with this key and scrolls it into view
+function Window:ShowSection(key)
+	local win = self.win or self
+	for _, sec in ipairs(win.sections or {}) do
+		if sec.key == key and sec.tab then
+			if sec.page then win:SelectPage(sec.tab.key, sec.page.key) else win:SelectTab(sec.tab.key) end
+			if not (C_Timer and C_Timer.After) then return sec end
+			C_Timer.After(0, function()
+				local body, scroll, head = win.tabBody, win.tabScroll, sec.headFrame or sec
+				if head and body and scroll and scroll.SetVerticalScroll and head:GetTop() and body:GetTop() then
+					local y = body:GetTop() - head:GetTop() - 8
+					local most = scroll.GetVerticalScrollRange and scroll:GetVerticalScrollRange() or y
+					scroll:SetVerticalScroll(math.max(0, math.min(y, most)))
+				end
+			end)
+			return sec
+		end
+	end
 end
 
 -- The footer of a tabbed window: o.share (default true) puts Export and Import on the left (the
@@ -3936,7 +4179,7 @@ local function humanize(key)
 end
 
 local NOT_SHARED = { errors = true, whatsNewSeen = true, whatsNewOff = true, offerOff = true, offerSkip = true,
-	uiSections = true, uiTab = true, minimap = true }
+	uiSections = true, uiTab = true, uiPage = true, minimap = true }
 local function shareKeys(r, withNames)
 	local sh = r.share or {}
 	local keys = sh.keys
