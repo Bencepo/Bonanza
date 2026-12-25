@@ -95,8 +95,13 @@
 -- tab:Page(key) then win:Section). The last page per tab is kept in opts.db.uiPage[tabKey]. Each page
 -- counts on its own for the window's height, so a split tab no longer makes the window tall.
 -- win:SelectPage(tabKey, pageKey), win:ShowSection(key) (the tab and page of a section, scrolled to it).
+-- Minor 35: the round buttons left of a header's logo keep at least 14 px from it (crest, compact and
+-- tab headers): set further left, then smaller (never under a minimum), and only when even that does
+-- not fit, the window grows on both sides alike, so the logo and the name stay centred. The close
+-- button takes the same size as the buttons on the left. Measured again when the window is shown or
+-- changes its width (a long addon name, a wider tab bar).
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 34)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 35)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -416,6 +421,7 @@ function UI:CreateWindow(opts)
 
 	win:SetScript("OnShow", function(f)
 		shownT = T
+		if f.headFit then f.headFit() end -- minor 35: the name's width is sure once the font is loaded
 		f:Refresh()
 		if opts.onShow then opts.onShow() end
 	end)
@@ -436,6 +442,12 @@ local function roundButton(win, icon, size, title, tip, onClick)
 	local ring = artTex(b, art, "ring", "BORDER", size, T.line)
 	local ic = artTex(b, art, icon, "ARTWORK", math.floor(size * 0.55), T.muted)
 	ic:SetPoint("CENTER")
+	-- minor 35: a header may make it smaller to keep its distance from the logo
+	function b.Resize(_, s)
+		b:SetSize(s, s)
+		ring:SetSize(s, s)
+		ic:SetSize(math.floor(s * 0.55), math.floor(s * 0.55))
+	end
 	b:SetScript("OnClick", onClick)
 	b:SetScript("OnEnter", function()
 		ring:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
@@ -505,6 +517,58 @@ local function headBar(win, height, soft)
 		alpha = function() return ownBg(theme) and alphaOf(win.T.bg) or 0 end })
 end
 
+-- Minor 35: the round buttons in a header's top left corner keep at least HEAD_GAP px from the logo.
+-- list: the buttons from left to right; close: the close button (same size, top right). o: y (their
+-- centre below the top), size/step/margin (normal), minSize/minStep/minMargin (the least they may take),
+-- crest() (from the window's centre to the logo's left edge), right() (what the right half needs from
+-- the centre: name, gap and close button), closeMargin. Placed from the left edge with the normal
+-- margin and step if they fit, else closer to the edge and smaller; if even the least does not fit,
+-- the window grows (both halves alike: the logo and the name stay centred). Runs again on every width
+-- change and when the window is shown (win.headFit).
+local HEAD_GAP = 14
+local function fitHeadButtons(win, list, close, o)
+	local function layout()
+		local n = #list
+		if n == 0 or win.headFitting then return end
+		local W = win:GetWidth() or 0
+		if W <= 0 then return end
+		local crest = o.crest()
+		local need = math.ceil(2 * math.max(crest + HEAD_GAP + o.minMargin + n * o.minSize + (n - 1) * o.minStep, o.right()))
+		if W < need then
+			win.headFitting = true
+			win:SetWidth(need)
+			win.headFitting = nil
+			W = need
+			if win.tabs and UI.layoutTabBar then UI.layoutTabBar(win) end
+		end
+		local room = W / 2 - crest - HEAD_GAP -- from the window's left edge to the gap before the logo
+		local size, step, margin = o.size, o.step, o.margin
+		if margin + n * size + (n - 1) * step > room then
+			margin, step = o.minMargin, o.minStep
+			if margin + n * size + (n - 1) * step > room then
+				size = math.max(o.minSize, math.floor((room - margin - (n - 1) * step) / n))
+			end
+		end
+		local x = margin
+		for _, b in ipairs(list) do
+			b:Resize(size)
+			b:ClearAllPoints()
+			b:SetPoint("LEFT", win, "TOPLEFT", x, o.y)
+			x = x + size + step
+		end
+		if close then
+			close:Resize(size)
+			close:ClearAllPoints()
+			close:SetPoint("RIGHT", win, "TOPRIGHT", -o.closeMargin, o.y)
+		end
+		win.headButtonSize = size
+	end
+	win:HookScript("OnSizeChanged", layout)
+	win.headFit = layout
+	layout()
+end
+UI.HEAD_GAP = HEAD_GAP
+
 -- Crest header (minor 8): the logo large in the middle with a soft glow, the name in Cinzel under
 -- it, the version below; Report a bug, Ko-fi and the website as round buttons top left, close top
 -- right; a gold line with a diamond under it all. The content starts at win.contentTop.
@@ -552,22 +616,25 @@ function Window:CrestHeader(opts)
 	self.contentTop = y - 12
 	headBar(self, -y - 1, 36)
 
-	local x = 14
+	local list = {}
 	if opts.bugUrl then
-		roundButton(self, "bug", 32, "Report a bug", "Shows the link to the bug reports and what to copy into them.", function()
+		list[#list + 1] = roundButton(self, "bug", 32, "Report a bug", "Shows the link to the bug reports and what to copy into them.", function()
 			if UI.reg and UI.reg[opts.addon] then return UI:ShowBugReport(opts.addon) end
 			UI:ShowLink(T, "Report a bug", opts.bugUrl, "Copy with Ctrl+C. No GitHub account? Comment on CurseForge.")
-		end):SetPoint("TOPLEFT", x, -14)
-		x = x + 38
+		end)
 	end
-	roundButton(self, "kofi", 32, "Support on Ko-fi", "Shows the link to Bencepo's Ko-fi page to copy. Thank you!", function()
+	list[#list + 1] = roundButton(self, "kofi", 32, "Support on Ko-fi", "Shows the link to Bencepo's Ko-fi page to copy. Thank you!", function()
 		UI:ShowLink(T, "Support on Ko-fi", KOFI_URL, "Copy with Ctrl+C. Every coffee keeps the addons going.")
-	end):SetPoint("TOPLEFT", x, -14)
-	x = x + 38
-	roundButton(self, "compass", 32, "More from Bencepo", "Shows the link to all Bencepo addons to copy.", function()
+	end)
+	list[#list + 1] = roundButton(self, "compass", 32, "More from Bencepo", "Shows the link to all Bencepo addons to copy.", function()
 		UI:ShowLink(T, "More from Bencepo", SITE_URL, "Copy with Ctrl+C. All Bencepo addons in one place.")
-	end):SetPoint("TOPLEFT", x, -14)
-	roundButton(self, "close", 32, CLOSE or "Close", nil, function() self:Hide() end):SetPoint("TOPRIGHT", -14, -14)
+	end)
+	local close = roundButton(self, "close", 32, CLOSE or "Close", nil, function() self:Hide() end)
+	close:SetPoint("RIGHT", self, "TOPRIGHT", -14, -30)
+	-- minor 35: the logo (64 px, centred) is the crest; the name sits below the buttons
+	fitHeadButtons(self, list, close, { y = -30, size = 32, step = 6, margin = 14, minSize = 24, minStep = 4,
+		minMargin = 8, closeMargin = 14, crest = function() return 32 end,
+		right = function() return 32 + HEAD_GAP + 14 + 32 end })
 end
 
 -- Compact header (minor 9) for small windows: logo and name in a row, close button on the right,
@@ -596,17 +663,23 @@ function Window:CompactHeader(opts)
 	-- minor 33: settings windows (opts.bugUrl) get Report a bug and What's new on the left
 	if opts.bugUrl then
 		local addon = opts.addon
-		local bug = roundButton(self, "bug", 22, "Report a bug", "Shows the link to the bug reports and what to copy into them.", function()
+		local list = {}
+		list[1] = roundButton(self, "bug", 22, "Report a bug", "Shows the link to the bug reports and what to copy into them.", function()
 			if UI.reg and UI.reg[addon] then return UI:ShowBugReport(addon) end
 			UI:ShowLink(T, "Report a bug", opts.bugUrl, "Copy with Ctrl+C. No GitHub account? Comment on CurseForge.")
 		end)
-		bug:SetPoint("LEFT", self, "TOPLEFT", 9, -h / 2)
 		local r = UI.reg and UI.reg[addon]
 		if r and r.whatsNew then
-			roundButton(self, "sparkle", 22, "What's new", "The changes of this version.", function()
+			list[2] = roundButton(self, "sparkle", 22, "What's new", "The changes of this version.", function()
 				UI:ShowWhatsNew(addon)
-			end):SetPoint("LEFT", bug, "RIGHT", 6, 0)
+			end)
 		end
+		-- minor 35: at least HEAD_GAP from the logo (left of the name, both centred together)
+		local half = (logoSize + 8) / 2
+		fitHeadButtons(self, list, close, { y = -h / 2, size = 22, step = 6, margin = 9, minSize = 18, minStep = 4,
+			minMargin = 6, closeMargin = 9,
+			crest = function() return (title:GetStringWidth() or 0) / 2 - half + 8 + logoSize end,
+			right = function() return half + (title:GetStringWidth() or 0) / 2 + HEAD_GAP + 9 + 22 end })
 	end
 	local line = self:CreateTexture(nil, "ARTWORK")
 	line:SetTexture(WHITE)
@@ -3329,23 +3402,29 @@ function Window:TabHeader(opts)
 		sub:SetText(line)
 	end
 	self.headTitle = title
-	local x = 14
-	roundButton(self, "sparkle", 30, "What's new", "The changes of this version.", function()
+	local list = {}
+	list[1] = roundButton(self, "sparkle", 30, "What's new", "The changes of this version.", function()
 		UI:ShowWhatsNew(addon)
-	end):SetPoint("TOPLEFT", x, -16)
-	x = x + 36
-	roundButton(self, "bug", 30, "Report a bug", "Shows the link to the bug reports and what to copy into them.", function()
+	end)
+	list[2] = roundButton(self, "bug", 30, "Report a bug", "Shows the link to the bug reports and what to copy into them.", function()
 		if UI.reg and UI.reg[addon] then return UI:ShowBugReport(addon) end
 		if opts.bugUrl then UI:ShowLink(T, "Report a bug", opts.bugUrl, "Copy with Ctrl+C. No GitHub account? Comment on CurseForge.") end
-	end):SetPoint("TOPLEFT", x, -16)
-	x = x + 36
+	end)
 	local site = opts.site or (UI.reg and UI.reg[addon] and UI.reg[addon].site)
 	if site then
-		roundButton(self, "compass", 30, "Website", "Shows the link to " .. addon .. "'s page to copy.", function()
+		list[3] = roundButton(self, "compass", 30, "Website", "Shows the link to " .. addon .. "'s page to copy.", function()
 			UI:ShowLink(T, "Website", site, "Copy with Ctrl+C.")
-		end):SetPoint("TOPLEFT", x, -16)
+		end)
 	end
-	roundButton(self, "close", 30, CLOSE or "Close", nil, function() self:Hide() end):SetPoint("TOPRIGHT", -14, -16)
+	local close = roundButton(self, "close", 30, CLOSE or "Close", nil, function() self:Hide() end)
+	self.headClose = close
+	-- minor 35: at least HEAD_GAP between the buttons and the logo's ring (LOGO + 6, left of the name;
+	-- name and logo are centred together)
+	local half = (LOGO + 10) / 2
+	fitHeadButtons(self, list, close, { y = -31, size = 30, step = 6, margin = 14, minSize = 22, minStep = 4,
+		minMargin = 8, closeMargin = 14,
+		crest = function() return (title:GetStringWidth() or 0) / 2 - half + 10 + LOGO + 3 end,
+		right = function() return half + (title:GetStringWidth() or 0) / 2 + HEAD_GAP + 14 + 30 end })
 	-- lines under the header and under the tab bar
 	for _, y in ipairs({ TAB_HEAD, TAB_HEAD + TAB_BAR }) do
 		local l = self:CreateTexture(nil, "ARTWORK")
@@ -3401,6 +3480,7 @@ local function layoutTabBar(win)
 		paintTab(win, t)
 	end
 end
+UI.layoutTabBar = layoutTabBar -- minor 35: the header centres the tabs again after it widened the window
 
 function UI.layoutTabs(win)
 	local w = win:GetWidth()
