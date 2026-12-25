@@ -514,11 +514,17 @@ end
 
 -- Name, quality and icon. An item the game has not loaded yet is requested; the loot window
 -- redraws when it arrives (GET_ITEM_INFO_RECEIVED). The icon is known at once.
+-- Items asked for (item ID -> true): only their data makes the loot window redraw, not the bursts
+-- other addons ask for (SpikeSpotter, Dec 25: a profession addon requested hundreds).
+local itemAsked = {}
 local function itemInfo(id)
   if not (C_Item and C_Item.GetItemInfo) then return nil end
   local ok, name, _, quality, _, _, _, _, _, _, texture = pcall(C_Item.GetItemInfo, id)
   if not ok then return nil end
-  if not name and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+  if not name and C_Item.RequestLoadItemDataByID then
+    itemAsked[id] = true
+    pcall(C_Item.RequestLoadItemDataByID, id)
+  end
   local icon
   if texture then
     icon = texture
@@ -1698,14 +1704,19 @@ function FarmUI.CardShown() return mini ~= nil and mini:IsShown() end
 local itemPending = false
 local itemEvents = CreateFrame("Frame")
 itemEvents:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-itemEvents:SetScript("OnEvent", function()
+function FarmUI.OnItemData(_, _, id)
+  id = tonumber(id)
+  if not (id and itemAsked[id]) then return end
+  itemAsked[id] = nil
   if itemPending or not (lootWin and lootWin:IsShown()) then return end
   itemPending = true
   C_Timer.After(0.3, function()
     itemPending = false
     if refreshLoot then pcall(refreshLoot) end
   end)
-end)
+end
+itemEvents:SetScript("OnEvent", FarmUI.OnItemData)
+FarmUI.itemInfo = itemInfo -- for the tests
 
 FarmUI.TextSize = textSize
 
