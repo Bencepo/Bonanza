@@ -311,11 +311,36 @@ function Rested.Rows(t, showMaxed, sortKey, desc)
   return rows
 end
 
+-- The two bars of a row (Ben, Dec 25): the XP gathered in the level (share of the level) and the
+-- rested XP now (share of its cap, so a full bar is a full cap), with their texts in percent of a
+-- level ("XP 42%", "Rested 87%"). nil for max level or a record without a level's XP.
+function Rested.Bars(rec, rested, cap)
+  local xpMax = tonumber(rec and rec.xpMax) or 0
+  if rec == nil or rec.maxed or xpMax <= 0 then return nil end
+  local xp = max(0, min(xpMax, tonumber(rec.xp) or 0))
+  rested = max(0, tonumber(rested) or 0)
+  cap = tonumber(cap) or 0
+  local b = {
+    xp = xp / xpMax,
+    rested = cap > 0 and min(1, rested / cap) or 0,
+    xpPct = floor(xp / xpMax * 100),
+    restedPct = floor(rested / xpMax * 100),
+  }
+  b.xpText, b.xpShort = ("XP %d%%"):format(b.xpPct), ("%d%%"):format(b.xpPct)
+  b.restedText, b.restedShort = ("Rested %d%%"):format(b.restedPct), ("%d%%"):format(b.restedPct)
+  return b
+end
+
+-- The game's XP bar colours (MainMenuExpBar): purple when not rested, blue for rested XP.
+Rested.XP_COLOR = { 0.58, 0.0, 0.55 }
+Rested.RESTED_COLOR = { 0.0, 0.39, 0.88 }
+
 ---------------------------------------------------------------------------
 -- The window
 ---------------------------------------------------------------------------
 local THEME = { accent = { 0.498, 0.749, 0.247, 1 } }
-local W, ROW_H, TOP, MAX_ROWS = 340, 34, -46, 30
+local W, ROW_H, TOP, MAX_ROWS = 420, 36, -46, 30
+local BAR_H, BAR_GAP, BAR_X, BAR_FONT = 12, 6, 34, 10 -- the two bars side by side under the name
 local HEAD_H = 16 -- the column header row above the list
 local SORT_ARROW = "Interface\\Buttons\\UI-SortArrow"
 local win ---@type any
@@ -343,10 +368,12 @@ local function rowTip(self)
   GameTooltip:AddLine(("%s - %s"):format(rec.name or "?", rec.realm or ""), classColor(rec.class))
   GameTooltip:AddDoubleLine("Level", tostring(rec.level or "?"), 0.8, 0.8, 0.8, 1, 1, 1)
   if (rec.xpMax or 0) > 0 then
-    GameTooltip:AddDoubleLine("XP", ("%s / %s"):format(thousands(rec.xp), thousands(rec.xpMax)), 0.8, 0.8, 0.8, 1, 1, 1)
+    local bars = Rested.Bars(rec, r.rested, r.cap)
+    GameTooltip:AddDoubleLine("XP", ("%s / %s (%d%%)"):format(thousands(rec.xp), thousands(rec.xpMax),
+      bars and bars.xpPct or 0), 0.8, 0.8, 0.8, 1, 1, 1)
     GameTooltip:AddDoubleLine("Rested at logout", thousands(rec.rested), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Rested now (estimate)", ("%s / %s (%d%%)"):format(thousands(r.rested), thousands(r.cap),
-      floor(r.share * 100 + 0.5)), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Rested now (estimate)", ("%s / %s (%d%% of a level)"):format(thousands(r.rested),
+      thousands(r.cap), bars and bars.restedPct or 0), 0.8, 0.8, 0.8, 1, 1, 1)
     GameTooltip:AddDoubleLine("Full", r.left > 0 and ("in " .. Rested.Duration(r.left)) or "Yes", 0.8, 0.8, 0.8, 1, 1, 1)
   end
   GameTooltip:AddDoubleLine(r.current and "Updated" or "Logged out",
@@ -402,15 +429,33 @@ local function getRow(i)
   r.full = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   r.full:SetPoint("TOPRIGHT", r.rest, "TOPLEFT", -4, -3)
   r.full:SetJustifyH("RIGHT")
+  -- max level / no XP data: the empty well as before
   r.barBg = r:CreateTexture(nil, "BORDER")
-  r.barBg:SetPoint("BOTTOMLEFT", 34, 6)
+  r.barBg:SetPoint("BOTTOMLEFT", BAR_X, 6)
   r.barBg:SetPoint("BOTTOMRIGHT", -2, 6)
   r.barBg:SetHeight(6)
   r.barBg:SetColorTexture(T.well[1], T.well[2], T.well[3], 1)
-  r.bar = r:CreateTexture(nil, "ARTWORK")
-  r.bar:SetPoint("TOPLEFT", r.barBg, "TOPLEFT")
-  r.bar:SetPoint("BOTTOMLEFT", r.barBg, "BOTTOMLEFT")
-  r.bar:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
+  -- XP (left) and rested (right): a well, the fill in the game's colour, the text on top
+  local function bar(anchor, x, color)
+    local b = CreateFrame("Frame", nil, r)
+    b:SetHeight(BAR_H)
+    b:SetPoint(anchor, x, 3)
+    b.bg = b:CreateTexture(nil, "BORDER")
+    b.bg:SetAllPoints()
+    b.bg:SetColorTexture(T.well[1], T.well[2], T.well[3], 1)
+    b.fill = b:CreateTexture(nil, "ARTWORK")
+    b.fill:SetPoint("TOPLEFT")
+    b.fill:SetPoint("BOTTOMLEFT")
+    b.fill:SetColorTexture(color[1], color[2], color[3], 1)
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local font = b.text:GetFont()
+    if font then b.text:SetFont(font, BAR_FONT, "OUTLINE") end
+    b.text:SetPoint("CENTER", 0, 0)
+    b.text:SetWordWrap(false)
+    return b
+  end
+  r.xpBar = bar("BOTTOMLEFT", BAR_X, Rested.XP_COLOR)
+  r.restBar = bar("BOTTOMRIGHT", -2, Rested.RESTED_COLOR)
   r:SetScript("OnEnter", function(self) self.hl:Show() rowTip(self) end)
   r:SetScript("OnLeave", function(self) self.hl:Hide() GameTooltip:Hide() end)
   r:SetScript("OnClick", function(self)
@@ -531,9 +576,22 @@ function Rested.Refresh()
     r.rest:SetShown(rec.resting and not d.current or (d.current and Rested.RestingNow()) or false)
     -- the name gets the room the right side leaves; never under the "full in" text
     r.name:SetWidth(max(40, listW - 34 - r.full:GetStringWidth() - 30))
-    local bw = max(1, listW - 36)
-    r.bar:SetWidth(max(0.01, bw * d.share))
-    r.bar:SetShown(d.share > 0)
+    local b = Rested.Bars(rec, d.rested, d.cap)
+    r.barBg:SetShown(not b)
+    r.xpBar:SetShown(b and true or false)
+    r.restBar:SetShown(b and true or false)
+    if b then
+      local half = max(1, floor((listW - BAR_X - 2 - BAR_GAP) / 2))
+      for _, part in ipairs({ { r.xpBar, b.xp, b.xpText, b.xpShort }, { r.restBar, b.rested, b.restedText, b.restedShort } }) do
+        local f = part[1]
+        f:SetWidth(half)
+        f.fill:SetWidth(max(0.01, half * part[2]))
+        f.fill:SetShown(part[2] > 0)
+        -- never cut: the number alone when the label does not fit
+        f.text:SetText(part[3])
+        if (tonumber(f.text:GetStringWidth()) or 0) > half - 6 then f.text:SetText(part[4]) end
+      end
+    end
     r:Show()
   end
   for i = n + 1, #rows do rows[i]:Hide() end
