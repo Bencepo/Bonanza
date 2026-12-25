@@ -2873,22 +2873,27 @@ local function showOptions()
     bugUrl = BUG_URL, tabs = true, site = "https://bencepo.github.io/leveltrail/" })
   local L, R = 16, 290
   -- tabs (BencepoUI 33), in this order; the sections below pick theirs with win:Tab(key)
-  for _, tb in ipairs({ { "bar", "Bar", "hourglass" }, { "farm", "Farming", "map" }, { "general", "General", "gear" },
-    { "look", "Look", "palette" } }) do
+  -- menu audit (Dec 25): the General tab went (Minimap button on Look, Session recap on Bar);
+  -- a saved tab of the old layout opens its new place
+  if db.uiTab == "general" then db.uiTab = "look" end
+  for _, tb in ipairs({ { "bar", "Bar", "hourglass" }, { "farm", "Farming", "map" }, { "look", "Look", "palette" } }) do
     win:Tab(tb[1], tb[2], tb[3])
   end
-  -- the Bar tab in two pages (BencepoUI 34, Ben's design A: a small switch inside the tab, each page fits)
-  local barPages = win:Tab("bar"):SubTabs({ { "bar", "Bar", "hourglass" }, { "parts", "Parts", "list" } })
+  -- the Bar tab in two pages (BencepoUI 34, Ben's design A: a small switch inside the tab, each page fits);
+  -- the page key "bar" stays for the saved page, its label is Layout (menu audit)
+  local barPages = win:Tab("bar"):SubTabs({ { "bar", "Layout", "hourglass" }, { "parts", "Parts", "list" } })
 
   -- always visible: the windows Bonanza opens
   local top = barPages.bar:Banner(84)
-  top:Tiles(0, 0, 516, 3, {
+  top:Tiles(0, 0, 516, 4, {
     { "export", "Export", function() SlashCmdList["BONANZA"]("") end,
       "Opens the export for the web viewer at bencepo.github.io/leveltrail." },
     { "map", "Spots", function() ns.FarmUI.ToggleSpots() end,
       "Farm spots for your level: respawn, gold and XP per hour. Also /bz spots." },
     { "bag", "Loot", function() ns.FarmUI.ToggleLoot() end,
       "The loot and the mobs of this farming session. Also /bz loot." },
+    { "hourglass", "Rested", function() ns.Rested.Toggle() end,
+      "Rested XP of all your characters and when each is full. Also /bz rested." },
   }, 54)
   top:Text(2, -64, "Open this window with /trail menu or /bz menu.", 500)
 
@@ -2978,19 +2983,16 @@ local function showOptions()
   end, "The default parts, order and sizes.")
   resetLines:SetPoint("TOPLEFT", L, -20 - #HUD_LINES * 24 - 2)
 
-  win:Tab("general")
-  local general = win:Section("general", "General", 32, "gear")
-  general:Check(L, -8, "Minimap button", "Show the Bonanza button at the minimap. The addon menu next to the minimap has it either way.",
-    function() return minimapShown() end, function(v) setMinimapShown(v) end)
-  general:Check(R, -8, "Session recap in chat", "When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant.",
+  local session = barPages.bar:Section("session", "Session", 32, "clock")
+  session:Check(L, -8, "Session recap in chat", "When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant.",
     recap.on, function(v) BonanzaSettings.recap = v end)
 
-  -- farming (was the Options tab of the farm window)
+  -- farming (was the Options tab of the farm window); the small card on its own page (menu audit)
   local FarmUI, Farm = ns.FarmUI, ns.Farm
+  local farmPages = win:Tab("farm"):SubTabs({ { "farm", "Farming", "map" }, { "card", "Card", "target" } })
   if Farm and ns.Share then
     local Share = ns.Share
-    win:Tab("farm")
-    local farm = win:Section("farm", "Farming", 186, "map")
+    local farm = farmPages.farm:Section("farm", "Farming", 186, "map")
     farm:Check(L, -8, "Share spots", "Sends what Bonanza measured at your spots (respawn, gold and XP per hour, "
       .. "levels, position) over a hidden addon channel and receives other Bonanza players' spots. Nothing about "
       .. "your gold, items or character.", function() return Share.Enabled() end, function(v) Share.Set(v) end)
@@ -3024,8 +3026,7 @@ local function showOptions()
   if FarmUI and Farm and FarmUI.ApplyCardLook then
     local function on(key) return function() return Farm.Setting(key, true) ~= false end end
     local function set(key) return function(v) Farm.SetSetting(key, v and true or false) FarmUI.ApplyCardLook() end end
-    win:Tab("farm")
-    local card = win:Section("card", "Small card", 186, "target")
+    local card = farmPages.card:Section("card", "Small card", 186, "target")
     card:Dropdown(L, -6, "Shape", 200, { { "round", "Radar, round" }, { "square", "Radar, square" }, { "simple", "Simple" } },
       function() return Farm.Setting("cardShape", "round") end,
       function(v) Farm.SetSetting("cardShape", v) if FarmUI.useShape then FarmUI.useShape(v) end end,
@@ -3058,7 +3059,7 @@ local function showOptions()
 
   local function style() return db.style or "logo" end
   win:Tab("look")
-  local appearance = win:Section("style", "Appearance", 56, "palette")
+  local appearance = win:Section("style", "Window", 56, "palette")
   appearance:Dropdown(L, -6, "Style", 200, UI:StyleChoices(true), style, function(v)
     if v == style() then return end
     db.style = v
@@ -3066,6 +3067,10 @@ local function showOptions()
   end, "Colours of Bonanza's windows and bar. Blizzard keeps the game's look for the bar. Applies after reloading the interface.")
   appearance:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
   appearance:WindowLook(UI:Look(db))
+  -- the minimap switch sits here in every Bencepo addon (menu audit, Dec 25)
+  local general = win:Section("general", "General", 32, "gear")
+  general:Check(L, -8, "Minimap button", "Show the Bonanza button at the minimap. The addon menu next to the minimap has it either way.",
+    function() return minimapShown() end, function(v) setMinimapShown(v) end)
   win:Footer()
   optionsWin = win
   win:Show()
