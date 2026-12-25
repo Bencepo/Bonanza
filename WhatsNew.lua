@@ -83,6 +83,7 @@ ns.WhatsNew = {
 	{ 1, "Settings: the options of a section are centred from top to bottom; with one column also from left to right." },
 	{ 1, "Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed)." },
 	{ "h", "Fixes" },
+	{ 1, "Fix: short stutters while crafting (SpikeSpotter, 6-21 ms a second after each craft): Bonanza read every recipe of the profession again after each craft. It now reads them when the profession window opens, when you switch professions, when the number of recipes changes or when you learn a recipe. The Loot window no longer redraws for item data other addons ask for, only for the items it waits for." },
 	{ 1, "Rested: characters that logged out in an inn or a capital city were counted as out in the world (a quarter of the rate). At logout the game has already taken the character out of the world, so the resting state is now the last one seen while playing (kept up to date on every rest and zone change), and a capital city counts as resting too. The last good XP values keep their time, so a zero read at login or logout no longer shortens the estimate." },
 	{ 1, "Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook)." },
 	{ 1, "Fix: respawns and kills from nameplates stopped in combat with a Lua error (Forever hides the creature type there); hidden values are no longer compared." },
@@ -91,4 +92,4 @@ ns.WhatsNew = {
 	{ 1, "Simplify pass: the text size slider (Settings > Farming and the \"Aa\" slider) redraws the Spots and Loot windows once instead of twice, and so does switching spot sharing; leftovers of the old farm window's Edit Mode snapping are gone. No other visible change." },
 	{ 1, "Shared settings window (BencepoUI 20): simpler and faster code, no visible change." },
 }
-ns.WhatsNewSum = "1b394783"
+ns.WhatsNewSum = "860dd80f"

@@ -813,6 +813,7 @@ local function scanRecipes()
   local s = store()
   s.recipes = s.recipes or {}
   s.recipes[profName] = { date = date("%Y-%m-%d %H:%M"), known = known, unknown = unknown }
+  return true
 end
 
 ---------------------------------------------------------------- quests
@@ -1438,7 +1439,7 @@ local EVENTS = { "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "PLAY
   "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "UPDATE_FACTION",
   "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "CHARACTER_POINTS_CHANGED",
   "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
-  "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "PLAYER_DEAD",
+  "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "NEW_RECIPE_LEARNED", "PLAYER_DEAD",
   "CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_SYSTEM", "MERCHANT_SHOW", "MERCHANT_CLOSED",
   "CHAT_MSG_LOOT", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "PLAYER_ALIVE", "PLAYER_UNGHOST",
   "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_CAMPING", "PLAYER_QUITING" }
@@ -1464,6 +1465,33 @@ local function soon(fn)
     end)
   else
     pcall(fn)
+  end
+end
+
+-- Crafting fires TRADE_SKILL_LIST_UPDATE after every craft, and reading every recipe each time cost
+-- 6-21 ms a second after each craft (SpikeSpotter, Dec 25). The list only changes when the window
+-- opens, the profession or the number of recipes changes, or a recipe is learned: the same list
+-- (profession and count) is read again only after 10 minutes.
+local recipesSoon
+do
+  local RESCAN_AFTER = 600
+  local force, lastSig, lastAt = false, nil, nil
+  local function sig()
+    local T = C_TradeSkillUI
+    local ids = T and T.GetAllRecipeIDs and try(T.GetAllRecipeIDs)
+    if type(ids) ~= "table" then return nil end
+    local info = T.GetBaseProfessionInfo and try(T.GetBaseProfessionInfo)
+    local prof = type(info) == "table" and (info.parentProfessionName or info.professionName) or ""
+    return tostring(prof) .. "#" .. #ids
+  end
+  local function run()
+    local s, t = sig(), GetTime()
+    if not force and s and s == lastSig and lastAt and t - lastAt < RESCAN_AFTER then return end
+    if scanRecipes() then force, lastSig, lastAt = false, s, t end
+  end
+  recipesSoon = function(forced)
+    if forced then force = true end
+    soon(run)
   end
 end
 
@@ -1705,8 +1733,8 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     pcall(eventFrame.UnregisterEvent, eventFrame, "PLAYERBANKSLOTS_CHANGED")
   elseif event == "PLAYERBANKSLOTS_CHANGED" then
     if bankOpen then soon(scanBank) end
-  elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" then
-    soon(scanRecipes)
+  elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" or event == "NEW_RECIPE_LEARNED" then
+    recipesSoon(event ~= "TRADE_SKILL_LIST_UPDATE")
   elseif event == "BAG_UPDATE_DELAYED" then
     dirty.bags = true
     scheduleSnapshot()
@@ -3389,5 +3417,5 @@ ns.test = {
   migrate = migrate, bankBagIDs = bankBagIDs, store = store, lootQueue = lootQueue, lootReceived = lootReceived,
   lineOrder = lineOrder, moveLine = moveLine, lineSize = lineSize, hudSettings = hudSettings,
   reputation = reputation, talentCount = talentCount, goldDay = goldDay, snapshot = snapshot, dirty = dirty,
-  recap = recap,
+  recap = recap, recipesSoon = recipesSoon, scanRecipes = scanRecipes,
 }
