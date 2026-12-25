@@ -17,6 +17,11 @@ describe("Bonanza rested XP of alts", function()
 			e.IsResting = function() return e.resting or false end
 			e.UnitClass = function() return "Warrior", "WARRIOR" end
 			e.GetMaxPlayerLevel = function() return 60 end
+			e.IsPlayerSpell = function(id) return e.knownSpells and e.knownSpells[id] or false end
+			e.C_UnitAuras = { GetPlayerAuraBySpellID = function(id)
+				return e.auraPoints and id == 1225478 and { spellId = id, points = { e.auraPoints } } or nil
+			end }
+			e.C_Spell = { GetSpellDescription = function(id) return e.spellDesc and e.spellDesc[id] or "" end }
 		end)
 		Rested = ns.Rested
 		Rested.setNow(function() return env.now end)
@@ -78,5 +83,72 @@ describe("Bonanza rested XP of alts", function()
 		assert.equal(2, #rows)
 		assert.equal("B-R", rows[1].key)
 		assert.equal(3, #Rested.Rows(env.now, true))
+	end)
+
+	describe("Well Rested (Legacy talent)", function()
+		it("adds 4% per rank to the rate and the cap", function()
+			local rec = { xpMax = 10000, rested = 0, resting = true, time = env.now - 8 * H }
+			local rested, cap = Rested.Estimate(rec, env.now, 5)
+			assert.equal(600, rested) -- 5% * 1.2
+			assert.equal(18000, cap)   -- 1.5 levels * 1.2 = 1.8 levels
+			rested, cap = Rested.Estimate(rec, env.now, 2)
+			assert.equal(540, rested)
+			assert.equal(16200, cap)
+			rested = Rested.Estimate({ xpMax = 10000, rested = 0, time = env.now - 8 * H }, env.now, 5)
+			assert.equal(150, rested) -- a quarter out in the world
+		end)
+
+		it("stops at the raised cap", function()
+			local rested, cap, left = Rested.Estimate({ xpMax = 10000, rested = 17000, resting = true,
+				time = env.now - 100 * H }, env.now, 5)
+			assert.equal(18000, cap)
+			assert.equal(18000, rested)
+			assert.equal(0, left)
+		end)
+
+		it("uses the rank set by the player when the game does not tell", function()
+			local rec = { xpMax = 10000, rested = 0, resting = true, time = env.now - 8 * H }
+			assert.equal(0, (Rested.Rank(rec)))
+			Rested.db().settings.wellRested = 3
+			local rank, src = Rested.Rank(rec)
+			assert.equal(3, rank)
+			assert.equal("manual", src)
+			assert.equal(560, (Rested.Estimate(rec, env.now)))
+		end)
+
+		it("prefers the character's rank from the game over the setting", function()
+			Rested.db().settings.wellRested = 1
+			local rank, src = Rested.Rank({ wellRested = 4 })
+			assert.equal(4, rank)
+			assert.equal("game", src)
+			assert.equal(5, (Rested.Rank({ wellRested = 9 })))
+		end)
+
+		it("reads the rank from the hidden aura, else the description, only when the spell is known", function()
+			assert.is_nil(Rested.GameRank())
+			env.auraPoints = 12
+			assert.is_nil(Rested.GameRank()) -- not known: nothing read
+			env.knownSpells = { [1225478] = true }
+			assert.equal(3, Rested.GameRank())
+			env.auraPoints = nil
+			env.spellDesc = { [1225478] = "Your rested experience accumulates 8% faster and your rested experience cap is increased by 8%." }
+			assert.equal(2, Rested.GameRank())
+			env.spellDesc = nil
+			assert.is_nil(Rested.GameRank())
+		end)
+
+		it("records the rank with the character and seeds the setting once", function()
+			env.xp, env.xpMax, env.exhaustion = 100, 10000, 0
+			env.knownSpells = { [1225478] = true }
+			env.auraPoints = 20
+			local rec = Rested.Record()
+			assert.equal(5, rec.wellRested)
+			assert.equal(5, Rested.db().settings.wellRested)
+			Rested.db().settings.wellRested = 2
+			env.auraPoints = nil
+			rec = Rested.Record()
+			assert.equal(5, rec.wellRested) -- kept when the game says nothing this time
+			assert.equal(2, Rested.db().settings.wellRested)
+		end)
 	end)
 end)

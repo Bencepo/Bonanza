@@ -20,15 +20,58 @@ local RATE_AWAY = RATE_RESTING / 4
 local CAP = 1.5 -- levels
 Rested.RATE_RESTING, Rested.RATE_AWAY, Rested.CAP = RATE_RESTING, RATE_AWAY, CAP
 
+-- WoW Forever's Legacy talent Well Rested (Adventure tree, 5 ranks): "Your rested experience
+-- accumulates 4/8/12/16/20% faster, and your rested experience cap is increased by 4/8/12/16/20%."
+-- Wowhead Forever spell=1225478 (passive, Mod Rest Gain %, 4 per rank) and Icy Veins' Legacy guide.
+-- The only Legacy talent that changes rested XP (Wowhead news=383067). At 5/5: 1.8 levels.
+Rested.WELL_RESTED = { spell = 1225478, ranks = 5, per = 0.04 }
+local WR = Rested.WELL_RESTED
+
 local now = function() return (GetServerTime and GetServerTime()) or time() end
 function Rested.setNow(fn) now = fn end -- tests
 
+local function secret(v) return issecretvalue ~= nil and issecretvalue(v) == true end
+-- an older (Classic) API by name, so the annotations do not mark it deprecated
+local function legacyFn(name) return _G[name] end
+
+-- Well Rested's rank from the game, or nil when it does not tell: the hidden passive aura's value
+-- (4 per rank), else the number in its description. Only when the spell is known to the character.
+function Rested.GameRank()
+  local ok, rank = pcall(function()
+    local known = legacyFn("IsPlayerSpell")
+    if not (known and known(WR.spell) == true) then return nil end
+    local pct
+    local A = C_UnitAuras
+    local aura = A and A.GetPlayerAuraBySpellID and A.GetPlayerAuraBySpellID(WR.spell)
+    local p = type(aura) == "table" and type(aura.points) == "table" and aura.points[1]
+    if type(p) == "number" and not secret(p) and p > 0 then pct = p end
+    if not pct then
+      local desc = C_Spell and C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(WR.spell)
+      if type(desc) == "string" and not secret(desc) then pct = tonumber(desc:match("(%d+)%% faster")) end
+    end
+    if not pct then return nil end
+    return max(1, min(WR.ranks, floor(pct / (WR.per * 100) + 0.5)))
+  end)
+  return ok and rank or nil
+end
+
+-- The Well Rested rank for a record: what the game told for that character ("game"), else the rank
+-- the player set in the window ("manual", account-wide; 0 by default).
+function Rested.Rank(rec)
+  local r = rec and tonumber(rec.wellRested)
+  if r then return max(0, min(WR.ranks, r)), "game" end
+  local s = type(BonanzaRested) == "table" and type(BonanzaRested.settings) == "table" and BonanzaRested.settings
+  return max(0, min(WR.ranks, tonumber(s and s.wellRested) or 0)), "manual"
+end
+
 -- Estimate for a saved record at time t: rested XP now, the cap, seconds until full (0 = full).
-function Rested.Estimate(rec, t)
+-- rank: Well Rested's rank (default Rested.Rank(rec)); each rank adds 4% to the rate and the cap.
+function Rested.Estimate(rec, t, rank)
   local xpMax = tonumber(rec.xpMax) or 0
   if xpMax <= 0 then return 0, 0, 0 end
-  local cap = floor(xpMax * CAP)
-  local rate = xpMax * (rec.resting and RATE_RESTING or RATE_AWAY)
+  local bonus = 1 + (rank or Rested.Rank(rec)) * WR.per
+  local cap = floor(xpMax * CAP * bonus)
+  local rate = xpMax * (rec.resting and RATE_RESTING or RATE_AWAY) * bonus
   local elapsed = max(0, (t or now()) - (tonumber(rec.time) or 0))
   local rested = min(cap, (tonumber(rec.rested) or 0) + rate * elapsed)
   local left = cap - rested
@@ -83,6 +126,14 @@ function Rested.Record()
     rec.level, rec.xp, rec.xpMax, rec.rested = level, xp, xpMax, exhaustion or 0
   end
   rec.resting = IsResting() and true or nil
+  -- Well Rested as the game tells it for this character; kept when it says nothing this time
+  local rank = Rested.GameRank()
+  if rank then
+    rec.wellRested = rank
+    -- the Legacy system is account-wide: the first rank read is the default for the others
+    local st = db().settings
+    if st.wellRested == nil then st.wellRested = rank end
+  end
   rec.time = now()
   return rec
 end
@@ -143,8 +194,15 @@ local function rowTip(self)
   end
   GameTooltip:AddDoubleLine(r.current and "Updated" or "Logged out",
     tostring(date("%d %b %H:%M", rec.time or 0)), 0.8, 0.8, 0.8, 1, 1, 1)
-  GameTooltip:AddLine(rec.resting and "In an inn or a city: 5% of a level per 8 hours."
-    or "Out in the world: a quarter of the inn rate.", 0.6, 0.6, 0.6, true)
+  local rank, src = Rested.Rank(rec)
+  local bonus = 1 + rank * WR.per
+  GameTooltip:AddDoubleLine("Well Rested", ("%d/%d (%s)"):format(rank, WR.ranks,
+    src == "game" and "read from the game" or "set by you"), 0.8, 0.8, 0.8, 1, 1, 1)
+  local per8 = 5 * bonus
+  local fmt = function(v) return (("%.2f"):format(v):gsub("%.?0+$", "")) end
+  GameTooltip:AddLine(rec.resting and ("In an inn or a city: %s%% of a level per 8 hours, up to %s levels."):format(fmt(per8),
+    fmt(CAP * bonus)) or ("Out in the world: %s%% of a level per 8 hours (a quarter of the inn rate), up to %s levels."):format(
+    fmt(per8 / 4), fmt(CAP * bonus)), 0.6, 0.6, 0.6, true)
   if not r.current then GameTooltip:AddLine("Right-click: forget this character", 0.6, 0.6, 0.6) end
   GameTooltip:Show()
 end
@@ -239,6 +297,7 @@ function Rested.Refresh()
   end
   for i = n + 1, #rows do rows[i]:Hide() end
   win.empty:SetShown(n == 0)
+  if win.wr then win.wr:SetText(("%d/%d"):format(Rested.Rank(nil), WR.ranks)) end
   local h = max(1, n) * ROW_H
   win.list:SetHeight(h)
   win:SetHeight(-TOP + h + 44)
@@ -276,6 +335,21 @@ local function build()
     db().settings.showMaxed = self:GetChecked() and true or nil
     Rested.Refresh()
   end)
+  -- Well Rested (Legacy talent) on the same line, right: the rank used for characters the game has
+  -- not told it for; a click sets the next rank
+  win.wr = win:Button("Well Rested", 40, function()
+    local s = db().settings
+    s.wellRested = ((tonumber(s.wellRested) or 0) + 1) % (WR.ranks + 1)
+    Rested.Refresh()
+  end, "Legacy talent (Adventure tree): rested XP builds up 4% faster and its cap is 4% higher per rank "
+    .. "(5/5: +20%, up to 1.8 levels). Used for the characters the game has not told it for (their tooltip "
+    .. "says \"set by you\"). Click: next rank.")
+  win.wr:SetWidth(40) -- created with the name for its tooltip title; shows the rank
+  win.wr:SetText(("%d/%d"):format(Rested.Rank(nil), WR.ranks))
+  win.wr:SetPoint("BOTTOMRIGHT", -12, 9)
+  win.wrLabel = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  win.wrLabel:SetPoint("RIGHT", win.wr, "LEFT", -6, 0)
+  win.wrLabel:SetText("Well Rested")
   win:HookScript("OnShow", function() Rested.Refresh() end)
   -- the estimates move: redraw once a minute while open
   local acc = 0
