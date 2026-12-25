@@ -2877,10 +2877,11 @@ local function showOptions()
     { "look", "Look", "palette" } }) do
     win:Tab(tb[1], tb[2], tb[3])
   end
-  win:Tab("bar")
+  -- the Bar tab in two pages (BencepoUI 34, Ben's design A: a small switch inside the tab, each page fits)
+  local barPages = win:Tab("bar"):SubTabs({ { "bar", "Bar", "hourglass" }, { "parts", "Parts", "list" } })
 
   -- always visible: the windows Bonanza opens
-  local top = win:Banner(84)
+  local top = barPages.bar:Banner(84)
   top:Tiles(0, 0, 516, 3, {
     { "export", "Export", function() SlashCmdList["BONANZA"]("") end,
       "Opens the export for the web viewer at bencepo.github.io/leveltrail." },
@@ -2893,7 +2894,7 @@ local function showOptions()
 
   -- collapsible sections, all closed at first
   local function pct(v) return v .. "%" end
-  local tracker = win:Section("tracker", "Bonanza bar", 204, "hourglass")
+  local tracker = barPages.bar:Section("tracker", "Bonanza bar", 204, "hourglass")
   tracker:Check(L, -8, "Show the bar", "The bar with your farm spot, gold and XP per hour, level and buttons. Saved per character. Also /bz.",
     function() local st = store().hud; return not (st and st.shown == false) end, function(v) hudShow(v) end)
   tracker:Check(L, -32, "Lock position", "The bar cannot be dragged, and clicks go through it to the game (its buttons still work).",
@@ -2918,7 +2919,7 @@ local function showOptions()
     "Opacity of the whole bar, text included. With the mouse over it, it is fully visible.", 150, pct)
 
   -- lines: on/off, order (arrows) and font size (- / +); the rows follow the chosen order
-  local lines = win:Section("lines", "Parts of the bar", 20 + #HUD_LINES * 24 + 30, "list")
+  local lines = barPages.parts:Section("lines", "Parts of the bar", 20 + #HUD_LINES * 24 + 30, "list")
   local sizeHead = lines:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   -- the controls sit at the right edge, so long line names keep their room
   local COL = 380
