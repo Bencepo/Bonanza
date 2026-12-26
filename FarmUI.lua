@@ -1292,11 +1292,11 @@ local function buildSpots()
   local function isTop() return cfg.spotsView == "top" end
   local sep = separator(spotsWin, TOP - 36)
   -- column heads
-  local COLS = { { "RESP.", 46 }, { "GOLD/H", 62 }, { "XP/H", 46 } }
+  local COLS = { { "RESP.", 46, "RIGHT" }, { "GOLD/H", 62, "CENTER" }, { "XP/H", 46, "CENTER" } }
   local heads = {}
   for i, c in ipairs(COLS) do
     local fs = spotsWin:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    fs:SetJustifyH("RIGHT")
+    fs:SetJustifyH(c[3])
     fs:SetWidth(c[2])
     fs:SetText(c[1])
     heads[i] = fs
@@ -1429,7 +1429,7 @@ local function buildSpots()
     r.cols = {}
     for c = 1, #COLS do
       local fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      fs:SetJustifyH("RIGHT")
+      fs:SetJustifyH(COLS[c][3])
       fs:SetWidth(COLS[c][2])
       r.cols[c] = fs
     end

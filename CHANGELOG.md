@@ -4,6 +4,7 @@
 
 - Rested: sorting by the Rested column follows the percentages shown.
 - Spots: the line under a spot's name (zone and levels) is no longer cut off.
+- Spots: gold and XP per hour and their column headers are centred.
 
 ## 2.0.0
 
