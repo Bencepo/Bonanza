@@ -100,8 +100,13 @@
 -- not fit, the window grows on both sides alike, so the logo and the name stay centred. The close
 -- button takes the same size as the buttons on the left. Measured again when the window is shown or
 -- changes its width (a long addon name, a wider tab bar).
+-- Minor 36 (fixes only): a popup of the queue opened again by its own button no longer blocks the
+-- queue; Cancel in the background and accent colour picker restores "none" instead of saving the
+-- style's colour; UI:SettingsApply fills existing tables in place (controls keep working after an
+-- import without a reload); a toast anchor moves to its saved place when the addon's table comes later
+-- than its first toast; the version is not shown twice under a window's name.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 35)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 36)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -1623,7 +1628,8 @@ function Window:WindowLook(look, atY, noOpacity)
 		return b or (k == "bg" and win.T.bg) or win.T.accent
 	end
 	-- the accent before the picker's first change: no reload prompt when it is back to that (Cancel)
-	local accentWas
+	local accentWas, accentNone
+	local bgWas -- the background colour before the picker's first change (false: none)
 	if not noOpacity then self:Slider(16, y, "Window opacity", 20, 100, 5,
 		function() return math.floor((tonumber(look.opacity) or 1) * 100 + 0.5) end,
 		function(v) look.opacity = (v < 100) and v / 100 or nil UI:SetLook(look) end,
@@ -1636,7 +1642,15 @@ function Window:WindowLook(look, atY, noOpacity)
 	else
 		self:Swatch(R, y - 6, "Background colour", "Colour of the addon's window background (not of this settings window). Applies at once.",
 			function() return look.bg or base("bg") end,
-			function(c) look.bg = c UI:SetLook(look) end)
+			function(c)
+				if bgWas == nil then bgWas = look.bg or false end
+				look.bg = c
+				UI:SetLook(look)
+			end,
+			function(ok)
+				if not ok and bgWas == false then look.bg = nil UI:SetLook(look) end -- Cancel: none again
+				bgWas = nil
+			end)
 	end
 	if not noOpacity then
 		self:Check(16, y - 46, "Background", "The window background and its frame line. Off: only the content shows.",
@@ -1647,12 +1661,13 @@ function Window:WindowLook(look, atY, noOpacity)
 		function(c)
 			if not accentWas then
 				local a = look.accent or base("accent")
-				accentWas = { a[1], a[2], a[3] }
+				accentWas, accentNone = { a[1], a[2], a[3] }, look.accent == nil
 			end
 			look.accent = c
 			UI:SetLook(look)
 		end,
-		function()
+		function(ok)
+			if not ok and accentWas and accentNone then look.accent = nil UI:SetLook(look) end
 			local was, now = accentWas, look.accent or base("accent")
 			accentWas = nil
 			if was and toHex(was[1], was[2], was[3]) ~= toHex(now[1], now[2], now[3]) then UI:AskReload(win.T) end
@@ -1866,7 +1881,14 @@ function UI:ToastAnchor(o)
 	if not addon then return nil end
 	local a = toast.anchors[addon]
 	if a then
-		if o.db then a.db, a.key = o.db, o.key end
+		if o.db then
+			a.db, a.key = o.db, o.key
+			local at = a.key and a.db[a.key]
+			if type(at) == "table" and tonumber(at[1]) and tonumber(at[2]) then
+				a:ClearAllPoints()
+				a:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", at[1], at[2])
+			end
+		end
 		if o.theme then a.theme = o.theme end
 		return a
 	end
@@ -3282,7 +3304,13 @@ do
 			local key = keyOf(k)
 			local v = data[key]
 			if v ~= nil and (dst[key] == nil or type(dst[key]) == type(v)) then
-				dst[key] = copy(v)
+				local new, old = copy(v), dst[key]
+				if type(new) == "table" and type(old) == "table" then
+					for ok in pairs(old) do old[ok] = nil end
+					for nk, nv in pairs(new) do old[nk] = nv end
+				else
+					dst[key] = new
+				end
 				n = n + 1
 			end
 		end
@@ -3394,7 +3422,7 @@ function Window:TabHeader(opts)
 	glow:SetDrawLayer("BACKGROUND", 2)
 	glow:SetPoint("CENTER", logo, "CENTER")
 	local v = versionOf(addon)
-	local line = (v and opts.subtitle) and (v .. " \194\183 " .. opts.subtitle) or v or opts.subtitle
+	local line = (v and opts.subtitle and opts.subtitle ~= v) and (v .. " \194\183 " .. opts.subtitle) or v or opts.subtitle
 	if line then
 		local sub = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		sub:SetPoint("TOP", self, "TOP", 0, -60)
@@ -4245,7 +4273,7 @@ function UI:ShowWhatsNew(addon, o)
 	f.sf:SetVerticalScroll(0)
 	f:SetHeight(-y + 8 + bodyH + 8 + 48)
 	f:Refresh()
-	f.qdone = o.done
+	f.qdone = o.done or f.qdone -- shown again by its button while the queue waits for it
 	f:Show()
 	f:Raise()
 	return f
@@ -4616,7 +4644,7 @@ function UI:ShowImport(addon, o)
 		for _, s in ipairs(ok and list or {}) do f.sources[#f.sources + 1] = { s[1], s[2] or s[1] } end
 		f.source = f.sources[1] and f.sources[1][1]
 	end
-	f.qdone = o.done
+	f.qdone = o.done or f.qdone -- shown again by its button while the queue waits for it
 	f:Show()
 	f:Raise()
 	f:Refresh()

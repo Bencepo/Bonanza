@@ -8,6 +8,7 @@ ns.WhatsNew = {
 	{ 1, "Top list: a result without a position no longer sets a map pin in the corner." },
 	{ 1, "Top list and spot sharing: capitals and rest areas no longer count (disenchanting in a city showed as gold per hour), and your own characters are no longer listed as other players." },
 	{ 1, "Loot window, Mobs: mobs killed in a dungeon show their name instead of a number." },
+	{ 1, "Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once." },
 	{ "h", "Version 2.0.1" },
 	{ 1, "Rested: sorting by the Rested column follows the percentages shown." },
 	{ 1, "Spots: the line under a spot's name (zone and levels) is no longer cut off." },
@@ -45,4 +46,4 @@ ns.WhatsNew = {
 	{ 1, "Rested: characters logged out in an inn or capital are counted as resting." },
 	{ 1, "XP from a quest reward that never arrived no longer swallows the XP of your next kills." },
 }
-ns.WhatsNewSum = "f6f5f12f"
+ns.WhatsNewSum = "0854286b"
