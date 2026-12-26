@@ -213,6 +213,30 @@ describe("Bonanza rested XP of alts", function()
 		end)
 	end)
 
+	it("sorts the Rested column by the percent of a level the bar shows", function()
+		local chars = Rested.db().chars
+		-- more XP rested does not mean more percent: a high level needs much more XP
+		local function add(n, xpMax, rested, maxed)
+			chars[n .. "-R"] = { name = n, level = 10, xp = 0, xpMax = xpMax, rested = rested, maxed = maxed, time = env.now }
+		end
+		add("a", 100000, 61000)
+		add("b", 1000, 680)
+		add("c", 50000, 21500)
+		add("d", 200000, 40000)
+		add("e", 1000, 20)
+		add("m", 0, 0, true)
+		local function pcts(desc)
+			local out = {}
+			for _, r in ipairs(Rested.Rows(env.now, true, "rested", desc)) do
+				local b = Rested.Bars(r.rec, r.rested, r.cap)
+				out[#out + 1] = b and tostring(b.restedPct) or "max"
+			end
+			return table.concat(out, ",")
+		end
+		assert.equal("68,61,43,20,2,max", pcts(true))
+		assert.equal("2,20,43,61,68,max", pcts(false))
+	end)
+
 	it("sorts the most rested first and hides max level unless asked", function()
 		local chars = Rested.db().chars
 		chars["A-R"] = { name = "A", level = 10, xpMax = 1000, rested = 100, time = env.now }

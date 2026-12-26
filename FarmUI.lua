@@ -1311,7 +1311,8 @@ local function buildSpots()
       list[i]:SetWidth(colW(i))
       list[i]:ClearAllPoints()
       if anchor then
-        list[i]:SetPoint("RIGHT", anchor, "RIGHT", x, 0)
+        -- on the first line, so the line under the name has the whole row
+        list[i]:SetPoint("TOPRIGHT", anchor, "TOPRIGHT", x, -4)
       else
         list[i]:SetPoint("TOPRIGHT", parent, "TOPRIGHT", x, y)
       end
@@ -1434,7 +1435,7 @@ local function buildSpots()
     end
     placeCols(r, r.cols, 0, r)
     r.name:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
-    r.sub:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
+    r.sub:SetPoint("TOPRIGHT", -12, -17)
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r:SetScript("OnClick", function(self, button)
       if not self.spot then return end
@@ -1462,6 +1463,16 @@ local function buildSpots()
     return r
   end
   local function visible() return max(1, floor((body:GetHeight() or 200) / spotRowH())) end
+  -- never cut: back to the row's text size, then smaller while the line is wider than its room
+  local function fit(fs, size)
+    sizeFont(fs, size)
+    local room = fs:GetWidth() or 0
+    if room <= 0 then return end
+    while size > 7 and ((fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth() or 0) > room do
+      size = size - 1
+      sizeFont(fs, size)
+    end
+  end
   function body:Draw()
     local n = visible()
     local here = select(1, Farm.CurrentSpot())
@@ -1482,7 +1493,7 @@ local function buildSpots()
         r.icon:SetSize(size - 2, size - 2)
         r.sub:ClearAllPoints()
         r.sub:SetPoint("TOPLEFT", 14, -(size + 6))
-        r.sub:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
+        r.sub:SetPoint("TOPRIGHT", -12, -(size + 6))
       end
       local s = self.data[i + self.offset]
       r.spot, r.top = s, isTop()
@@ -1543,6 +1554,10 @@ local function buildSpots()
         r:Show()
       else
         r:Hide()
+      end
+      if s then
+        fit(r.name, size)
+        fit(r.sub, size - 2)
       end
     end
     for i = n + 1, #self.rows do self.rows[i]:Hide() end

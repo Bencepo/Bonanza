@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.1
+
+- Rested: sorting by the Rested column follows the percentages shown.
+- Spots: the line under a spot's name (zone and levels) is no longer cut off.
+
 ## 2.0.0
 
 Bonanza 2.0: LevelTrail is now Bonanza, a leveling and farming companion. The Bonanza bar, Spots and Loot windows, measured respawns and hyperspawns, opt-in spot sharing with a leaderboard, rested XP of all your characters, and a new look.
