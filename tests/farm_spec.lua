@@ -299,7 +299,8 @@ describe("Bonanza farming", function()
 	it("treats your own characters as you and drops what they stored (sender with the second name)", function()
 		env.Ambiguate = function(n) return n end
 		Farm.SetSetting("share", true)
-		Farm.db().sessions["Alt-Family"] = {}
+		Farm.db().sessions["Alt-"] = {} -- GetRealmName is empty on Forever
+		env.BonanzaRested = { chars = { ["Alt-Family"] = {} } }
 		local msg = "1P " .. table.concat({ "137", "Beren's Peril", "a", "5", "", "", "i", "l", "", "", "1e", "Ghoul" }, ";")
 		Share.OnMessage(msg, "Alt Family")
 		Share.OnMessage(msg, "Alt-Family")

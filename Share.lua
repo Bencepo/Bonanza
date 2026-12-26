@@ -196,17 +196,27 @@ end
 
 -- Your own characters: the spots are saved for the account, so their messages repeat your own
 -- numbers. The sender comes with the second name ("Name Surname" or "Name-Surname"), UnitName
--- without it; the session keys are "Name-Surname" for each character.
+-- without it; the rested records (BonanzaRested.chars) have "Name-Surname" of each character.
 local function Plain(name) return type(name) == "string" and (name:gsub("%-", " ")) or nil end
-local function Me(sender)
-  local short, full = ShortName(sender), Plain(sender)
-  if short == (UnitName and UnitName("player")) then return true end
-  short = Plain(short)
-  for key in pairs(Farm.db().sessions or {}) do
-    local own = Plain(key)
-    if own == short or own == full then return true end
+local function OwnNames()
+  local own = {}
+  local rested = type(BonanzaRested) == "table" and BonanzaRested.chars
+  for _, list in ipairs({ type(rested) == "table" and rested or {}, Farm.db().sessions or {} }) do
+    for key in pairs(list) do
+      if type(key) == "string" and not key:find("%-$") then own[Plain(key)] = true end
+    end
   end
-  return false
+  if UnitFullName then
+    local name, second = UnitFullName("player")
+    if type(name) == "string" and type(second) == "string" and second ~= "" then own[name .. " " .. second] = true end
+  end
+  return own
+end
+local function Me(sender)
+  local short = ShortName(sender)
+  if short == (UnitName and UnitName("player")) then return true end
+  local own = OwnNames()
+  return own[Plain(short) or ""] or own[Plain(sender)] or false
 end
 
 -- Number of spots in BonanzaFarm.shared, counted once and then kept up to date.
@@ -410,8 +420,8 @@ function Share.Prune()
   local shared = Farm.db().shared
   -- entries of your own characters, stored as other players before 2.0.1
   local mine = {}
-  for key in pairs(Farm.db().sessions or {}) do
-    mine[Token(key)], mine[Token((key:gsub("%-", " ")))] = true, true
+  for name in pairs(OwnNames()) do
+    mine[Token(name)], mine[Token((name:gsub(" ", "-", 1)))] = true, true
   end
   for key, e in pairs(shared) do
     if type(e) ~= "table" or type(e.players) ~= "table" then
