@@ -104,7 +104,8 @@
 -- queue; Cancel in the background and accent colour picker restores "none" instead of saving the
 -- style's colour; UI:SettingsApply fills existing tables in place (controls keep working after an
 -- import without a reload); a toast anchor moves to its saved place when the addon's table comes later
--- than its first toast; the version is not shown twice under a window's name.
+-- than its first toast; the version is not shown twice under a window's name; auction house tab names
+-- are not cut at a small window scale.
 
 local UI = LibStub:NewLibrary("BencepoUI-1.0", 36)
 if not UI then return end
@@ -2277,7 +2278,10 @@ end
 -- The game moves a tab's text down on the selected tab and up on the others
 -- (PanelTemplates_SelectTab / DeselectTab): on our flat tabs it stays centred on every tab.
 local function centreTabText(tab)
-	if tab and tabSkinned[tab] and tab.Text then tab.Text:SetPoint("CENTER", tab, "CENTER", 0, 0) end
+	if not (tab and tabSkinned[tab] and tab.Text) then return end
+	tab.Text:SetPoint("CENTER", tab, "CENTER", 0, 0)
+	-- at a small window scale the game's width for the text can be a little short: "VendorFlo..."
+	if tab.Text.IsTruncated and tab.Text:IsTruncated() then tab.Text:SetWidth(0) end
 end
 -- back to the game's offsets (as in PanelTemplates_SelectTab / DeselectTab)
 local function gameTabText(tab)
