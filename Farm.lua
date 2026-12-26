@@ -177,6 +177,15 @@ function Farm.IsTown(s)
   return (s.rest or s.pvp or (s.map and CAPITALS[s.map]) or CAPITAL_NAMES[s.zone or ""]) and true or false
 end
 
+-- In a rest area or capital right now (battlegrounds not included): disenchanting and opened boxes
+-- there are no farming (Ben, Dec 27), so neither loot, coins nor time count for the session.
+function Farm.InTown()
+  local ok, resting = pcall(function() return IsResting and IsResting() end)
+  if ok and not isSecret(resting) and resting == true then return true end
+  local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  return type(map) == "number" and not isSecret(map) and map >= 1453 and map <= 1458
+end
+
 -- A creature's name from its ID. Names are secret in dungeons, so a kill there is kept without one;
 -- the game's tooltip data has it later. Asked once per second at most until it is there.
 local mobNames, mobAsked = {}, {}
@@ -312,6 +321,7 @@ function Farm.Tick()
   if t - lastActivity > IDLE_GAP then return end
   if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
   if UnitOnTaxi and UnitOnTaxi("player") then return end
+  if Farm.InTown() then return end
   local key = currentSpotKey()
   if s.running then
     s.active = (s.active or 0) + dt
@@ -527,6 +537,10 @@ local lootUntil = 0
 local recentSlots = {} -- itemID -> count counted from slots in the last seconds (for the chat check)
 
 local function addItem(id, count, how)
+  if Farm.InTown() then
+    log(false, "item %d x%d from %s, not counted in a town", id, count, how or "slot")
+    return
+  end
   autoStart()
   local s = session()
   log(false, "item %d x%d from %s, session %s", id, count, how or "slot", s.running and "running" or "stopped")
@@ -594,7 +608,7 @@ local function onMoney()
   local gained = m - lootMoney
   lootMoney = m
   if not lootOpen and clock() > lootUntil then return end
-  if gained <= 0 then return end
+  if gained <= 0 or Farm.InTown() then return end
   autoStart()
   local s = session()
   if s.running then s.copper = (s.copper or 0) + gained end
@@ -1008,6 +1022,6 @@ end
 ev:SetScript("OnEvent", onEvent)
 
 -- for the tests
-Farm.test = { onLootOpened = onLootOpened, onLootSlotCleared = onLootSlotCleared, onMoney = onMoney,
+Farm.test = { addItem = addItem, onLootOpened = onLootOpened, onLootSlotCleared = onLootSlotCleared, onMoney = onMoney,
   onLootClosed = onLootClosed, onLootChat = onLootChat, onXP = onXP, onPlateAdded = onPlateAdded, onPlateRemoved = onPlateRemoved,
   deaths = deaths, setNow = function(f) now = f end, onEvent = onEvent }

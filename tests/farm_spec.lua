@@ -325,6 +325,24 @@ describe("Bonanza farming", function()
 		assert.equal(0, #Share.Board("gph"))
 	end)
 
+	it("does not count what is disenchanted in a town, nor the time there", function()
+		Farm.StartSession()
+		env.IsResting = function() return true end
+		Farm.test.addItem(11176, 5)
+		Farm.activity()
+		Farm.Tick()
+		env.now = env.now + 1
+		Farm.Tick()
+		assert.is_nil(Farm.session().items[11176])
+		assert.equal(0, Farm.session().active)
+		env.IsResting = function() return false end
+		Farm.test.addItem(11176, 5)
+		env.now = env.now + 1
+		Farm.Tick()
+		assert.equal(5, Farm.session().items[11176])
+		assert.equal(1, Farm.session().active)
+	end)
+
 	it("names a mob whose name was secret from the game's tooltip data", function()
 		env.C_TooltipInfo = { GetHyperlink = function(l)
 			return l:find("-11318-", 1, true) and { lines = { { leftText = "Ragefire Trogg" } } } or nil

@@ -7,6 +7,7 @@ ns.WhatsNew = {
 	{ 1, "LevelTrail data: runs of a character Bonanza had already recorded are joined instead of skipped." },
 	{ 1, "Top list: a result without a position no longer sets a map pin in the corner." },
 	{ 1, "Top list and spot sharing: capitals and rest areas no longer count (disenchanting in a city showed as gold per hour), and your own characters are no longer listed as other players." },
+	{ 1, "Gold per hour: what you disenchant or open in a capital or rest area no longer counts for the session, and the time there does not either." },
 	{ 1, "Loot window, Mobs: mobs killed in a dungeon show their name instead of a number." },
 	{ 1, "Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once." },
 	{ "h", "Version 2.0.1" },
@@ -46,4 +47,4 @@ ns.WhatsNew = {
 	{ 1, "Rested: characters logged out in an inn or capital are counted as resting." },
 	{ 1, "XP from a quest reward that never arrived no longer swallows the XP of your next kills." },
 }
-ns.WhatsNewSum = "0854286b"
+ns.WhatsNewSum = "f5835a78"
