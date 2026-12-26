@@ -6,6 +6,8 @@
 - XP per hour: XP that was not loaded yet at login no longer counts the whole bar as gained.
 - LevelTrail data: runs of a character Bonanza had already recorded are joined instead of skipped.
 - Top list: a result without a position no longer sets a map pin in the corner.
+- Top list and spot sharing: capitals and rest areas no longer count (disenchanting in a city showed as gold per hour), and your own characters are no longer listed as other players.
+- Loot window, Mobs: mobs killed in a dungeon show their name instead of a number.
 
 ## 2.0.1
 

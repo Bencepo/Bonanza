@@ -105,7 +105,7 @@ end
 
 -- One spot as a message; nil when there is nothing worth sending.
 function Share.Encode(key, spot)
-  if type(spot) ~= "table" or not spot.map then return nil end
+  if type(spot) ~= "table" or not spot.map or Farm.IsTown(spot) then return nil end
   local respawn, n = Farm.Respawn(spot)
   local minutes = floor((spot.active or 0) / 60)
   if minutes < MIN_MINUTES and n < 3 then return nil end
@@ -194,8 +194,19 @@ local function ShortName(sender)
   return Ambiguate and Ambiguate(sender, "none") or sender:match("^[^%-]+")
 end
 
+-- Your own characters: the spots are saved for the account, so their messages repeat your own
+-- numbers. The sender comes with the second name ("Name Surname" or "Name-Surname"), UnitName
+-- without it; the session keys are "Name-Surname" for each character.
+local function Plain(name) return type(name) == "string" and (name:gsub("%-", " ")) or nil end
 local function Me(sender)
-  return ShortName(sender) == (UnitName and UnitName("player"))
+  local short, full = ShortName(sender), Plain(sender)
+  if short == (UnitName and UnitName("player")) then return true end
+  short = Plain(short)
+  for key in pairs(Farm.db().sessions or {}) do
+    local own = Plain(key)
+    if own == short or own == full then return true end
+  end
+  return false
 end
 
 -- Number of spots in BonanzaFarm.shared, counted once and then kept up to date.
@@ -327,7 +338,7 @@ function Share.Board(metric, level, range, limit, onlyKey)
   local cut = Today() - BOARD_DAYS
   if Enabled() then
     for key, e in pairs(d.shared) do
-      if type(e) == "table" and (not onlyKey or key == onlyKey) then
+      if type(e) == "table" and not Farm.IsTown(e) and (not onlyKey or key == onlyKey) then
         for _, it in ipairs(spotEntries(key, e, metric, cut)) do
           local p = it.p
           if fitsLevel(p.lo, p.hi, level, range or 3) then
@@ -340,7 +351,7 @@ function Share.Board(metric, level, range, limit, onlyKey)
     -- your own spots (never sent back to you by others)
     local tcut = time() - BOARD_DAYS * 86400
     for key, s in pairs(d.spots) do
-      if type(s) == "table" and (s.last or 0) > tcut and (not onlyKey or key == onlyKey)
+      if type(s) == "table" and (s.last or 0) > tcut and not Farm.IsTown(s) and (not onlyKey or key == onlyKey)
         and floor((s.active or 0) / 60) >= BOARD_MINUTES then
         local r = Farm.Rates(s)
         local lo, hi = Farm.SpotLevels(s)
@@ -397,12 +408,17 @@ function Share.Prune()
   sharedCount = nil
   local cut = Today() - KEEP_DAYS
   local shared = Farm.db().shared
+  -- entries of your own characters, stored as other players before 2.0.1
+  local mine = {}
+  for key in pairs(Farm.db().sessions or {}) do
+    mine[Token(key)], mine[Token((key:gsub("%-", " ")))] = true, true
+  end
   for key, e in pairs(shared) do
     if type(e) ~= "table" or type(e.players) ~= "table" then
       shared[key] = nil
     else
       for tok, p in pairs(e.players) do
-        if type(p) ~= "table" or (p.day or 0) <= cut then e.players[tok] = nil end
+        if type(p) ~= "table" or (p.day or 0) <= cut or mine[tok] then e.players[tok] = nil end
       end
       if not next(e.players) then shared[key] = nil end
     end

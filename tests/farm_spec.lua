@@ -296,6 +296,42 @@ describe("Bonanza farming", function()
 		assert.equal(18, sum.lo)
 	end)
 
+	it("treats your own characters as you and drops what they stored (sender with the second name)", function()
+		env.Ambiguate = function(n) return n end
+		Farm.SetSetting("share", true)
+		Farm.db().sessions["Alt-Family"] = {}
+		local msg = "1P " .. table.concat({ "137", "Beren's Peril", "a", "5", "", "", "i", "l", "", "", "1e", "Ghoul" }, ";")
+		Share.OnMessage(msg, "Alt Family")
+		Share.OnMessage(msg, "Alt-Family")
+		assert.is_nil(next(Farm.db().shared))
+		Share.OnMessage(msg, "Alt Other") -- the same first name, another player
+		assert.truthy(next(Farm.db().shared))
+		local e = Farm.db().shared["1411|Beren's Peril"]
+		e.players[Share.test.Token("Alt Family")] = { day = math.floor(env.now / 86400) }
+		Share.Prune()
+		assert.is_nil(e.players[Share.test.Token("Alt Family")])
+		assert.truthy(e.players[Share.test.Token("Alt Other")])
+	end)
+
+	it("neither shares nor ranks a city (disenchanting there is no farming)", function()
+		Farm.SetSetting("share", true)
+		local city = Farm.spotRec("1454|Valley of Strength")
+		city.map, city.active, city.copper, city.last = 1454, 7200, 5000000, env.now
+		assert.is_nil(Share.Encode("1454|Valley of Strength", city))
+		local day = math.floor(env.now / 86400)
+		Farm.db().shared["1454|Valley of Strength"] = { map = 1454, sub = "Valley of Strength",
+			players = { a = { day = day, mins = 60, gph = 100 } } }
+		assert.equal(0, #Share.Board("gph"))
+	end)
+
+	it("names a mob whose name was secret from the game's tooltip data", function()
+		env.C_TooltipInfo = { GetHyperlink = function(l)
+			return l:find("-11318-", 1, true) and { lines = { { leftText = "Ragefire Trogg" } } } or nil
+		end }
+		assert.equal("Ragefire Trogg", Farm.MobName(11318))
+		assert.is_nil(Farm.MobName(1))
+	end)
+
 	it("leaves a secret addon message alone, even its length", function()
 		env.Ambiguate = function(s) return s end
 		local msg = "1P " .. table.concat({ "137", "Beren's Peril", "a", "5", "", "", "i", "l", "", "", "1e", "Ghoul" }, ";")

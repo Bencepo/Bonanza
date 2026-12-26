@@ -165,6 +165,41 @@ local function whereAmI()
 end
 Farm.whereAmI = whereAmI
 
+-- capitals and battlegrounds (Alterac Valley, Warsong Gulch, Arathi Basin)
+local CAPITALS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true,
+  [1459] = true, [1460] = true, [1461] = true }
+local CAPITAL_NAMES = { Orgrimmar = true, ["Thunder Bluff"] = true, Undercity = true, ["Stormwind City"] = true,
+  Ironforge = true, Darnassus = true, ["Warsong Gulch"] = true, ["Arathi Basin"] = true, ["Alterac Valley"] = true }
+Farm.CAPITALS = CAPITALS
+-- A capital, a rest area or a battleground: what is gained there (disenchanting, bank mail, guards)
+-- is no farming, so it is no spot, is not shared and is not ranked.
+function Farm.IsTown(s)
+  return (s.rest or s.pvp or (s.map and CAPITALS[s.map]) or CAPITAL_NAMES[s.zone or ""]) and true or false
+end
+
+-- A creature's name from its ID. Names are secret in dungeons, so a kill there is kept without one;
+-- the game's tooltip data has it later. Asked once per second at most until it is there.
+local mobNames, mobAsked = {}, {}
+function Farm.MobName(id)
+  if mobNames[id] then return mobNames[id] end
+  for _, spot in pairs(db().spots) do
+    local m = type(spot) == "table" and type(spot.mobs) == "table" and spot.mobs[id]
+    if type(m) == "table" and type(m.name) == "string" then
+      mobNames[id] = m.name
+      return m.name
+    end
+  end
+  local t = now()
+  if mobAsked[id] == t or not (C_TooltipInfo and C_TooltipInfo.GetHyperlink) then return nil end
+  mobAsked[id] = t
+  local ok, data = pcall(C_TooltipInfo.GetHyperlink, ("unit:Creature-0-0-0-0-%d-0000000000"):format(id))
+  local line = ok and type(data) == "table" and type(data.lines) == "table" and data.lines[1]
+  local text = type(line) == "table" and line.leftText or nil
+  if text == nil or isSecret(text) or type(text) ~= "string" or text == "" then return nil end
+  mobNames[id] = text
+  return text
+end
+
 local function currentSpotKey()
   local t = GetTime and GetTime() or now()
   if spotCache and t - spotCacheAt < 2 then return spotCache end
