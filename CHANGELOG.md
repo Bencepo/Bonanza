@@ -5,6 +5,7 @@
 - Loot and Spots windows: the numbers update while the window is open.
 - XP per hour: XP that was not loaded yet at login no longer counts the whole bar as gained.
 - LevelTrail data: runs of a character Bonanza had already recorded are joined instead of skipped.
+- Top list: a result without a position no longer sets a map pin in the corner.
 
 ## 2.0.1
 

@@ -324,7 +324,8 @@ function FarmUI.TopRows(metric, level, all)
 end
 
 local function setWaypoint(s)
-  if not (s.map and s.x and s.y and C_Map and C_Map.SetUserWaypoint and UiMapPoint) then
+  -- x and y 0: a shared result without a position
+  if not (s.map and s.x and s.y and (s.x > 0 or s.y > 0) and C_Map and C_Map.SetUserWaypoint and UiMapPoint) then
     print("|cff7fbf3fBonanza:|r no map position known for " .. s.name .. ".")
     return
   end
