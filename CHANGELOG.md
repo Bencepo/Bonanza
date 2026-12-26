@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Loot and Spots windows: the numbers update while the window is open.
+
 ## 2.0.1
 
 - Rested: sorting by the Rested column follows the percentages shown.

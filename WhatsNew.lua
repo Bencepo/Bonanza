@@ -2,6 +2,8 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Loot and Spots windows: the numbers update while the window is open." },
+	{ "h", "Version 2.0.1" },
 	{ 1, "Rested: sorting by the Rested column follows the percentages shown." },
 	{ 1, "Spots: the line under a spot's name (zone and levels) is no longer cut off." },
 	{ 1, "Spots: gold and XP per hour and their column headers are centred." },
@@ -38,4 +40,4 @@ ns.WhatsNew = {
 	{ 1, "Rested: characters logged out in an inn or capital are counted as resting." },
 	{ 1, "XP from a quest reward that never arrived no longer swallows the XP of your next kills." },
 }
-ns.WhatsNewSum = "b874185f"
+ns.WhatsNewSum = "fd303326"

@@ -1600,6 +1600,14 @@ local function buildSpots()
   end
   addGrip(spotsWin, 330, 240, 560, 800, "spotsSize", function() body:Draw() end)
   sizeSlider(spotsWin)
+  -- new numbers while it is open; not under the mouse, so a row does not move away from a click
+  local age = 0
+  spotsWin:HookScript("OnUpdate", function(self, dt)
+    age = age + dt
+    if age < 5 or self:IsMouseOver() then return end
+    age = 0
+    pcall(refreshSpots)
+  end)
   spotsWin:HookScript("OnShow", function() cfg.spotsOpen = true refreshSpots() end)
   spotsWin:HookScript("OnHide", function() cfg.spotsOpen = nil end)
   spotsWin:Hide()
@@ -1661,6 +1669,14 @@ local function buildLoot()
   end
   addGrip(lootWin, 260, 200, 520, 800, "lootSize", function() list:Draw() end)
   sizeSlider(lootWin)
+  -- loot, coins and XP come in while it is open
+  local age = 0
+  lootWin:HookScript("OnUpdate", function(_, dt)
+    age = age + dt
+    if age < 1 then return end
+    age = 0
+    pcall(refreshLoot)
+  end)
   lootWin:HookScript("OnShow", function() cfg.lootOpen = true refreshLoot() end)
   lootWin:HookScript("OnHide", function() cfg.lootOpen = nil end)
   lootWin:Hide()
