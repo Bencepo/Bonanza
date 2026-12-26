@@ -79,6 +79,20 @@ describe("Bonanza farming", function()
 		assert.equal(300, Farm.session().copper)
 	end)
 
+	it("does not count the whole bar as gained when XP still read 0 at login", function()
+		local xp, xpMax = 0, 0
+		env.UnitXP = function() return xp end
+		env.UnitXPMax = function() return xpMax end
+		Farm.StartSession()
+		Farm.test.onXP() -- the values are not there yet
+		xp, xpMax = 4000, 7600
+		Farm.test.onXP()
+		assert.equal(0, Farm.session().xp)
+		xp = 4100
+		Farm.test.onXP()
+		assert.equal(100, Farm.session().xp)
+	end)
+
 	it("gives a kill's XP to its mob, whether the XP comes before or after the kill", function()
 		env.xp = 0
 		env.UnitXP = function() return env.xp end

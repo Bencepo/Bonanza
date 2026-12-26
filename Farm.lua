@@ -619,7 +619,8 @@ local function onXP()
   local xp, xpMax, lvl = UnitXP("player") or 0, UnitXPMax("player") or 0, UnitLevel("player") or 0
   if isSecret(xp) or isSecret(xpMax) then return end
   local gained = 0
-  if xpLast and levelLast then
+  -- a seed read while XP was still 0 (login) is no start value: the whole bar would count as gained
+  if xpLast and levelLast and (xpMaxLast or 0) > 0 then
     if lvl > levelLast then
       gained = max(0, (xpMaxLast or 0) - xpLast) + xp
     elseif lvl == levelLast and xp > xpLast then

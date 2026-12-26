@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Loot and Spots windows: the numbers update while the window is open.
+- XP per hour: XP that was not loaded yet at login no longer counts the whole bar as gained.
 
 ## 2.0.1
 

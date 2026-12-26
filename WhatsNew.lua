@@ -3,6 +3,7 @@
 local _, ns = ...
 ns.WhatsNew = {
 	{ 1, "Loot and Spots windows: the numbers update while the window is open." },
+	{ 1, "XP per hour: XP that was not loaded yet at login no longer counts the whole bar as gained." },
 	{ "h", "Version 2.0.1" },
 	{ 1, "Rested: sorting by the Rested column follows the percentages shown." },
 	{ 1, "Spots: the line under a spot's name (zone and levels) is no longer cut off." },
@@ -40,4 +41,4 @@ ns.WhatsNew = {
 	{ 1, "Rested: characters logged out in an inn or capital are counted as resting." },
 	{ 1, "XP from a quest reward that never arrived no longer swallows the XP of your next kills." },
 }
-ns.WhatsNewSum = "fd303326"
+ns.WhatsNewSum = "9df45341"
