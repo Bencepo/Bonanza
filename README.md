@@ -18,6 +18,8 @@
 - **Loot window.** Coins and items looted, sorted by value, with each item's share of the total in per cent. Value: auction price from Auctionator or VendorFloor, else vendor. Breaks do not count.
 - **Respawns and hyperspawns.** Bonanza measures how fast mobs come back at the spot you farm (enemy nameplates on). 45 seconds or less marks a hyperspawn.
 - **Spots window.** Grinding spots for your level: your own, other Bonanza players' (sharing is opt-in) and a starting list of 48 known spots, with gold, XP and kills per hour and the respawn. Towns, capitals, rest areas and battlegrounds are left out. Click for a map pin, right-click to hide a spot.
+- **Leaderboard.** This week's best gold and XP per hour at spots for your level. Your name shows only if you allow it.
+- **Rested XP.** All your characters with level, XP, rested XP and the time until full.
 - **Text size** of both windows with the small slider in the window itself.
 
 ## Your leveling run
@@ -33,7 +35,7 @@
 
 ## How to use
 
-- `/bz` (or `/bonanza`) shows or hides the bar. `/bz loot` and `/bz spots` open the windows.
+- `/bz` (or `/bonanza`) shows or hides the bar. `/bz loot`, `/bz spots` and `/bz rested` open the windows.
 - `/trail` (or `/lt`) opens the export, already selected: Ctrl+C, then paste it at the website.
 - Minimap button: left-click settings, right-click bar on/off.
 - Everything else is in the settings window: parts of the bar, layout, farming and look.
