@@ -1,6 +1,7 @@
 ## Interface: 16001
 ## Title: LevelTrail (old data for Bonanza)
 ## Notes: LevelTrail is now Bonanza. This folder only loads your old LevelTrail runs so Bonanza can copy them. Once Bonanza says so, you can delete it.
+## Notes-deDE: LevelTrail heißt jetzt Bonanza. Dieser Ordner lädt nur deine alten LevelTrail-Läufe, damit Bonanza sie übernehmen kann. Sobald Bonanza es meldet, kannst du ihn löschen.
 ## Author: Bencepo
 ## Version: @project-version@
 ## X-License: All Rights Reserved

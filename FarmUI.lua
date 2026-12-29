@@ -15,6 +15,7 @@ local _, ns = ...
 local Farm, Share = ns.Farm, ns.Share
 local floor, max, min = math.floor, math.max, math.min
 local tsort = table.sort
+local L = ns.L
 
 local FarmUI = {}
 ns.FarmUI = FarmUI
@@ -37,12 +38,12 @@ local function money(c, short)
   if short then
     if g >= 100 then return ("%dg"):format(g) end
     if g > 0 then return ("%dg %ds"):format(g, s) end
-    if s > 0 then return ("%ds %dc"):format(s, k) end
-    return ("%dc"):format(k)
+    if s > 0 then return (L["%ds %dc"]):format(s, k) end
+    return (L["%dc"]):format(k)
   end
-  if g > 0 then return ("|cffffd700%d|rg |cffc7c7cf%02d|rs |cffeda55f%02d|rc"):format(g, s, k) end
-  if s > 0 then return ("|cffc7c7cf%d|rs |cffeda55f%02d|rc"):format(s, k) end
-  return ("|cffeda55f%d|rc"):format(k)
+  if g > 0 then return (L["|cffffd700%d|rg |cffc7c7cf%02d|rs |cffeda55f%02d|rc"]):format(g, s, k) end
+  if s > 0 then return (L["|cffc7c7cf%d|rs |cffeda55f%02d|rc"]):format(s, k) end
+  return (L["|cffeda55f%d|rc"]):format(k)
 end
 FarmUI.money = money
 
@@ -76,9 +77,9 @@ FarmUI.respawnText = respawnText
 -- spots: own, other players, the starting list
 ---------------------------------------------------------------------------
 
-local STATUS_TEXT = { confirmed = "Confirmed fast by Blizzard and players.", reported = "Reported fast by players.",
-  quest = "Fast while a quest there is active.", unconfirmed = "From guides, not confirmed.",
-  slowed = "Blizzard slowed it since launch." }
+local STATUS_TEXT = { confirmed = L["Confirmed fast by Blizzard and players."], reported = L["Reported fast by players."],
+  quest = L["Fast while a quest there is active."], unconfirmed = L["From guides, not confirmed."],
+  slowed = L["Blizzard slowed it since launch."] }
 
 -- All spots: own, other players', starting list. Each: name, lo, hi, resp, n, gph, xph, source,
 -- map, x, y, note.
@@ -158,7 +159,7 @@ end
 ---------------------------------------------------------------------------
 
 local WEIGHTS = { value = 35, level = 25, data = 15, hyper = 15, travel = 10 }
-local PART_NAMES = { value = "Value", level = "Level fit", data = "Data", hyper = "Respawn", travel = "Travel" }
+local PART_NAMES = { value = L["Value"], level = L["Level fit"], data = L["Data"], hyper = L["Respawn"], travel = L["Travel"] }
 local PART_ORDER = { "value", "level", "data", "hyper", "travel" }
 FarmUI.WEIGHTS = WEIGHTS
 local LIST_HYPER = { confirmed = 0.8, reported = 0.6, quest = 0.4, unconfirmed = 0.3, slowed = 0 }
@@ -202,7 +203,7 @@ local function levelFit(s, level)
   elseif d == -2 then fit = 0.5
   else fit = 0.1 end
   local why
-  if d >= -1 and d <= 1 then why = "Your level" elseif d > 0 then why = ("+%d levels"):format(d) else why = ("%d levels"):format(d) end
+  if d >= -1 and d <= 1 then why = L["Your level"] elseif d > 0 then why = (L["+%d levels"]):format(d) else why = (L["%d levels"]):format(d) end
   return fit, why
 end
 
@@ -227,7 +228,7 @@ function FarmUI.ScoreForYou(rows, ctx)
     local hyper = Farm.IsHyper(s.resp, s.n)
     if hyper then
       parts.hyper = 1
-      why[#why + 1] = ("hyperspawn (%d s)"):format(floor(s.resp + 0.5))
+      why[#why + 1] = (L["hyperspawn (%d s)"]):format(floor(s.resp + 0.5))
     elseif s.resp then
       parts.hyper = max(0, min(0.7, 1 - s.resp / 300))
     else
@@ -235,26 +236,26 @@ function FarmUI.ScoreForYou(rows, ctx)
     end
     if s.fyValue and best > 0 then
       parts.value = s.fyValue / best
-      if s.fyClass then why[#why + 1] = "your class did well" end
+      if s.fyClass then why[#why + 1] = L["your class did well"] end
       if s.source == "shared" and s.players then
-        local amount = metric == "gph" and money(s.fyValue, true) or num(s.fyValue) .. " XP"
-        why[#why + 1] = ("%s/h from %d player%s"):format(amount, s.players, s.players == 1 and "" or "s")
+        local amount = metric == "gph" and money(s.fyValue, true) or (L["%s XP"]):format(num(s.fyValue))
+        why[#why + 1] = (s.players == 1 and L["%s/h from %d player"] or L["%s/h from %d players"]):format(amount, s.players)
       end
     else
       parts.value = s.source == "list" and 0.3 or 0
     end
     parts.data = s.source == "own" and 1 or (s.source == "shared" and min(0.8, 0.4 + 0.1 * (s.players or 1)) or 0.25)
-    if s.source == "own" then why[#why + 1] = "your data" end
+    if s.source == "own" then why[#why + 1] = L["your data"] end
     if ctx.map and s.map == ctx.map then
       parts.travel = 1
-      why[#why + 1] = "same zone"
+      why[#why + 1] = L["same zone"]
     elseif ctx.continent and continent(s.map) == ctx.continent then
       parts.travel = 0.5
-      why[#why + 1] = "same continent"
+      why[#why + 1] = L["same continent"]
     else
       parts.travel = 0
       local zone = (s.name or ""):match("%(([^()]*)%)$")
-      if zone then why[#why + 1] = zone .. " (other zone)" end
+      if zone then why[#why + 1] = (L["%s (other zone)"]):format(zone) end
     end
     local score = 0
     for k, w in pairs(WEIGHTS) do score = score + (parts[k] or 0) * w end
@@ -266,12 +267,12 @@ end
 function FarmUI.WhyLines(tip, s)
   if not s.fy then return end
   tip:AddLine(" ")
-  tip:AddLine(("Why (score %d of 100)"):format(floor(s.fy.score + 0.5)), THEME.accent[1], THEME.accent[2], THEME.accent[3])
+  tip:AddLine((L["Why (score %d of 100)"]):format(floor(s.fy.score + 0.5)), THEME.accent[1], THEME.accent[2], THEME.accent[3])
   for _, k in ipairs(PART_ORDER) do
     local got = (s.fy.parts[k] or 0) * WEIGHTS[k]
     tip:AddDoubleLine(PART_NAMES[k], ("%d / %d"):format(floor(got + 0.5), WEIGHTS[k]), 0.8, 0.8, 0.8, 1, 1, 1)
   end
-  if s.fyClass then tip:AddLine("Value from players of your class.", 0.66, 0.55, 1) end
+  if s.fyClass then tip:AddLine(L["Value from players of your class."], 0.66, 0.55, 1) end
 end
 
 function FarmUI.SpotsFor(level, range, sortBy, all)
@@ -322,7 +323,7 @@ end
 local function setWaypoint(s)
   -- x and y 0: a shared result without a position
   if not (s.map and s.x and s.y and (s.x > 0 or s.y > 0) and C_Map and C_Map.SetUserWaypoint and UiMapPoint) then
-    print("|cff7fbf3fBonanza:|r no map position known for " .. s.name .. ".")
+    print((L["|cff7fbf3fBonanza:|r no map position known for %s."]):format(s.name))
     return
   end
   local ok = pcall(function()
@@ -330,9 +331,9 @@ local function setWaypoint(s)
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
   end)
   if ok then
-    print(("|cff7fbf3fBonanza:|r map pin set: %s at %.1f, %.1f"):format(s.name, s.x, s.y))
+    print((L["|cff7fbf3fBonanza:|r map pin set: %s at %.1f, %.1f"]):format(s.name, s.x, s.y))
   else
-    print(("|cff7fbf3fBonanza:|r %s is at %.1f, %.1f"):format(s.name, s.x, s.y))
+    print((L["|cff7fbf3fBonanza:|r %s is at %.1f, %.1f"]):format(s.name, s.x, s.y))
   end
 end
 
@@ -548,7 +549,7 @@ local function lootRows(items)
     best = max(best, total)
     sum = sum + total
     data[#data + 1] = { id = id, total = total, icon = tex, src = src, rightW = 96, n = n, v = v,
-      left = (name and (qualityColor(q) .. name .. "|r") or (MUTED .. "loading...|r")) .. (n > 1 and (MUTED .. " x" .. n .. "|r") or "") }
+      left = (name and (qualityColor(q) .. name .. "|r") or (MUTED .. L["loading..."] .. "|r")) .. (n > 1 and (MUTED .. " x" .. n .. "|r") or "") }
   end
   -- the value and, small behind it, its share of the items' value
   for _, d in ipairs(data) do
@@ -565,8 +566,8 @@ end
 
 local function lootTooltip(tip, item)
   if item.id and tip.SetItemByID then tip:SetItemByID(item.id) end
-  if item.src == "ah" then tip:AddLine("Bonanza: valued at the auction price", 0.6, 0.8, 1)
-  elseif item.src then tip:AddLine("Bonanza: valued at the vendor price", 0.6, 0.8, 1) end
+  if item.src == "ah" then tip:AddLine(L["Bonanza: valued at the auction price"], 0.6, 0.8, 1)
+  elseif item.src then tip:AddLine(L["Bonanza: valued at the vendor price"], 0.6, 0.8, 1) end
 end
 
 local UI -- BencepoUI, set by ready()
@@ -590,15 +591,15 @@ local function respawnIcon(parent, size)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     local resp, n = self.resp, self.n
     if self.hyper then
-      GameTooltip:AddLine("Hyperspawn", 0.373, 0.827, 0.604)
-      GameTooltip:AddLine(("The mobs here come back after %d seconds (median of %d kills): farm right here."):format(floor(resp + 0.5), n), 1, 1, 1, true)
+      GameTooltip:AddLine(L["Hyperspawn"], 0.373, 0.827, 0.604)
+      GameTooltip:AddLine((L["The mobs here come back after %d seconds (median of %d kills): farm right here."]):format(floor(resp + 0.5), n), 1, 1, 1, true)
     elseif resp then
-      GameTooltip:AddLine("Respawn")
-      GameTooltip:AddLine(("The mobs here come back after %s (median of %d kills). A hyperspawn is %d s or less."):format(
-        resp < 120 and ("%d s"):format(floor(resp + 0.5)) or ("%d min"):format(floor(resp / 60 + 0.5)), n, Farm.Setting("hyperSec", Farm.HYPER_SEC)), 1, 1, 1, true)
+      GameTooltip:AddLine(L["Respawn"])
+      GameTooltip:AddLine((L["The mobs here come back after %s (median of %d kills). A hyperspawn is %d s or less."]):format(
+        resp < 120 and (L["%d s"]):format(floor(resp + 0.5)) or (L["%d min"]):format(floor(resp / 60 + 0.5)), n, Farm.Setting("hyperSec", Farm.HYPER_SEC)), 1, 1, 1, true)
     else
-      GameTooltip:AddLine("Measuring the respawn")
-      GameTooltip:AddLine(("Bonanza times how fast the mobs here come back: %d of 3 kills so far."):format(n or 0), 1, 1, 1, true)
+      GameTooltip:AddLine(L["Measuring the respawn"])
+      GameTooltip:AddLine((L["Bonanza times how fast the mobs here come back: %d of 3 kills so far."]):format(n or 0), 1, 1, 1, true)
     end
     GameTooltip:Show()
   end)
@@ -640,8 +641,9 @@ local function spotLine()
   local lo, hi
   if spot then lo, hi = Farm.SpotLevels(spot) end
   local sub = zone or ""
-  if lo then sub = sub .. (sub ~= "" and " · " or "") .. "lvl " .. (lo == hi and lo or (lo .. "-" .. hi)) end
-  return title or (zone ~= "" and zone) or "Bonanza", (title and sub) or (lo and ("lvl " .. (lo == hi and lo or (lo .. "-" .. hi))) or ""), spot, key
+  local lvl = lo and (L["lvl %s"]):format(lo == hi and lo or (lo .. "-" .. hi)) or ""
+  if lo then sub = sub .. (sub ~= "" and " · " or "") .. lvl end
+  return title or (zone ~= "" and zone) or "Bonanza", (title and sub) or lvl, spot, key, lvl
 end
 
 local COIN_TIERS = {
@@ -652,7 +654,7 @@ local COIN_TIERS = {
 
 local function refreshRound(r, spot)
   mini.gold:SetText(r.gph and UI:Coins(r.gph, 12) or (MUTED .. "-|r"))
-  mini.xp:SetText(r.xph and (VIOLET .. num(r.xph) .. " XP|r") or (MUTED .. "-|r"))
+  mini.xp:SetText(r.xph and (VIOLET .. (L["%s XP"]):format(num(r.xph)) .. "|r") or (MUTED .. "-|r"))
   -- the gold ring in coin colours: copper under 5 gold an hour, silver from 5 to 25, gold above;
   -- it fills within its step (gold: full at 50 gold an hour)
   local g = (r.gph or 0) / 10000
@@ -674,11 +676,10 @@ local function refreshCard()
   if not mini or not mini:IsShown() then return end
   local s = Farm.session()
   local r = Farm.Rates(s)
-  local title, sub, spot = spotLine()
+  local title, _, spot, _, lvl = spotLine()
   if mini.round then return refreshRound(r, spot) end
   mini.title:SetText(title)
   -- the level next to the spot (the zone is in the tooltip), the row kept centred and inside
-  local lvl = sub:match("lvl [%d%-]+") or ""
   mini.sub:SetText(lvl)
   -- a long spot name widens the card instead of being cut off
   mini.title:SetWidth(0)
@@ -686,7 +687,7 @@ local function refreshCard()
   mini:SetWidth(max(220, math.ceil(w) + 2 * 26))
   mini.headRow:SetWidth(w)
   mini.gold.value:SetText(r.gph and UI:Coins(r.gph, 12) or (MUTED .. "-|r"))
-  mini.xp.value:SetText(r.xph and (VIOLET .. num(r.xph) .. " XP|r") or (MUTED .. "-|r"))
+  mini.xp.value:SetText(r.xph and (VIOLET .. (L["%s XP"]):format(num(r.xph)) .. "|r") or (MUTED .. "-|r"))
   mini.resp:Set(Farm.Respawn(spot))
   if Farm.Setting("cardRespawn", true) == false then mini.resp:Hide() end
   mini.run:SetShown(Farm.Running())
@@ -702,15 +703,15 @@ local function cardTooltip(self)
   GameTooltip:AddLine(" ")
   local xp, xpMax = UnitXP("player") or 0, UnitXPMax("player") or 0
   local toNext = r.xph and r.xph > 0 and xpMax > xp and (xpMax - xp) / r.xph * 3600
-  GameTooltip:AddDoubleLine("Kills/h", r.kph and num(r.kph) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Next level", toNext and hm(toNext) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Total", r.gold > 0 and money(r.gold, true) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
-  GameTooltip:AddDoubleLine("Session", Farm.Running() and hm(s.active or 0) or "stopped", 0.7, 0.7, 0.7, 1, 1, 1)
+  GameTooltip:AddDoubleLine(L["Kills/h"], r.kph and num(r.kph) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
+  GameTooltip:AddDoubleLine(L["Next level"], toNext and hm(toNext) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
+  GameTooltip:AddDoubleLine(L["Total"], r.gold > 0 and money(r.gold, true) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
+  GameTooltip:AddDoubleLine(L["Session"], Farm.Running() and hm(s.active or 0) or L["stopped"], 0.7, 0.7, 0.7, 1, 1, 1)
   GameTooltip:AddLine(" ")
   if mini and mini.round then
-    GameTooltip:AddLine("Outer ring: gold per hour, copper under 5g, silver up to 25g, gold above. Inner ring: the way to the next level.", 0.6, 0.6, 0.6, true)
+    GameTooltip:AddLine(L["Outer ring: gold per hour, copper under 5g, silver up to 25g, gold above. Inner ring: the way to the next level."], 0.6, 0.6, 0.6, true)
   end
-  GameTooltip:AddLine("Click: the Bonanza bar on or off. Right-click: start or stop. Drag: move. The gear: settings.", 0.6, 0.6, 0.6, true)
+  GameTooltip:AddLine(L["Click: the Bonanza bar on or off. Right-click: start or stop. Drag: move. The gear: settings."], 0.6, 0.6, 0.6, true)
   GameTooltip:Show()
 end
 
@@ -815,7 +816,7 @@ local function wireCard(frame)
   local cfg = Farm.db().settings
   -- a small gear while the mouse is over the card: the Bonanza menu
   frame.T, frame.art = THEME, UI:Art("Bonanza")
-  local gear = UI:RoundButton(frame, "gear", 22, "Settings", "Opens the Bonanza menu.", function() FarmUI.OpenMenu() end)
+  local gear = UI:RoundButton(frame, "gear", 22, L["Settings"], L["Opens the Bonanza menu."], function() FarmUI.OpenMenu() end)
   if frame.round then
     gear:SetPoint("CENTER", frame, "CENTER", 47, -47)
   else
@@ -879,7 +880,7 @@ local function wireCard(frame)
   -- the game's Edit Mode: the card of the chosen shape shows there (also when switched off)
   -- and is placed with BencepoUI's mover like the game's own frames
   if UI.EditMode then
-    UI:EditMode(frame, { addon = "Bonanza", label = "Bonanza card", theme = THEME,
+    UI:EditMode(frame, { addon = "Bonanza", label = L["Bonanza card"], theme = THEME,
       onEnter = function()
         if frame ~= mini then return false end
         if not frame:IsShown() then
@@ -968,7 +969,7 @@ local function buildRound(square)
   c.xp:SetPoint("CENTER", 0, -5)
   local per = mid:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   per:SetPoint("CENTER", 0, -20)
-  per:SetText("per hour")
+  per:SetText(L["per hour"])
   -- the respawn symbol on a small dark button at the rim
   c.resp = respawnIcon(mid, 13)
   c.resp:SetPoint("CENTER", c, "CENTER", 0, 31)
@@ -1041,7 +1042,7 @@ local function mobRows(mobs)
   for id, mob in pairs(mobs or {}) do
     if type(mob) == "table" then
       data[#data + 1] = { id = id, xp = mob.xp or 0, kills = mob.kills or 0, rightW = 58,
-        left = (mob.name or Farm.MobName(id) or ("mob " .. id)) .. MUTED .. " x" .. (mob.kills or 0) .. "|r",
+        left = (mob.name or Farm.MobName(id) or (L["mob %s"]):format(id)) .. MUTED .. " x" .. (mob.kills or 0) .. "|r",
         right = (mob.xp or 0) > 0 and (VIOLET .. num(mob.xp) .. "|r") or (MUTED .. "-|r") }
     end
   end
@@ -1056,8 +1057,8 @@ end
 
 local function mobTooltip(tip, item)
   tip:AddLine(item.left)
-  tip:AddLine(("%d kills, %s XP"):format(item.kills, num(item.xp)), 1, 1, 1)
-  if item.kills > 0 and item.xp > 0 then tip:AddLine(("%s XP each"):format(num(item.xp / item.kills)), 0.8, 0.8, 0.8) end
+  tip:AddLine((L["%d kills, %s XP"]):format(item.kills, num(item.xp)), 1, 1, 1)
+  if item.kills > 0 and item.xp > 0 then tip:AddLine((L["%s XP each"]):format(num(item.xp / item.kills)), 0.8, 0.8, 0.8) end
 end
 
 ---------------------------------------------------------------------------
@@ -1171,7 +1172,7 @@ local function newWindow(name, title, posKey, w, h)
   local cfg = Farm.db().settings
   local f = UI:CreateWindow({ name = name, title = title, addon = "Bonanza", compact = 38, width = w, height = h,
     theme = THEME, accent = THEME.accent, db = cfg, posKey = posKey })
-  local gear = UI:RoundButton(f, "gear", 22, "Settings", "Opens the Bonanza menu.", function() FarmUI.OpenMenu() end)
+  local gear = UI:RoundButton(f, "gear", 22, L["Settings"], L["Opens the Bonanza menu."], function() FarmUI.OpenMenu() end)
   gear:SetPoint("RIGHT", f.headClose, "LEFT", -8, 0)
   if not cfg[posKey] then
     f:ClearAllPoints()
@@ -1212,8 +1213,8 @@ local function sizeSlider(f)
   sl:SetScript("OnMouseWheel", function(self, delta) self:SetValue(min(20, max(10, textSize() + delta))) end)
   sl:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:AddLine(("Text size: %d pt"):format(textSize()))
-    GameTooltip:AddLine("For the Spots and Loot windows. Drag or use the mouse wheel.", 1, 1, 1, true)
+    GameTooltip:AddLine((L["Text size: %d pt"]):format(textSize()))
+    GameTooltip:AddLine(L["For the Spots and Loot windows. Drag or use the mouse wheel."], 1, 1, 1, true)
     GameTooltip:Show()
   end)
   sl:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1245,51 +1246,49 @@ local function shareStrip(win)
   mark:SetPoint("BOTTOMLEFT", 1, 1)
   mark:SetWidth(2)
   mark:SetColorTexture(THEME.accent[1], THEME.accent[2], THEME.accent[3], 1)
-  local tip = "Sends what Bonanza measured at your spots (respawn, gold and XP per hour, levels, position) and "
-    .. "receives other Bonanza players' spots. Nothing about your gold, items or character. "
-    .. "Change it any time: Settings > Farming > Share spots, or /bz share."
-  local no = win:Button("No", 44, function() Share.Set(false) end, tip)
+  local tip = L["Sends what Bonanza measured at your spots (respawn, gold and XP per hour, levels, position) and receives other Bonanza players' spots. Nothing about your gold, items or character. Change it any time: Settings > Farming > Share spots, or /bz share."]
+  local no = win:Button(L["No"], 44, function() Share.Set(false) end, tip)
   no:SetParent(strip)
   no:SetPoint("RIGHT", -6, 0)
-  local yes = win:Button("Yes", 44, function() Share.Set(true) end, tip)
+  local yes = win:Button(L["Yes"], 44, function() Share.Set(true) end, tip)
   yes:SetParent(strip)
   yes:SetPoint("RIGHT", no, "LEFT", -6, 0)
   local q = strip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   q:SetPoint("LEFT", 10, 0)
   q:SetPoint("RIGHT", yes, "LEFT", -8, 0)
   q:SetJustifyH("LEFT")
-  q:SetText("Share your spots with other Bonanza players?")
+  q:SetText(L["Share your spots with other Bonanza players?"])
   strip:Hide()
   return strip
 end
 
 local function buildSpots()
   local cfg = Farm.db().settings
-  spotsWin = newWindow("BonanzaSpotsWindow", "Spots", "spotsPos", 360, 380)
-  local which = segmented(spotsWin, { { false, "Your level" }, { true, "All" } },
+  spotsWin = newWindow("BonanzaSpotsWindow", L["Spots"], "spotsPos", 360, 380)
+  local which = segmented(spotsWin, { { false, L["Your level"] }, { true, L["All"] } },
     function() return cfg.spotsAll == true end, function(v) cfg.spotsAll = v or nil refreshSpots() end,
-    { "Spots for your level (3 levels around it)", "All spots Bonanza knows" })
-  which:SetWidth(130)
+    { L["Spots for your level (3 levels around it)"], L["All spots Bonanza knows"] })
+  which:SetWidth(GetLocale() == "deDE" and 150 or 130) -- "Deine Stufe" needs more room
   -- Spots | Top in the header row, left of the title (#70)
-  local view = segmented(spotsWin, { { "spots", "Spots" }, { "top", "Top", "chart" } },
+  local view = segmented(spotsWin, { { "spots", L["Spots"] }, { "top", L["Top"], "chart" } },
     function() return cfg.spotsView or "spots" end, function(v) cfg.spotsView = v ~= "spots" and v or nil refreshSpots() end,
-    { "Spots for you", "Leaderboard: gold and XP per hour players measured this week" })
+    { L["Spots for you"], L["Leaderboard: gold and XP per hour players measured this week"] })
   view:SetWidth(100)
   view:SetPoint("LEFT", spotsWin, "TOPLEFT", 10, -19)
   local sort = segmented(spotsWin, { { "foryou", nil, "target" }, { "respawn", nil, "clock" }, { "gold", nil, "coin" },
     { "xp", nil, "star" } },
     function() return cfg.spotSort or "foryou" end, function(v) cfg.spotSort = v refreshSpots() end,
-    { "For you: your level, class, data, respawn and travel", "Sort by respawn", "Sort by gold per hour",
-      "Sort by XP per hour" })
+    { L["For you: your level, class, data, respawn and travel"], L["Sort by respawn"], L["Sort by gold per hour"],
+      L["Sort by XP per hour"] })
   sort:SetWidth(132)
   local topSort = segmented(spotsWin, { { "gph", nil, "coin" }, { "xph", nil, "star" } },
     function() return cfg.topSort or "gph" end, function(v) cfg.topSort = v ~= "gph" and v or nil refreshSpots() end,
-    { "Rank by gold per hour", "Rank by XP per hour" })
+    { L["Rank by gold per hour"], L["Rank by XP per hour"] })
   topSort:SetWidth(68)
   local function isTop() return cfg.spotsView == "top" end
   local sep = separator(spotsWin, TOP - 36)
   -- column heads
-  local COLS = { { "RESP.", 46, "RIGHT" }, { "GOLD/H", 62, "CENTER" }, { "XP/H", 46, "CENTER" } }
+  local COLS = { { L["RESP."], 46, "RIGHT" }, { L["GOLD/H"], 62, "CENTER" }, { L["XP/H"], 46, "CENTER" } }
   local heads = {}
   for i, c in ipairs(COLS) do
     local fs = spotsWin:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -1299,7 +1298,7 @@ local function buildSpots()
     heads[i] = fs
   end
   local spotHead = text(spotsWin, "GameFontDisableSmall", 14, TOP - 44, 120)
-  spotHead:SetText("SPOT")
+  spotHead:SetText(L["SPOT"])
   -- column widths grow with the text size
   local function colW(i) return floor(COLS[i][2] * textSize() / 12 + 0.5) end
   local function placeCols(parent, list, y, anchor)
@@ -1346,7 +1345,7 @@ local function buildSpots()
   hint:ClearAllPoints()
   hint:SetPoint("BOTTOMLEFT", 14, 12)
   hint:SetPoint("BOTTOMRIGHT", -110, 12)
-  hint:SetText("Click: map pin. Right-click: hide.")
+  hint:SetText(L["Click: map pin. Right-click: hide."])
   local empty = body:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   empty:SetPoint("TOPLEFT", 16, -20)
   empty:SetPoint("TOPRIGHT", -16, -20)
@@ -1354,12 +1353,12 @@ local function buildSpots()
   local function spotTip(tip, s)
     tip:AddLine(s.name)
     if s.mob then tip:AddLine(s.mob, 1, 1, 1, true) end
-    if s.lo then tip:AddLine(("Level %s"):format(s.lo == s.hi and s.lo or (s.lo .. "-" .. (s.hi or s.lo))), 0.8, 0.8, 0.8) end
-    if s.resp then tip:AddLine(("Respawn %ds (%d samples)"):format(floor(s.resp + 0.5), s.n or 0), 0.8, 0.8, 0.8) end
-    if s.gph then tip:AddLine("Gold per hour " .. money(s.gph), 0.8, 0.8, 0.8) end
-    if s.xph then tip:AddLine("XP per hour " .. num(s.xph), 0.8, 0.8, 0.8) end
-    if s.hours then tip:AddLine("You farmed here " .. hm(s.hours * 3600), 0.8, 0.8, 0.8) end
-    if s.players then tip:AddLine(("Measured by %d player%s"):format(s.players, s.players == 1 and "" or "s"), 0.66, 0.55, 1) end
+    if s.lo then tip:AddLine((L["Level %s"]):format(s.lo == s.hi and s.lo or (s.lo .. "-" .. (s.hi or s.lo))), 0.8, 0.8, 0.8) end
+    if s.resp then tip:AddLine((L["Respawn %ds (%d samples)"]):format(floor(s.resp + 0.5), s.n or 0), 0.8, 0.8, 0.8) end
+    if s.gph then tip:AddLine((L["Gold per hour %s"]):format(money(s.gph)), 0.8, 0.8, 0.8) end
+    if s.xph then tip:AddLine((L["XP per hour %s"]):format(num(s.xph)), 0.8, 0.8, 0.8) end
+    if s.hours then tip:AddLine((L["You farmed here %s"]):format(hm(s.hours * 3600)), 0.8, 0.8, 0.8) end
+    if s.players then tip:AddLine((s.players == 1 and L["Measured by %d player"] or L["Measured by %d players"]):format(s.players), 0.66, 0.55, 1) end
     if s.status then tip:AddLine(STATUS_TEXT[s.status] or s.status, 0.8, 0.8, 0.8) end
     if s.note then tip:AddLine(s.note, 1, 0.82, 0, true) end
     FarmUI.WhyLines(tip, s)
@@ -1368,29 +1367,29 @@ local function buildSpots()
       local board = Share.Board(cfg.topSort == "xph" and "xph" or "gph", nil, nil, 3, s.key)
       if board[1] then
         tip:AddLine(" ")
-        tip:AddLine("Top this week", THEME.accent[1], THEME.accent[2], THEME.accent[3])
+        tip:AddLine(L["Top this week"], THEME.accent[1], THEME.accent[2], THEME.accent[3])
         for _, b in ipairs(board) do
-          tip:AddDoubleLine(("%d. %s"):format(b.rank, b.label), (b.gph and money(b.gph, true) or "-") .. "/h  "
-            .. (b.xph and num(b.xph) or "-") .. " XP/h", b.you and 0.37 or 1, b.you and 0.83 or 1, b.you and 0.6 or 1, 1, 1, 1)
+          tip:AddDoubleLine(("%d. %s"):format(b.rank, b.label), (L["%s/h  %s XP/h"]):format(b.gph and money(b.gph, true) or "-",
+            b.xph and num(b.xph) or "-"), b.you and 0.37 or 1, b.you and 0.83 or 1, b.you and 0.6 or 1, 1, 1, 1)
         end
       end
     end
-    if s.x then tip:AddLine("Click: map pin", 0.6, 0.8, 1) end
-    tip:AddLine("Right-click: hide this spot", 0.6, 0.8, 1)
+    if s.x then tip:AddLine(L["Click: map pin"], 0.6, 0.8, 1) end
+    tip:AddLine(L["Right-click: hide this spot"], 0.6, 0.8, 1)
   end
 
-  local CLASS_NAME = { W = "Warrior", P = "Paladin", H = "Hunter", R = "Rogue", I = "Priest", S = "Shaman", M = "Mage",
-    L = "Warlock", D = "Druid" }
+  local CLASS_NAME = { W = L["Warrior"], P = L["Paladin"], H = L["Hunter"], R = L["Rogue"], I = L["Priest"], S = L["Shaman"], M = L["Mage"],
+    L = L["Warlock"], D = L["Druid"] }
   local function topTip(tip, b)
     tip:AddLine(("%d. %s"):format(b.rank, b.label))
     tip:AddLine(b.name or "", 1, 1, 1, true)
-    if b.gph then tip:AddLine("Gold per hour " .. money(b.gph), 0.8, 0.8, 0.8) end
-    if b.xph then tip:AddLine("XP per hour " .. num(b.xph), 0.8, 0.8, 0.8) end
-    tip:AddLine(("Farmed %s"):format(hm((b.mins or 0) * 60)), 0.8, 0.8, 0.8)
-    if (b.n or 0) > 0 then tip:AddLine(("%d respawn samples"):format(b.n), 0.8, 0.8, 0.8) end
-    if b.class and CLASS_NAME[b.class] then tip:AddLine("Class: " .. CLASS_NAME[b.class], 0.8, 0.8, 0.8) end
-    tip:AddLine("Measured by players, unverified.", 0.66, 0.55, 1, true)
-    if b.x and b.x > 0 then tip:AddLine("Click: map pin", 0.6, 0.8, 1) end
+    if b.gph then tip:AddLine((L["Gold per hour %s"]):format(money(b.gph)), 0.8, 0.8, 0.8) end
+    if b.xph then tip:AddLine((L["XP per hour %s"]):format(num(b.xph)), 0.8, 0.8, 0.8) end
+    tip:AddLine((L["Farmed %s"]):format(hm((b.mins or 0) * 60)), 0.8, 0.8, 0.8)
+    if (b.n or 0) > 0 then tip:AddLine((L["%d respawn samples"]):format(b.n), 0.8, 0.8, 0.8) end
+    if b.class and CLASS_NAME[b.class] then tip:AddLine((L["Class: %s"]):format(CLASS_NAME[b.class]), 0.8, 0.8, 0.8) end
+    tip:AddLine(L["Measured by players, unverified."], 0.66, 0.55, 1, true)
+    if b.x and b.x > 0 then tip:AddLine(L["Click: map pin"], 0.6, 0.8, 1) end
   end
 
   local function row(i)
@@ -1501,7 +1500,7 @@ local function buildSpots()
         r.name:ClearAllPoints()
         r.name:SetPoint("TOPLEFT", 14, -4)
         r.name:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
-        r.name:SetText(("%s%d.|r  %s"):format(MUTED, s.rank, s.you and (GREEN .. "You|r") or s.label))
+        r.name:SetText(("%s%d.|r  %s"):format(MUTED, s.rank, s.you and (GREEN .. L["You"] .. "|r") or s.label))
         r.sub:SetText(s.name or "")
         r.cols[1]:SetText("")
         r.cols[2]:SetText(s.gph and UI:Coins(s.gph, 10) or (MUTED .. "-|r"))
@@ -1519,7 +1518,7 @@ local function buildSpots()
         r.name:SetPoint("TOPLEFT", hyper and (size + 18) or 14, -4)
         r.name:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
         r.name:SetText((s.name or ""):gsub(" %(.*%)$", ""))
-        local lv = s.lo and ("lvl " .. (s.lo == s.hi and s.lo or (s.lo .. "-" .. (s.hi or s.lo)))) or ""
+        local lv = s.lo and (L["lvl %s"]):format(s.lo == s.hi and s.lo or (s.lo .. "-" .. (s.hi or s.lo))) or ""
         local zone = (s.name or ""):match("%(([^()]*)%)$") or ""
         if s.fy then
           r.sub:SetText(s.fy.reason) -- "For you": the reason instead of zone and levels
@@ -1537,8 +1536,8 @@ local function buildSpots()
         if s.resp then
           resp = (hyper and GREEN or "") .. secs(s.resp) .. "|r"
         else
-          resp = ({ confirmed = GREEN .. "fast|r", reported = GREEN .. "fast?|r", quest = VIOLET .. "quest|r",
-            slowed = "|cffff8040slowed|r" })[s.status or ""] or (MUTED .. "-|r")
+          resp = ({ confirmed = GREEN .. L["fast"] .. "|r", reported = GREEN .. L["fast?"] .. "|r", quest = VIOLET .. L["quest"] .. "|r",
+            slowed = "|cffff8040" .. L["slowed"] .. "|r" })[s.status or ""] or (MUTED .. "-|r")
         end
         r.cols[1]:SetText(resp)
         r.cols[2]:SetText(s.gph and UI:Coins(s.gph, 10) or (MUTED .. "-|r"))
@@ -1574,23 +1573,23 @@ local function buildSpots()
     view:Refresh()
     place()
     local level = UnitLevel("player") or 1
-    which.buttons[1].text:SetText(("Level %d"):format(level))
+    which.buttons[1].text:SetText((L["Level %d"]):format(level))
     if isTop() then
       heads[1]:SetText("")
-      spotHead:SetText("PLAYER · SPOT")
-      hint:SetText("Click: map pin. Measured by players.")
+      spotHead:SetText(L["PLAYER · SPOT"])
+      hint:SetText(L["Click: map pin. Measured by players."])
       body.data = FarmUI.TopRows(cfg.topSort or "gph", level, cfg.spotsAll == true)
       local msg = ""
       if #body.data == 0 then
-        msg = Share.Enabled() and "No results this week yet." or "Turn on Share spots to see other players' results."
+        msg = Share.Enabled() and L["No results this week yet."] or L["Turn on Share spots to see other players' results."]
       end
       empty:SetText(msg)
     else
-      heads[1]:SetText("RESP.")
-      spotHead:SetText("SPOT")
-      hint:SetText("Click: map pin. Right-click: hide.")
+      heads[1]:SetText(L["RESP."])
+      spotHead:SetText(L["SPOT"])
+      hint:SetText(L["Click: map pin. Right-click: hide."])
       body.data = FarmUI.SpotsFor(level, 3, cfg.spotSort or "foryou", cfg.spotsAll == true)
-      empty:SetText(#body.data == 0 and "No spots for your level yet. Farm somewhere: Bonanza measures the respawn." or "")
+      empty:SetText(#body.data == 0 and L["No spots for your level yet. Farm somewhere: Bonanza measures the respawn."] or "")
     end
     body.offset = max(0, min(body.offset, max(0, #body.data - visible())))
     body:Draw()
@@ -1616,8 +1615,8 @@ end
 
 local function buildLoot()
   local cfg = Farm.db().settings
-  lootWin = newWindow("BonanzaLootWindow", "Loot", "lootPos", 320, 340)
-  local kind = segmented(lootWin, { { "loot", "Items", "bag" }, { "mobs", "Mobs", "skull" } },
+  lootWin = newWindow("BonanzaLootWindow", L["Loot"], "lootPos", 320, 340)
+  local kind = segmented(lootWin, { { "loot", L["Items"], "bag" }, { "mobs", L["Mobs"], "skull" } },
     function() return cfg.list == "mobs" and "mobs" or "loot" end, function(v) cfg.list = v refreshLoot() end)
   kind:SetPoint("TOPLEFT", 12, TOP - 6)
   kind:SetWidth(150)
@@ -1651,17 +1650,17 @@ local function buildLoot()
         d.rightW = 96
         if d.xp > 0 and sum > 0 then d.right = d.right .. MUTED .. ("  %d%%|r"):format(floor(d.xp / sum * 100 + 0.5)) end
       end
-      list:Set(rows, on and "Kill something: the mobs and their XP show up here."
-        or "Press Start (bar or card) to count gold, XP, loot and kills.")
-      total:SetText(VIOLET .. num(s.xp) .. " XP|r")
-      foot:SetText(("%d kills"):format(s.kills or 0))
+      list:Set(rows, on and L["Kill something: the mobs and their XP show up here."]
+        or L["Press Start (bar or card) to count gold, XP, loot and kills."])
+      total:SetText(VIOLET .. (L["%s XP"]):format(num(s.xp)) .. "|r")
+      foot:SetText((L["%d kills"]):format(s.kills or 0))
     else
       list.tooltipFn = lootTooltip
       local rows = lootRows(s.items)
-      list:Set(rows, on and "Loot something: coins and items show up here."
-        or "Press Start (bar or card) to count gold, XP, loot and kills.")
+      list:Set(rows, on and L["Loot something: coins and items show up here."]
+        or L["Press Start (bar or card) to count gold, XP, loot and kills."])
       total:SetText(r.gold > 0 and UI:Coins(r.gold, 12) or (MUTED .. "-|r"))
-      foot:SetText(r.gold > 0 and ("coins " .. money(r.copper, true) .. "    items " .. money(r.items, true)) or "")
+      foot:SetText(r.gold > 0 and (L["coins %s    items %s"]):format(money(r.copper, true), money(r.items, true)) or "")
     end
   end
   addGrip(lootWin, 260, 200, 520, 800, "lootSize", function() list:Draw() end)
@@ -1709,7 +1708,7 @@ end
 -- No tab: the card on or off. "spots" / "loot": that window.
 function FarmUI.Toggle(tab)
   if not ready() then
-    print("|cffff5555Bonanza:|r the farm card did not load.")
+    print(L["|cffff5555Bonanza:|r the farm card did not load."])
     return
   end
   if tab == "spots" then return FarmUI.ToggleSpots() end
@@ -1787,7 +1786,7 @@ Farm.onRespawn = function(key)
   local resp, n = Farm.Respawn(spot)
   if Farm.IsHyper(resp, n) then
     announced[key] = true
-    print(("|cff7fbf3fBonanza:|r |cff5fd39ahyperspawn|r at %s: mobs come back after %ds (median of %d)."):format(
+    print((L["|cff7fbf3fBonanza:|r |cff5fd39ahyperspawn|r at %s: mobs come back after %ds (median of %d)."]):format(
       Farm.SpotName(spot, key), floor(resp + 0.5), n))
   end
 end

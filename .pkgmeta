@@ -17,6 +17,7 @@ ignore:
   - tests
   - .busted
   - app
+  - tools
 
 manual-changelog:
   filename: CHANGELOG.md

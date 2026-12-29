@@ -13,6 +13,7 @@
 BonanzaDB = BonanzaDB or {}
 
 local ADDON, ns = ...
+local L = ns.L
 ns = ns or {}
 local VERSION = 9 -- data version
 local BUG_URL = "https://github.com/Bencepo/Bonanza/issues/new/choose"
@@ -288,11 +289,11 @@ end
 
 local function levelInit()
   local s = store()
-  local L = UnitLevel("player") or 0
-  if L == 0 then return end
-  s.firstLevel = s.firstLevel or (s.splits and s.splits[1] and s.splits[1].level and s.splits[1].level - 1) or L
-  if not s.levelSince or s.levelSince.level ~= L then
-    s.levelSince = { level = L, online = s.online or 0, ts = time(), date = date("%Y-%m-%d %H:%M"), partial = true }
+  local lvl = UnitLevel("player") or 0
+  if lvl == 0 then return end
+  s.firstLevel = s.firstLevel or (s.splits and s.splits[1] and s.splits[1].level and s.splits[1].level - 1) or lvl
+  if not s.levelSince or s.levelSince.level ~= lvl then
+    s.levelSince = { level = lvl, online = s.online or 0, ts = time(), date = date("%Y-%m-%d %H:%M"), partial = true }
   end
 end
 
@@ -1151,9 +1152,9 @@ local function trackXP()
       local first = max(0, (t.max or 0) - (t.xp or 0))
       addXP(t.level, "total", first)
       gained = first
-      for L = t.level + 1, lvl - 1 do
-        local need = xpForLevel(L, scale) or 0
-        addXP(L, "total", need)
+      for at = t.level + 1, lvl - 1 do
+        local need = xpForLevel(at, scale) or 0
+        addXP(at, "total", need)
         gained = gained + need
       end
       addXP(lvl, "total", xp)
@@ -1261,8 +1262,8 @@ local function pace(s)
   local toNext = xpMax - xp
   local toCap = toNext ---@type number?
   -- without XP values for every level up to the cap there is no honest total
-  for L = level + 1, cap - 1 do
-    local need = xpForLevel(L, scale)
+  for at = level + 1, cap - 1 do
+    local need = xpForLevel(at, scale)
     if not need then toCap = nil; break end
     toCap = (toCap or 0) + need
   end
@@ -1544,19 +1545,19 @@ function recap.text(cur, live)
   local from = cur.level or 0
   local to = (live and UnitLevel("player")) or cur.lastLevel or from
   local parts = { hm(secs) }
-  parts[#parts + 1] = (to > from) and ("level " .. from .. " -> " .. to) or ("level " .. to)
+  parts[#parts + 1] = (to > from) and (L["level %d -> %d"]):format(from, to) or (L["level %d"]):format(to)
   if xp > 0 then
-    parts[#parts + 1] = thousands(xp) .. " XP" .. (secs >= 300 and (" (" .. thousands(xp / secs * 3600 + 0.5) .. " XP/h)") or "")
+    parts[#parts + 1] = (L["%s XP"]):format(thousands(xp)) .. (secs >= 300 and (" (" .. (L["%s XP/h"]):format(thousands(xp / secs * 3600 + 0.5)) .. ")") or "")
   end
   local money = live and GetMoney() or cur.lastCopper
-  if money and cur.copper then parts[#parts + 1] = "gold " .. recap.coins(money - cur.copper) end
+  if money and cur.copper then parts[#parts + 1] = (L["gold %s"]):format(recap.coins(money - cur.copper)) end
   local deaths = cur.deaths or 0
-  parts[#parts + 1] = deaths == 0 and "no deaths" or (deaths .. (deaths == 1 and " death" or " deaths"))
-  if (cur.kills or 0) > 0 then parts[#parts + 1] = thousands(cur.kills) .. " kills" end
-  if (cur.quests or 0) > 0 then parts[#parts + 1] = cur.quests .. (cur.quests == 1 and " quest" or " quests") end
+  parts[#parts + 1] = deaths == 0 and L["no deaths"] or (deaths == 1 and L["%d death"] or L["%d deaths"]):format(deaths)
+  if (cur.kills or 0) > 0 then parts[#parts + 1] = (L["%s kills"]):format(thousands(cur.kills)) end
+  if (cur.quests or 0) > 0 then parts[#parts + 1] = (cur.quests == 1 and L["%d quest"] or L["%d quests"]):format(cur.quests) end
   local text = tconcat(parts, ", ") .. "."
   local names = recap.dungeons(store(), cur)
-  if #names > 0 then text = text .. " Dungeons: " .. tconcat(names, ", ") .. "." end
+  if #names > 0 then text = text .. (L[" Dungeons: %s."]):format(tconcat(names, ", ")) end
   return text
 end
 
@@ -1570,7 +1571,7 @@ function recap.logout()
   if cur.recapAt and time() - cur.recapAt < 30 then return end
   local text = recap.text(cur, true)
   if not text then return end
-  print("|cff7fbf3fBonanza|r session: " .. text)
+  print((L["|cff7fbf3fBonanza|r session: %s"]):format(text))
   cur.recapAt = time()
 end
 
@@ -1584,7 +1585,7 @@ function recap.login()
   local text = recap.text(cur, false)
   cur.recapAt = max(cur.last or 0, time())
   if not text then return end
-  local line = "|cff7fbf3fBonanza|r Last session (" .. tostring(cur.date) .. "): " .. text
+  local line = (L["|cff7fbf3fBonanza|r Last session (%s): %s"]):format(tostring(cur.date), text)
   -- a moment after login, so it is not lost among the login messages
   if C_Timer and C_Timer.After then C_Timer.After(5, function() print(line) end) else print(line) end
 end
@@ -1608,7 +1609,7 @@ local function moveFromLevelTrail()
   local loaded = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("LevelTrail")
   if BonanzaSettings.movedFromLevelTrail then
     if loaded and not movedThisSession then
-      print("|cff7fbf3fBonanza:|r your LevelTrail runs are saved in Bonanza now. You can delete the folder Interface\\AddOns\\LevelTrail.")
+      print(L["|cff7fbf3fBonanza:|r your LevelTrail runs are saved in Bonanza now. You can delete the folder Interface\\AddOns\\LevelTrail."])
     end
     return
   end
@@ -1637,7 +1638,8 @@ local function moveFromLevelTrail()
   end
   BonanzaSettings.movedFromLevelTrail = time and time() or true
   movedThisSession = true
-  print(("|cff7fbf3fBonanza:|r LevelTrail is now Bonanza. Your runs (%d character%s) were copied over and are saved at the next logout or /reload."):format(n, n == 1 and "" or "s"))
+  print((n == 1 and L["|cff7fbf3fBonanza:|r LevelTrail is now Bonanza. Your runs (%d character) were copied over and are saved at the next logout or /reload."]
+    or L["|cff7fbf3fBonanza:|r LevelTrail is now Bonanza. Your runs (%d characters) were copied over and are saved at the next logout or /reload."]):format(n))
 end
 
 eventFrame:SetScript("OnEvent", function(_, event, ...)
@@ -1685,7 +1687,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
       local function report()
         local ok, lb = pcall(libraryBooks)
         if ok and lb then
-          print(("|cff7fbf3fBonanza:|r library book %d of %d handed in (%s)."):format(lb.count, lb.total, BOOK_IDS[questID]))
+          print((L["|cff7fbf3fBonanza:|r library book %d of %d handed in (%s)."]):format(lb.count, lb.total, BOOK_IDS[questID]))
         end
       end
       if C_Timer and C_Timer.After then C_Timer.After(1, report) else report() end
@@ -1984,9 +1986,9 @@ end
 local function showBugReport()
   local UI = LibStub and LibStub("BencepoUI-1.0", true)
   if UI and UI.ShowLink then
-    UI:ShowLink(nil, "Report a bug", BUG_URL, "Copy with Ctrl+C. No GitHub account? Comment on CurseForge.")
+    UI:ShowLink(nil, L["Report a bug"], BUG_URL, L["Copy with Ctrl+C. No GitHub account? Comment on CurseForge."])
   else
-    print("|cff7fbf3fBonanza:|r report a bug at " .. BUG_URL)
+    print((L["|cff7fbf3fBonanza:|r report a bug at %s"]):format(BUG_URL))
   end
 end
 
@@ -1995,7 +1997,7 @@ local function showExport(text, summary)
   if not exportFrame then
     local UI = LibStub and LibStub("BencepoUI-1.0", true)
     if not (UI and UI.Art) then
-      print("|cffff5555Bonanza:|r the export window did not load.")
+      print(L["|cffff5555Bonanza:|r the export window did not load."])
       return
     end
     local db = BonanzaSettings
@@ -2004,7 +2006,7 @@ local function showExport(text, summary)
       width = 560, height = 380, theme = T, accent = T.accent })
     exportFrame = win
     local top = win.contentTop
-    local bug = win:Button("Report a bug", 110, showBugReport, "Shows the link to the bug reports to copy.")
+    local bug = win:Button(L["Report a bug"], 110, showBugReport, L["Shows the link to the bug reports to copy."])
     bug:SetPoint("TOPRIGHT", -14, top)
     win.info = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     win.info:SetPoint("TOPLEFT", 14, top - 2)
@@ -2038,7 +2040,7 @@ local function showExport(text, summary)
     win.edit = edit
   end
   exportFrame.text = text
-  exportFrame.info:SetText((summary or "") .. "\nPress Ctrl+C, then paste it at bencepo.github.io/leveltrail. Esc closes.")
+  exportFrame.info:SetText((summary or "") .. "\n" .. L["Press Ctrl+C, then paste it at bencepo.github.io/leveltrail. Esc closes."])
   exportFrame.edit:SetText(text)
   exportFrame:Show()
   exportFrame.edit:SetFocus()
@@ -2054,20 +2056,20 @@ local hud
 -- (layout "list"), with the farming numbers and buttons that replaced the big farm window.
 -- short: the caption under the value in the bar; off: off until switched on.
 local HUD_LINES = {
-  { key = "spotName", label = "Farm spot and respawn", short = "Spot" },
-  { key = "gold", label = "Gold per hour (farming)", short = "gold per hour" },
-  { key = "xp", label = "XP per hour (farming)", short = "XP per hour" },
-  { key = "level", label = "Level and progress", short = "Level" },
-  { key = "next", label = "Time to the next level", short = "next level" },
-  { key = "kills", label = "Kills per hour", short = "kills per hour" },
-  { key = "timer", label = "Farm session time", short = "farming" },
-  { key = "onLevel", label = "Time on this level", short = "on this level" },
-  { key = "session", label = "Play session", short = "play session" },
-  { key = "pace", label = "Pace (XP per hour, last levels)", short = "pace" },
-  { key = "cap", label = "Time to the level cap", short = "to the cap" },
-  { key = "farm", label = "Farming: gold and XP per hour in one line", short = "farming", off = true },
-  { key = "spot", label = "Farming: respawn at this spot", short = "respawn", off = true },
-  { key = "controls", label = "Buttons: start / stop, loot, spots, rested, menu", short = "" },
+  { key = "spotName", label = L["Farm spot and respawn"], short = L["Spot"] },
+  { key = "gold", label = L["Gold per hour (farming)"], short = L["gold per hour"] },
+  { key = "xp", label = L["XP per hour (farming)"], short = L["XP per hour"] },
+  { key = "level", label = L["Level and progress"], short = L["Level"] },
+  { key = "next", label = L["Time to the next level"], short = L["next level"] },
+  { key = "kills", label = L["Kills per hour"], short = L["kills per hour"] },
+  { key = "timer", label = L["Farm session time"], short = L["farming"] },
+  { key = "onLevel", label = L["Time on this level"], short = L["on this level"] },
+  { key = "session", label = L["Play session"], short = L["play session"] },
+  { key = "pace", label = L["Pace (XP per hour, last levels)"], short = L["pace"] },
+  { key = "cap", label = L["Time to the level cap"], short = L["to the cap"] },
+  { key = "farm", label = L["Farming: gold and XP per hour in one line"], short = L["farming"], off = true },
+  { key = "spot", label = L["Farming: respawn at this spot"], short = L["respawn"], off = true },
+  { key = "controls", label = L["Buttons: start / stop, loot, spots, rested, menu"], short = "" },
 }
 local HUD_INFO = {}
 for _, l in ipairs(HUD_LINES) do HUD_INFO[l.key] = l end
@@ -2151,44 +2153,44 @@ do
     local xp, xpMax = UnitXP("player") or 0, UnitXPMax("player") or 0
     if all or lineOn("level") then
       if p.atCap then
-        hudByKey.level = ("Level %d, the cap"):format(p.level)
+        hudByKey.level = (L["Level %d, the cap"]):format(p.level)
         barByKey.level = tostring(p.level)
       else
         local pct = xpMax > 0 and floor(xp / xpMax * 100) or 0
-        hudByKey.level = ("Level %d  %d%%"):format(p.level, pct)
+        hudByKey.level = (L["Level %d  %d%%"]):format(p.level, pct)
         barByKey.level = ("%d  |cff9a9486%d%%|r"):format(p.level, pct)
       end
     end
     local since = s.levelSince
     if (all or lineOn("onLevel")) and since and since.level == p.level and s.online and since.online then
-      hudByKey.onLevel = "On this level: " .. hm(s.online - since.online) .. (since.partial and " (since install)" or "")
+      hudByKey.onLevel = (since.partial and L["On this level: %s (since install)"] or L["On this level: %s"]):format(hm(s.online - since.online))
       barByKey.onLevel = hm(s.online - since.online)
     end
     if all or lineOn("session") then
       if p.sessionXpPerHour then
-        hudByKey.session = "Session: " .. thousands(p.sessionXpPerHour) .. " XP/h, " .. hm((p.sessionMinutes or 0) * 60)
+        hudByKey.session = (L["Session: %s XP/h, %s"]):format(thousands(p.sessionXpPerHour), hm((p.sessionMinutes or 0) * 60))
         barByKey.session = hm((p.sessionMinutes or 0) * 60)
       elseif p.sessionMinutes then
-        hudByKey.session = "Session: " .. hm(p.sessionMinutes * 60)
+        hudByKey.session = (L["Session: %s"]):format(hm(p.sessionMinutes * 60))
         barByKey.session = hm(p.sessionMinutes * 60)
       end
     end
     if (all or lineOn("pace")) and p.xpPerHour then
-      hudByKey.pace = "Pace: " .. thousands(p.xpPerHour) .. " XP/h (last " .. (p.levelsUsed or 0) .. " levels)"
+      hudByKey.pace = (L["Pace: %s XP/h (last %d levels)"]):format(thousands(p.xpPerHour), p.levelsUsed or 0)
       barByKey.pace = "|cffa98bff" .. thousands(p.xpPerHour) .. "|r"
     end
     if not p.atCap then
       if p.secToNext then
         if all or lineOn("next") then
-          hudByKey.next = "Next level: " .. hm(p.secToNext)
+          hudByKey.next = (L["Next level: %s"]):format(hm(p.secToNext))
           barByKey.next = hm(p.secToNext)
         end
         if all or lineOn("cap") then
-          hudByKey.cap = ("Level %d: %s online"):format(p.maxLevel, hm(p.secToCap))
+          hudByKey.cap = (L["Level %d: %s online"]):format(p.maxLevel, hm(p.secToCap))
           barByKey.cap = hm(p.secToCap)
         end
       elseif all or lineOn("next") then
-        hudByKey.next = "Time to level: after the first full level"
+        hudByKey.next = L["Time to level: after the first full level"]
         barByKey.next = "-"
       end
     end
@@ -2210,41 +2212,41 @@ do
           local resp, nS = Farm.Respawn(spot)
           local hyper = resp and Farm.IsHyper(resp, nS)
           local tail = resp and ((hyper and " |cff5fd39a" or " |cff9a9486") .. floor(resp + 0.5) .. " s|r") or ""
-          hudByKey.spotName = "Spot: " .. name .. tail .. (hyper and " |cff5fd39a(hyperspawn)|r" or "")
+          hudByKey.spotName = (L["Spot: %s"]):format(name .. tail) .. (hyper and L[" |cff5fd39a(hyperspawn)|r"] or "")
           barByKey.spotName = name .. tail
           Bar.hyper = hyper
         end
       end
       if all or lineOn("gold") then
         local v = r.gph and (UIlib and UIlib.Coins and UIlib:Coins(r.gph, 12) or FarmUI.money(r.gph, true)) or "|cff9a9486-|r"
-        hudByKey.gold, barByKey.gold = "Gold per hour: " .. v, v
+        hudByKey.gold, barByKey.gold = (L["Gold per hour: %s"]):format(v), v
       end
       if all or lineOn("xp") then
         local v = r.xph and ("|cffa98bff" .. FarmUI.num(r.xph) .. "|r") or "|cff9a9486-|r"
-        hudByKey.xp, barByKey.xp = "XP per hour: " .. v, v
+        hudByKey.xp, barByKey.xp = (L["XP per hour: %s"]):format(v), v
       end
       if all or lineOn("kills") then
         local v = r.kph and FarmUI.num(r.kph) or "-"
-        hudByKey.kills, barByKey.kills = "Kills per hour: " .. v, v
+        hudByKey.kills, barByKey.kills = (L["Kills per hour: %s"]):format(v), v
       end
       if all or lineOn("timer") then
         local ses = Farm.session()
         local on = ses.running == true
-        local v = (on and "|cff5fd39a" or "|cff9a9486") .. hm(ses.active or 0) .. "|r" .. (on and "" or " |cff9a9486stopped|r")
-        hudByKey.timer, barByKey.timer = "Farming: " .. v, v
+        local v = (on and "|cff5fd39a" or "|cff9a9486") .. hm(ses.active or 0) .. "|r" .. (on and "" or L[" |cff9a9486stopped|r"])
+        hudByKey.timer, barByKey.timer = (L["Farming: %s"]):format(v), v
       end
     end
     if not all and lineOn("controls") then hudByKey.controls, barByKey.controls = "", "" end
     if Farm and (all or lineOn("farm")) then
       if r.gph then
-        hudByKey.farm = ("Farming: %s/h, %s XP/h"):format(ns.FarmUI.money(r.gph, true), ns.FarmUI.num(r.xph))
+        hudByKey.farm = (L["Farming: %s/h, %s XP/h"]):format(ns.FarmUI.money(r.gph, true), ns.FarmUI.num(r.xph))
       end
     end
     if Farm and (all or lineOn("spot")) then
       local _, spot = Farm.CurrentSpot()
       local resp, nS = Farm.Respawn(spot)
       if resp then
-        hudByKey.spot = "Respawn here: " .. ns.FarmUI.respawnText(resp, nS)
+        hudByKey.spot = (L["Respawn here: %s"]):format(ns.FarmUI.respawnText(resp, nS))
         barByKey.spot = floor(resp + 0.5) .. " s"
       end
     end
@@ -2269,7 +2271,7 @@ end
 
 -- One text per line, stacked in the chosen order, each in its own size.
 local HUD_GAP = 2
-local HUD_EMPTY_LINES = { { key = "none", text = "Bonanza: no lines chosen", value = "Bonanza: no parts chosen" } }
+local HUD_EMPTY_LINES = { { key = "none", text = L["Bonanza: no lines chosen"], value = L["Bonanza: no parts chosen"] } }
 local changedLayout = false
 
 -- The buttons part: Start / Stop, loot, spots, menu as small round buttons.
@@ -2314,16 +2316,16 @@ function Bar.controls()
     return b
   end
   local Farm, FarmUI = ns.Farm, ns.FarmUI
-  f.play = button(1, "play", function() return Farm.Running() and "Stop farming" or "Start farming" end,
-    "A farming session counts gold, XP, loot and kills. Spots measure all the time.", function()
+  f.play = button(1, "play", function() return Farm.Running() and L["Stop farming"] or L["Start farming"] end,
+    L["A farming session counts gold, XP, loot and kills. Spots measure all the time."], function()
       if Farm.Running() then Farm.StopSession() else Farm.StartSession() end
     end)
   f.play.active = function() return not Farm.Running() end
-  button(2, "bag", "Loot", "The loot and the mobs of this session, in a window of their own.", function() FarmUI.ToggleLoot() end)
-  button(3, "map", "Spots", "Farm spots for your level: respawn, gold and XP per hour. Click a spot: map pin.",
+  button(2, "bag", L["Loot"], L["The loot and the mobs of this session, in a window of their own."], function() FarmUI.ToggleLoot() end)
+  button(3, "map", L["Spots"], L["Farm spots for your level: respawn, gold and XP per hour. Click a spot: map pin."],
     function() FarmUI.ToggleSpots() end)
-  button(4, "hourglass", "Rested", "Rested XP of all your characters and when each is full.", function() ns.Rested.Toggle() end)
-  button(5, "gear", "Settings", "Opens the Bonanza menu: the bar's parts, layout and look.", function() FarmUI.OpenMenu() end)
+  button(4, "hourglass", L["Rested"], L["Rested XP of all your characters and when each is full."], function() ns.Rested.Toggle() end)
+  button(5, "gear", L["Settings"], L["Opens the Bonanza menu: the bar's parts, layout and look."], function() FarmUI.OpenMenu() end)
   hud.controls = f
   return f
 end
@@ -2366,7 +2368,7 @@ function Bar.logo()
     self.glow:SetVertexColor(a[1], a[2], a[3], 0.6)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:AddLine("Bonanza")
-    GameTooltip:AddLine("Click: settings. Drag the bar to move it; the game's Edit Mode moves it too.", 1, 1, 1, true)
+    GameTooltip:AddLine(L["Click: settings. Drag the bar to move it; the game's Edit Mode moves it too."], 1, 1, 1, true)
     GameTooltip:Show()
   end)
   f:SetScript("OnLeave", function(self)
@@ -2413,7 +2415,7 @@ Bar.SAMPLE = {
   session = function() return hm(359940) end,
   cap = function() return hm(3599940) end,
   pace = function() return ns.FarmUI and ns.FarmUI.num(999999) or "999.9k" end,
-  timer = function() return hm(35940) .. " stopped" end,
+  timer = function() return hm(35940) .. L[" stopped"] end,
   spot = function() return "999 s" end,
 }
 Bar.SPOT_W = 160 -- the farm spot's name gets a fixed width; longer names are cut with "..."
@@ -2901,7 +2903,7 @@ local function showOptions()
   if optionsWin then optionsWin:Toggle(); return end
   local UI = LibStub and LibStub("BencepoUI-1.0", true)
   if not UI then
-    print("|cffff5555Bonanza:|r the options window did not load. /bz still turns the bar on and off.")
+    print(L["|cffff5555Bonanza:|r the options window did not load. /bz still turns the bar on and off."])
     return
   end
   local t = hudSettings()
@@ -2912,68 +2914,68 @@ local function showOptions()
   local win = UI:CreateWindow({ name = "BonanzaOptions", solid = true, title = "Bonanza", addon = "Bonanza",
     width = 540, height = 300, theme = THEME, accent = ACCENT, db = db, posKey = "optPos",
     bugUrl = BUG_URL, tabs = true, site = "https://bencepo.github.io/leveltrail/" })
-  local L, R = 16, 290
+  local X1, X2 = 16, 290
   -- tabs (BencepoUI 33), in this order; the sections below pick theirs with win:Tab(key)
   -- menu audit (Dec 25): the General tab went (Minimap button on Look, Session recap on Bar);
   -- a saved tab of the old layout opens its new place
   if db.uiTab == "general" then db.uiTab = "look" end
-  for _, tb in ipairs({ { "bar", "Bar", "hourglass" }, { "farm", "Farming", "map" }, { "look", "Look", "palette" } }) do
+  for _, tb in ipairs({ { "bar", L["Bar"], "hourglass" }, { "farm", L["Farming"], "map" }, { "look", L["Look"], "palette" } }) do
     win:Tab(tb[1], tb[2], tb[3])
   end
   -- the Bar tab in two pages (BencepoUI 34, Ben's design A: a small switch inside the tab, each page fits);
   -- the page key "bar" stays for the saved page, its label is Layout (menu audit)
-  local barPages = win:Tab("bar"):SubTabs({ { "bar", "Layout", "hourglass" }, { "parts", "Parts", "list" } })
+  local barPages = win:Tab("bar"):SubTabs({ { "bar", L["Layout"], "hourglass" }, { "parts", L["Parts"], "list" } })
 
   -- always visible: the windows Bonanza opens
   local top = barPages.bar:Banner(84)
   top:Tiles(0, 0, 516, 4, {
-    { "export", "Export", function() SlashCmdList["BONANZA"]("") end,
-      "Opens the export for the web viewer at bencepo.github.io/leveltrail." },
-    { "map", "Spots", function() ns.FarmUI.ToggleSpots() end,
-      "Farm spots for your level: respawn, gold and XP per hour. Also /bz spots." },
-    { "bag", "Loot", function() ns.FarmUI.ToggleLoot() end,
-      "The loot and the mobs of this farming session. Also /bz loot." },
-    { "hourglass", "Rested", function() ns.Rested.Toggle() end,
-      "Rested XP of all your characters and when each is full. Also /bz rested." },
+    { "export", L["Export"], function() SlashCmdList["BONANZA"]("") end,
+      L["Opens the export for the web viewer at bencepo.github.io/leveltrail."] },
+    { "map", L["Spots"], function() ns.FarmUI.ToggleSpots() end,
+      L["Farm spots for your level: respawn, gold and XP per hour. Also /bz spots."] },
+    { "bag", L["Loot"], function() ns.FarmUI.ToggleLoot() end,
+      L["The loot and the mobs of this farming session. Also /bz loot."] },
+    { "hourglass", L["Rested"], function() ns.Rested.Toggle() end,
+      L["Rested XP of all your characters and when each is full. Also /bz rested."] },
   }, 54)
-  top:Text(2, -64, "Open this window with /trail menu or /bz menu.", 500)
+  top:Text(2, -64, L["Open this window with /trail menu or /bz menu."], 500)
 
   -- collapsible sections, all closed at first
   local function pct(v) return v .. "%" end
-  local tracker = barPages.bar:Section("tracker", "Bonanza bar", 204, "hourglass")
-  tracker:Check(L, -8, "Show the bar", "The bar with your farm spot, gold and XP per hour, level and buttons. Saved per character. Also /bz.",
+  local tracker = barPages.bar:Section("tracker", L["Bonanza bar"], 204, "hourglass")
+  tracker:Check(X1, -8, L["Show the bar"], L["The bar with your farm spot, gold and XP per hour, level and buttons. Saved per character. Also /bz."],
     function() local st = store().hud; return not (st and st.shown == false) end, function(v) hudShow(v) end)
-  tracker:Check(L, -32, "Lock position", "The bar cannot be dragged, and clicks go through it to the game (its buttons still work).",
+  tracker:Check(X1, -32, L["Lock position"], L["The bar cannot be dragged, and clicks go through it to the game (its buttons still work)."],
     function() return t.locked end, function(v) t.locked = v; hudApplyLook() end)
-  tracker:Check(L, -56, "Hide in combat", "Hides the bar while you are in combat.",
+  tracker:Check(X1, -56, L["Hide in combat"], L["Hides the bar while you are in combat."],
     function() return t.hideInCombat end, function(v) t.hideInCombat = v; hudRefreshShown() end)
-  tracker:Dropdown(L, -84, "Layout", 150, { { "bar", "Bar (side by side)" }, { "list", "List (stacked)" } },
-    function() return t.layout end, function(v) t.layout = v; hudApplyLook() end, "Side by side as a bar, or stacked like the old tracker.")
-  tracker:Dropdown(L, -130, "Text alignment (list)", 150, { { "LEFT", "Left" }, { "CENTER", "Centre" }, { "RIGHT", "Right" } },
-    function() return t.align end, function(v) t.align = v; hudApplyLook() end, "Alignment of the text in the list layout.")
-  tracker:Check(L, -176, "Captions", "A small caption under each value. Off: symbols and numbers only, the name on hover.",
+  tracker:Dropdown(X1, -84, L["Layout"], 150, { { "bar", L["Bar (side by side)"] }, { "list", L["List (stacked)"] } },
+    function() return t.layout end, function(v) t.layout = v; hudApplyLook() end, L["Side by side as a bar, or stacked like the old tracker."])
+  tracker:Dropdown(X1, -130, L["Text alignment (list)"], 150, { { "LEFT", L["Left"] }, { "CENTER", L["Centre"] }, { "RIGHT", L["Right"] } },
+    function() return t.align end, function(v) t.align = v; hudApplyLook() end, L["Alignment of the text in the list layout."])
+  tracker:Check(X1, -176, L["Captions"], L["A small caption under each value. Off: symbols and numbers only, the name on hover."],
     function() return t.captions == true end, function(v) t.captions = v or nil; hudUpdate() end)
-  local resetPos = tracker:Button("Reset position", 130, function() hudResetPosition() end,
-    "Puts the bar back to its starting place at the top centre. The game's Edit Mode moves it too.", "target")
-  resetPos:SetPoint("TOPLEFT", R, -134)
-  tracker:Slider(R, -8, "Size", 50, 200, 10, function() return floor(t.scale * 100 + 0.5) end,
-    function(v) t.scale = v / 100; hudApplyLook() end, "Scale of the bar.", 150, pct)
-  tracker:Slider(R, -48, "Background", 0, 100, 10, function() return floor(t.alpha * 100 + 0.5) end,
-    function(v) t.alpha = v / 100; hudApplyLook() end, "Opacity of the background. 0% shows only the text.", 150, pct)
-  tracker:Slider(R, -88, "Window opacity", 0, 100, 10, function() return floor((t.opacity or 1) * 100 + 0.5) end,
+  local resetPos = tracker:Button(L["Reset position"], 130, function() hudResetPosition() end,
+    L["Puts the bar back to its starting place at the top centre. The game's Edit Mode moves it too."], "target")
+  resetPos:SetPoint("TOPLEFT", X2, -134)
+  tracker:Slider(X2, -8, L["Size"], 50, 200, 10, function() return floor(t.scale * 100 + 0.5) end,
+    function(v) t.scale = v / 100; hudApplyLook() end, L["Scale of the bar."], 150, pct)
+  tracker:Slider(X2, -48, L["Background"], 0, 100, 10, function() return floor(t.alpha * 100 + 0.5) end,
+    function(v) t.alpha = v / 100; hudApplyLook() end, L["Opacity of the background. 0% shows only the text."], 150, pct)
+  tracker:Slider(X2, -88, L["Window opacity"], 0, 100, 10, function() return floor((t.opacity or 1) * 100 + 0.5) end,
     function(v) t.opacity = v / 100; hudApplyLook() end,
-    "Opacity of the whole bar, text included. With the mouse over it, it is fully visible.", 150, pct)
+    L["Opacity of the whole bar, text included. With the mouse over it, it is fully visible."], 150, pct)
 
   -- lines: on/off, order (arrows) and font size (- / +); the rows follow the chosen order
-  local lines = barPages.parts:Section("lines", "Parts of the bar", 20 + #HUD_LINES * 24 + 30, "list")
+  local lines = barPages.parts:Section("lines", L["Parts of the bar"], 20 + #HUD_LINES * 24 + 30, "list")
   local sizeHead = lines:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   -- the controls sit at the right edge, so long line names keep their room
   local COL = 380
   sizeHead:SetPoint("TOPLEFT", COL + 4, -4)
-  sizeHead:SetText("Order")
+  sizeHead:SetText(L["Order"])
   local sizeHead2 = lines:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   sizeHead2:SetPoint("TOPLEFT", COL + 70, -4)
-  sizeHead2:SetText("Size")
+  sizeHead2:SetText(L["Size"])
   local rows = {}
   local function small(text, tip, onClick)
     local b = lines:Button(text, 20, onClick, tip)
@@ -2983,14 +2985,14 @@ local function showOptions()
   for _, line in ipairs(HUD_LINES) do
     local key = line.key
     local r = {}
-    r.check = lines:Check(L, -8, line.label, "Show this part in the bar.",
+    r.check = lines:Check(X1, -8, line.label, L["Show this part in the bar."],
       function() return lineOn(key) end, function(v) t.lines[key] = v; hudUpdate() end)
-    r.up = small("^", "Move this line up.", function() moveLine(key, -1); hudUpdate() end)
-    r.down = small("v", "Move this line down.", function() moveLine(key, 1); hudUpdate() end)
-    r.minus = small("-", "Smaller text for this line.", function()
+    r.up = small("^", L["Move this line up."], function() moveLine(key, -1); hudUpdate() end)
+    r.down = small("v", L["Move this line down."], function() moveLine(key, 1); hudUpdate() end)
+    r.minus = small("-", L["Smaller text for this line."], function()
       t.sizes[key] = max(lineSize(key) - 1, HUD_SIZE_MIN); hudUpdate()
     end)
-    r.plus = small("+", "Larger text for this line.", function()
+    r.plus = small("+", L["Larger text for this line."], function()
       t.sizes[key] = min(lineSize(key) + 1, HUD_SIZE_MAX); hudUpdate()
     end)
     r.size = lines:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -3002,7 +3004,7 @@ local function showOptions()
     for i, key in ipairs(lineOrder()) do
       local r, y = rows[key], -20 - (i - 1) * 24
       r.check:ClearAllPoints()
-      r.check:SetPoint("TOPLEFT", L, y)
+      r.check:SetPoint("TOPLEFT", X1, y)
       r.up:ClearAllPoints()
       r.up:SetPoint("TOPLEFT", COL, y + 1)
       r.down:ClearAllPoints()
@@ -3018,48 +3020,45 @@ local function showOptions()
       r.down:SetEnabled(i < #HUD_LINES)
     end
   end)
-  local resetLines = lines:Button("Default parts", 120, function()
+  local resetLines = lines:Button(L["Default parts"], 120, function()
     t.order, t.sizes, t.lines = {}, {}, {}
     hudUpdate()
-  end, "The default parts, order and sizes.")
-  resetLines:SetPoint("TOPLEFT", L, -20 - #HUD_LINES * 24 - 2)
+  end, L["The default parts, order and sizes."])
+  resetLines:SetPoint("TOPLEFT", X1, -20 - #HUD_LINES * 24 - 2)
 
-  local session = barPages.bar:Section("session", "Session", 32, "clock")
-  session:Check(L, -8, "Session recap in chat", "When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant.",
+  local session = barPages.bar:Section("session", L["Session"], 32, "clock")
+  session:Check(X1, -8, L["Session recap in chat"], L["When you log out or quit: time, levels, XP per hour, gold, deaths and dungeons of the play session. Shown at the next login if the logout was instant."],
     recap.on, function(v) BonanzaSettings.recap = v end)
 
   -- farming (was the Options tab of the farm window); the small card on its own page (menu audit)
   local FarmUI, Farm = ns.FarmUI, ns.Farm
-  local farmPages = win:Tab("farm"):SubTabs({ { "farm", "Farming", "map" }, { "card", "Card", "target" } })
+  local farmPages = win:Tab("farm"):SubTabs({ { "farm", L["Farming"], "map" }, { "card", L["Card"], "target" } })
   if Farm and ns.Share then
     local Share = ns.Share
-    local farm = farmPages.farm:Section("farm", "Farming", 186, "map")
-    farm:Check(L, -8, "Share spots", "Sends what Bonanza measured at your spots (respawn, gold and XP per hour, "
-      .. "levels, position) over a hidden addon channel and receives other Bonanza players' spots. Nothing about "
-      .. "your gold, items or character.", function() return Share.Enabled() end, function(v) Share.Set(v) end)
-    farm:Check(R, -8, "Chat line on a hyperspawn", "Prints a line when the spot you are at turns out to be a hyperspawn.",
+    local farm = farmPages.farm:Section("farm", L["Farming"], 186, "map")
+    farm:Check(X1, -8, L["Share spots"], L["Sends what Bonanza measured at your spots (respawn, gold and XP per hour, levels, position) over a hidden addon channel and receives other Bonanza players' spots. Nothing about your gold, items or character."], function() return Share.Enabled() end, function(v) Share.Set(v) end)
+    farm:Check(X2, -8, L["Chat line on a hyperspawn"], L["Prints a line when the spot you are at turns out to be a hyperspawn."],
       function() return Farm.Setting("announce", true) end, function(v) Farm.SetSetting("announce", v) end)
-    farm:Check(L, -32, "Start on kill or loot", "The session starts by itself with the first kill, loot or XP, so you never need to press Start.",
+    farm:Check(X1, -32, L["Start on kill or loot"], L["The session starts by itself with the first kill, loot or XP, so you never need to press Start."],
       function() return Farm.Setting("autoStart", true) end, function(v) Farm.SetSetting("autoStart", v) end)
-    farm:Check(R, -32, "Spots of all levels", "The Spots window shows every spot, not only those for your level.",
+    farm:Check(X2, -32, L["Spots of all levels"], L["The Spots window shows every spot, not only those for your level."],
       function() return Farm.db().settings.spotsAll == true end, function(v) Farm.SetSetting("spotsAll", v and true or nil) end)
-    farm:Slider(L, -60, "Hyperspawn up to", 15, 120, 5, function() return Farm.Setting("hyperSec", Farm.HYPER_SEC) end,
+    farm:Slider(X1, -60, L["Hyperspawn up to"], 15, 120, 5, function() return Farm.Setting("hyperSec", Farm.HYPER_SEC) end,
       function(v) Farm.SetSetting("hyperSec", v) end,
-      "A spot counts as a hyperspawn when its median respawn is at most this long (3 samples or more).", 180,
+      L["A spot counts as a hyperspawn when its median respawn is at most this long (3 samples or more)."], 180,
       function(v) return v .. " s" end)
-    farm:Dropdown(R, -58, "Value items at", 200, { { "ah", "Auction, else vendor" }, { "vendor", "Vendor price" } },
+    farm:Dropdown(X2, -58, L["Value items at"], 200, { { "ah", L["Auction, else vendor"] }, { "vendor", L["Vendor price"] } },
       function() return Farm.Setting("valueAt", "ah") end, function(v) Farm.SetSetting("valueAt", v) end,
-      "Auction prices come from VendorFloor, else Auctionator. Gear and bound items count at the vendor price.")
-    farm:Slider(L, -104, "Text in Spots and Loot", 10, 20, 1, function() return FarmUI.TextSize and FarmUI.TextSize() or 13 end,
+      L["Auction prices come from VendorFloor, else Auctionator. Gear and bound items count at the vendor price."])
+    farm:Slider(X1, -104, L["Text in Spots and Loot"], 10, 20, 1, function() return FarmUI.TextSize and FarmUI.TextSize() or 13 end,
       function(v) Farm.SetSetting("windowText", v) end,
-      "Text size of the Spots and Loot windows; rows and columns grow with it.", 180, function(v) return v .. " pt" end)
-    local unhide = farm:Button("Show hidden spots", 160, function()
+      L["Text size of the Spots and Loot windows; rows and columns grow with it."], 180, function(v) return v .. " pt" end)
+    local unhide = farm:Button(L["Show hidden spots"], 160, function()
       Farm.db().settings.hiddenSpots = nil
       FarmUI.Refresh()
-    end, "Spots you hid with a right-click in the Spots window come back.", "eye")
-    unhide:SetPoint("TOPLEFT", farm, "TOPLEFT", R, -112)
-    farm:Check(L, -150, "Show my name on the leaderboard", "Other Bonanza players see your character name and class in "
-      .. "the Spots window's Top list instead of \"Player n\". Off: you are listed without a name. Needs Share spots.",
+    end, L["Spots you hid with a right-click in the Spots window come back."], "eye")
+    unhide:SetPoint("TOPLEFT", farm, "TOPLEFT", X2, -112)
+    farm:Check(X1, -150, L["Show my name on the leaderboard"], L["Other Bonanza players see your character name and class in the Spots window's Top list instead of \"Player n\". Off: you are listed without a name. Needs Share spots."],
       function() return ns.Share.ShowName() end, function(v) Farm.SetSetting("shareName", v and true or nil) end)
   end
 
@@ -3067,50 +3066,50 @@ local function showOptions()
   if FarmUI and Farm and FarmUI.ApplyCardLook then
     local function on(key) return function() return Farm.Setting(key, true) ~= false end end
     local function set(key) return function(v) Farm.SetSetting(key, v and true or false) FarmUI.ApplyCardLook() end end
-    local card = farmPages.card:Section("card", "Small card", 186, "target")
-    card:Dropdown(L, -6, "Shape", 200, { { "round", "Radar, round" }, { "square", "Radar, square" }, { "simple", "Simple" } },
+    local card = farmPages.card:Section("card", L["Small card"], 186, "target")
+    card:Dropdown(X1, -6, L["Shape"], 200, { { "round", L["Radar, round"] }, { "square", L["Radar, square"] }, { "simple", L["Simple"] } },
       function() return Farm.Setting("cardShape", "round") end,
       function(v) Farm.SetSetting("cardShape", v) if FarmUI.useShape then FarmUI.useShape(v) end end,
-      "The small farm card. Both radars show the same rings; Simple is a small panel with the two values.")
-    card:Check(R, -14, "Show the card", "The small card in addition to the Bonanza bar. Off by default. Also /bz card.",
+      L["The small farm card. Both radars show the same rings; Simple is a small panel with the two values."])
+    card:Check(X2, -14, L["Show the card"], L["The small card in addition to the Bonanza bar. Off by default. Also /bz card."],
       function() return FarmUI.CardShown and FarmUI.CardShown() end,
       function(v) if (FarmUI.CardShown() and true or false) ~= (v and true or false) then FarmUI.Toggle() end end)
-    card:Check(L, -58, "Glow", "The soft glow around the radar card.", on("cardGlow"), set("cardGlow"))
-    card:Check(R, -58, "Radar beam", "The beam that turns while the session runs.", on("cardBeam"), set("cardBeam"))
-    card:Check(L, -82, "Gold ring", "The outer ring: gold per hour.", on("cardGoldRing"), set("cardGoldRing"))
-    card:Check(R, -82, "XP ring", "The inner ring: the way to the next level.", on("cardXPRing"), set("cardXPRing"))
-    card:Check(L, -106, "Respawn symbol", "The flame on a hyperspawn, the clock or hourglass while the respawn is measured.",
+    card:Check(X1, -58, L["Glow"], L["The soft glow around the radar card."], on("cardGlow"), set("cardGlow"))
+    card:Check(X2, -58, L["Radar beam"], L["The beam that turns while the session runs."], on("cardBeam"), set("cardBeam"))
+    card:Check(X1, -82, L["Gold ring"], L["The outer ring: gold per hour."], on("cardGoldRing"), set("cardGoldRing"))
+    card:Check(X2, -82, L["XP ring"], L["The inner ring: the way to the next level."], on("cardXPRing"), set("cardXPRing"))
+    card:Check(X1, -106, L["Respawn symbol"], L["The flame on a hyperspawn, the clock or hourglass while the respawn is measured."],
       on("cardRespawn"), set("cardRespawn"))
     local goldBtn, xpBtn
-    card:Check(L, -130, "Gold ring in coin colours", "Copper under 5 gold an hour, silver up to 25, gold above. Off: your own colour.",
+    card:Check(X1, -130, L["Gold ring in coin colours"], L["Copper under 5 gold an hour, silver up to 25, gold above. Off: your own colour."],
       function() return type(Farm.Setting("cardGoldColor", nil)) ~= "table" end,
       function(v)
         if v then Farm.SetSetting("cardGoldColor", nil) FarmUI.ApplyCardLook()
-        else FarmUI.PickColor("cardGoldColor", FarmUI.GOLD_RGB, "Gold ring colour", win.T, goldBtn) end
+        else FarmUI.PickColor("cardGoldColor", FarmUI.GOLD_RGB, L["Gold ring colour"], win.T, goldBtn) end
       end)
-    goldBtn = card:Button("Gold ring colour", 140,
-      function() FarmUI.PickColor("cardGoldColor", FarmUI.GOLD_RGB, "Gold ring colour", win.T, goldBtn) end,
-      "Your own colour for the gold ring.", "palette")
-    goldBtn:SetPoint("TOPLEFT", L, -156)
-    xpBtn = card:Button("XP ring colour", 140,
-      function() FarmUI.PickColor("cardXPColor", FarmUI.XP_RGB, "XP ring colour", win.T, xpBtn) end,
-      "The colour of the XP ring.", "palette")
-    xpBtn:SetPoint("TOPLEFT", R, -156)
+    goldBtn = card:Button(L["Gold ring colour"], 140,
+      function() FarmUI.PickColor("cardGoldColor", FarmUI.GOLD_RGB, L["Gold ring colour"], win.T, goldBtn) end,
+      L["Your own colour for the gold ring."], "palette")
+    goldBtn:SetPoint("TOPLEFT", X1, -156)
+    xpBtn = card:Button(L["XP ring colour"], 140,
+      function() FarmUI.PickColor("cardXPColor", FarmUI.XP_RGB, L["XP ring colour"], win.T, xpBtn) end,
+      L["The colour of the XP ring."], "palette")
+    xpBtn:SetPoint("TOPLEFT", X2, -156)
   end
 
   local function style() return db.style or "logo" end
   win:Tab("look")
-  local appearance = win:Section("style", "Window", 56, "palette")
-  appearance:Dropdown(L, -6, "Style", 200, UI:StyleChoices(true), style, function(v)
+  local appearance = win:Section("style", L["Window"], 56, "palette")
+  appearance:Dropdown(X1, -6, L["Style"], 200, UI:StyleChoices(true), style, function(v)
     if v == style() then return end
     db.style = v
     UI:AskReload()
-  end, "Colours of Bonanza's windows and bar. Blizzard keeps the game's look for the bar. Applies after reloading the interface.")
-  appearance:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
+  end, L["Colours of Bonanza's windows and bar. Blizzard keeps the game's look for the bar. Applies after reloading the interface."])
+  appearance:Text(X2, -10, L["A new style applies after reloading the interface (/reload)."], 230)
   appearance:WindowLook(UI:Look(db))
   -- the minimap switch sits here in every Bencepo addon (menu audit, Dec 25)
-  local general = win:Section("general", "General", 32, "gear")
-  general:Check(L, -8, "Minimap button", "Show the Bonanza button at the minimap. The addon menu next to the minimap has it either way.",
+  local general = win:Section("general", L["General"], 32, "gear")
+  general:Check(X1, -8, L["Minimap button"], L["Show the Bonanza button at the minimap. The addon menu next to the minimap has it either way."],
     function() return minimapShown() end, function(v) setMinimapShown(v) end)
   win:Footer()
   optionsWin = win
@@ -3149,12 +3148,12 @@ local function hookEditMode()
     onEnter = function() setEditMode(true) end,
     onExit = function() setEditMode(false) end,
     onMoved = function(_, edge) hudPlace(edge) end,
-    sliders = { { "Size", 50, 200, 10, function() return floor(hudSettings().scale * 100 + 0.5) end,
+    sliders = { { L["Size"], 50, 200, 10, function() return floor(hudSettings().scale * 100 + 0.5) end,
       function(v)
         hudSettings().scale = v / 100
         hudApplyLook()
         if optionsWin then optionsWin:Refresh() end
-      end, function(v) return v .. "%" end, "Scale of the bar." } } })
+      end, function(v) return v .. "%" end, L["Scale of the bar."] } } })
 end
 
 ---------------------------------------------------------------- minimap button
@@ -3180,13 +3179,13 @@ local minimapButton
 local function minimapClick(button)
   if IsShiftKeyDown and IsShiftKeyDown() then
     local okF, errF = pcall(ns.FarmUI.Toggle)
-    if not okF then print("|cffff5555Bonanza: farm card failed:|r " .. tostring(errF)) end
+    if not okF then print(L["|cffff5555Bonanza: farm card failed:|r "] .. tostring(errF)) end
   elseif button == "RightButton" then
     local okH, errH = pcall(hudToggle)
-    if not okH then print("|cffff5555Bonanza: bar failed:|r " .. tostring(errH)) end
+    if not okH then print(L["|cffff5555Bonanza: bar failed:|r "] .. tostring(errH)) end
   else
     local okO, errO = pcall(showOptions)
-    if not okO then print("|cffff5555Bonanza: options failed:|r " .. tostring(errO)) end
+    if not okO then print(L["|cffff5555Bonanza: options failed:|r "] .. tostring(errO)) end
   end
 end
 
@@ -3197,10 +3196,10 @@ local function minimapTooltip(tip)
     for _, l in ipairs(lines) do tip:AddLine(l.text, 1, 1, 1) end
   end
   tip:AddLine(" ")
-  tip:AddLine("Left-click: settings", 0.6, 0.8, 1)
-  tip:AddLine("Right-click: the Bonanza bar on/off", 0.6, 0.8, 1)
-  tip:AddLine("Shift-click: the small card on/off", 0.6, 0.8, 1)
-  tip:AddLine("Drag: move. Hide it in the settings.", 0.6, 0.8, 1)
+  tip:AddLine(L["Left-click: settings"], 0.6, 0.8, 1)
+  tip:AddLine(L["Right-click: the Bonanza bar on/off"], 0.6, 0.8, 1)
+  tip:AddLine(L["Shift-click: the small card on/off"], 0.6, 0.8, 1)
+  tip:AddLine(L["Drag: move. Hide it in the settings."], 0.6, 0.8, 1)
 end
 
 -- Account-wide settings live in their own saved variable, apart from the characters
@@ -3252,7 +3251,7 @@ onLoginUI = function()
   if not (st and st.shown == false) then pcall(hudShow, true) end
   local ok, b = pcall(MinimapIcon, "Bonanza", "Interface\\AddOns\\Bonanza\\Icons\\minimap",
     minimapSettings(), minimapClick, minimapTooltip)
-  if ok then minimapButton = b else print("|cffff5555Bonanza: minimap button failed:|r " .. tostring(b)) end
+  if ok then minimapButton = b else print(L["|cffff5555Bonanza: minimap button failed:|r "] .. tostring(b)) end
 end
 
 -- Entry in the game's addon menu (the compartment next to the minimap), if the client has one.
@@ -3285,12 +3284,12 @@ end
 -- Builds the export of a record and shows it; false when the window could not open.
 local function exportRecord(rec, summary)
   local okE, data = pcall(buildExport, rec)
-  if not okE then print("|cffff5555Bonanza: export failed:|r " .. tostring(data)) return true end
+  if not okE then print(L["|cffff5555Bonanza: export failed:|r "] .. tostring(data)) return true end
   local out = {}
   local okJ, err = pcall(enc, data, out)
-  if not okJ then print("|cffff5555Bonanza: encoding failed:|r " .. tostring(err)) return true end
+  if not okJ then print(L["|cffff5555Bonanza: encoding failed:|r "] .. tostring(err)) return true end
   local okS, err2 = pcall(showExport, tconcat(out), summary)
-  if not okS then print("|cffff5555Bonanza: window failed:|r " .. tostring(err2)) end
+  if not okS then print(L["|cffff5555Bonanza: window failed:|r "] .. tostring(err2)) end
   return okS
 end
 
@@ -3301,19 +3300,19 @@ SlashCmdList["BONANZA"] = function(msg)
   pcall(function() LibStub("BencepoUI-1.0"):Trail("Bonanza", "/trail " .. msg) end)
   if msg == "hud" then
     local okH, errH = pcall(hudToggle)
-    if not okH then print("|cffff5555Bonanza: bar failed:|r " .. tostring(errH)) end
+    if not okH then print(L["|cffff5555Bonanza: bar failed:|r "] .. tostring(errH)) end
     return
   elseif msg == "options" or msg == "config" or msg == "menu" or msg == "settings" then
     local okO, errO = pcall(showOptions)
-    if not okO then print("|cffff5555Bonanza: options failed:|r " .. tostring(errO)) end
+    if not okO then print(L["|cffff5555Bonanza: options failed:|r "] .. tostring(errO)) end
     return
   elseif msg == "minimap" then
     local show = not minimapShown()
     if not setMinimapShown(show) then
-      print("|cffff5555Bonanza:|r there is no minimap button (LibDBIcon did not load). Use /trail or the addon menu.")
+      print(L["|cffff5555Bonanza:|r there is no minimap button (LibDBIcon did not load). Use /trail or the addon menu."])
       return
     end
-    print("|cff7fbf3f" .. TITLE .. "|r minimap button " .. (show and "shown" or "hidden"))
+    print("|cff7fbf3f" .. TITLE .. "|r " .. (show and L["minimap button shown"] or L["minimap button hidden"]))
     if optionsWin then optionsWin:Refresh() end
     return
   elseif msg == "bug" then
@@ -3321,28 +3320,28 @@ SlashCmdList["BONANZA"] = function(msg)
     return
   elseif msg == "session" then
     local cur = store().session
-    if not cur or not cur.start then print("|cff7fbf3fBonanza:|r no session yet."); return end
+    if not cur or not cur.start then print(L["|cff7fbf3fBonanza:|r no session yet."]); return end
     if sessionExpired(cur) then
-      print(("|cff7fbf3fBonanza:|r no running session. The last one started %s and lasted %s."):format(
+      print((L["|cff7fbf3fBonanza:|r no running session. The last one started %s and lasted %s."]):format(
         tostring(cur.date), hm((cur.last or cur.start) - cur.start)))
       return
     end
-    print(("|cff7fbf3fBonanza session|r %s: %s, %s XP, %d kills, %d quests, %d deaths, loot worth %s"):format(
-      hm(time() - cur.start), cur.level == UnitLevel("player") and ("level " .. cur.level) or (cur.level .. " -> " .. UnitLevel("player")),
+    print((L["|cff7fbf3fBonanza session|r %s: %s, %s XP, %d kills, %d quests, %d deaths, loot worth %s"]):format(
+      hm(time() - cur.start), cur.level == UnitLevel("player") and (L["level %d"]):format(cur.level) or (cur.level .. " -> " .. UnitLevel("player")),
       thousands(cur.xpGained), cur.kills or 0, cur.quests or 0, cur.deaths or 0,
       coins(cur.loot)))
     return
   elseif msg:match("^old") then
     local list = otherRecords()
-    if #list == 0 then print("|cff7fbf3fBonanza:|r no other record of this character.") return end
+    if #list == 0 then print(L["|cff7fbf3fBonanza:|r no other record of this character."]) return end
     local i = tonumber(msg:match("^old%s*(%d+)")) or 1
     local o = list[i]
-    if not o then print("|cff7fbf3fBonanza:|r there are " .. #list .. " older records: /trail old 1 to /trail old " .. #list .. ".") return end
-    exportRecord(o.rec, "Older record " .. i .. "/" .. #list .. " (" .. tostring(o.key) .. "), level " .. tostring(o.rec.level) ..
-      ", " .. tostring(o.rec.date) .. ". Paste it into the web viewer: it is added to this character's history.")
+    if not o then print((L["|cff7fbf3fBonanza:|r there are %d older records: /trail old 1 to /trail old %d."]):format(#list, #list)) return end
+    exportRecord(o.rec, (L["Older record %d/%d (%s), level %s, %s. Paste it into the web viewer: it is added to this character's history."]):format(
+      i, #list, tostring(o.key), tostring(o.rec.level), tostring(o.rec.date)))
     return
   elseif msg == "help" then
-    print("|cff7fbf3f" .. TITLE .. "|r /trail: export window, /trail chat: summary in chat, /trail session: this session so far, /trail hud: the Bonanza bar on/off, /trail options: settings, /trail minimap: minimap button on/off, /trail bug: report a bug, /trail old: export an older record of this character. Farming: /bz help")
+    print("|cff7fbf3f" .. TITLE .. L["|r /trail: export window, /trail chat: summary in chat, /trail session: this session so far, /trail hud: the Bonanza bar on/off, /trail options: settings, /trail minimap: minimap button on/off, /trail bug: report a bug, /trail old: export an older record of this character. Farming: /bz help"])
     return
   end
   -- export and chat summary: refresh the parts that only load with their window open, then everything
@@ -3350,32 +3349,32 @@ SlashCmdList["BONANZA"] = function(msg)
   dirty.rep = true
   local ok, s, why = pcall(snapshot)
   if ok and not s and why == "not ready" then
-    print("|cff7fbf3fBonanza:|r the game has not loaded your character yet. Try again in a moment.")
+    print(L["|cff7fbf3fBonanza:|r the game has not loaded your character yet. Try again in a moment."])
     return
   end
-  if not ok or not s then print("|cffff5555Bonanza: snapshot failed:|r " .. tostring(s)) return end
+  if not ok or not s then print(L["|cffff5555Bonanza: snapshot failed:|r "] .. tostring(s)) return end
   local g = floor(s.copper / 10000)
   local sv = floor((s.copper % 10000) / 100)
   local tal = talentCount(s.talents)
   local lb = s.libraryBooks
-  local summary = "Level " .. tostring(s.level) .. ", " .. g .. "g " .. sv .. "s, " .. tostring(s.zone) ..
-    (lb and (", library books " .. lb.count .. "/" .. lb.total) or "") .. " | " ..
-    count(s.equipped) .. " items, " .. tal .. " talents, " .. #s.questLog .. " quests, " .. count(s.recipes) .. " professions with recipes"
+  local summary = (L["Level %s, %dg %ds, %s"]):format(tostring(s.level), g, sv, tostring(s.zone)) ..
+    (lb and (L[", library books %d/%d"]):format(lb.count, lb.total) or "") .. " | " ..
+    (L["%d items, %d talents, %d quests, %d professions with recipes"]):format(count(s.equipped), tal, #s.questLog, count(s.recipes))
   local okP, p = pcall(pace, s)
   if okP and p and p.secToNext then
-    summary = summary .. " | " .. thousands(p.xpPerHour or p.sessionXpPerHour) .. " XP/h, next level in " ..
-      hm(p.secToNext) .. ", level " .. p.maxLevel .. " in " .. hm(p.secToCap)
+    summary = summary .. " | " .. (L["%s XP/h, next level in %s, level %d in %s"]):format(
+      thousands(p.xpPerHour or p.sessionXpPerHour), hm(p.secToNext), p.maxLevel, hm(p.secToCap))
   end
   if msg == "chat" then
     print("|cff7fbf3f" .. TITLE .. "|r " .. summary)
     return
   end
   if not exportRecord(s, summary) then
-    print("|cff7fbf3f" .. TITLE .. "|r " .. summary .. " (type /reload to write the file instead)")
+    print("|cff7fbf3f" .. TITLE .. "|r " .. summary .. L[" (type /reload to write the file instead)"])
   end
   local others = otherRecords()
   if #others > 0 then
-    print("|cff7fbf3fBonanza:|r " .. #others .. " older record(s) of this character found. Type /trail old to export them for the web viewer.")
+    print((L["|cff7fbf3fBonanza:|r %d older record(s) of this character found. Type /trail old to export them for the web viewer."]):format(#others))
   end
 end
 
@@ -3397,25 +3396,25 @@ SlashCmdList["BONANZAFARM"] = function(msg)
     ns.Rested.Toggle()
   elseif m == "reset" or m == "new" then
     Farm.ResetSession()
-    print("|cff7fbf3fBonanza:|r new farming session started.")
+    print(L["|cff7fbf3fBonanza:|r new farming session started."])
   elseif m == "start" then
     Farm.StartSession()
-    print("|cff7fbf3fBonanza:|r farming session running.")
+    print(L["|cff7fbf3fBonanza:|r farming session running."])
   elseif m == "stop" or m == "pause" then
     Farm.StopSession()
-    print("|cff7fbf3fBonanza:|r farming session stopped. /bz start goes on.")
+    print(L["|cff7fbf3fBonanza:|r farming session stopped. /bz start goes on."])
   elseif m == "share" then
     ns.Share.Set(not ns.Share.Enabled())
-    print("|cff7fbf3fBonanza:|r spot sharing " .. (ns.Share.Enabled() and "on." or "off."))
+    print(ns.Share.Enabled() and L["|cff7fbf3fBonanza:|r spot sharing on."] or L["|cff7fbf3fBonanza:|r spot sharing off."])
   elseif m == "debug" then
     local cfg = Farm.db().settings
     cfg.debug = not cfg.debug or nil
     if cfg.debug then Farm.db().log = {} end
-    print("|cff7fbf3fBonanza:|r diagnosis log " .. (cfg.debug and "on: loot, money and XP events are written down until /bz debug again (saved at /reload or logout)." or "off."))
+    print(cfg.debug and L["|cff7fbf3fBonanza:|r diagnosis log on: loot, money and XP events are written down until /bz debug again (saved at /reload or logout)."] or L["|cff7fbf3fBonanza:|r diagnosis log off."])
   elseif m == "export" then
     SlashCmdList["BONANZA"]("")
   elseif m == "help" then
-    print("|cff7fbf3f" .. TITLE .. "|r /bz: the Bonanza bar on/off, /bz card: the small card, /bz spots: spots for your level, /bz loot: loot of the session, /bz rested: rested XP of your characters, /bz start, /bz stop, /bz reset: new farming session, /bz share: spot sharing on/off, /bz export: export for the web viewer. Leveling: /trail help")
+    print("|cff7fbf3f" .. TITLE .. L["|r /bz: the Bonanza bar on/off, /bz card: the small card, /bz spots: spots for your level, /bz loot: loot of the session, /bz rested: rested XP of your characters, /bz start, /bz stop, /bz reset: new farming session, /bz share: spot sharing on/off, /bz export: export for the web viewer. Leveling: /trail help"])
   else
     SlashCmdList["BONANZA"](msg)
   end

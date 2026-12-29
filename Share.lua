@@ -17,6 +17,7 @@
 --   1A        "I answer that request"
 
 local _, ns = ...
+local L = ns.L
 local Farm = ns.Farm
 local floor, min, max, random = math.floor, math.min, math.max, math.random
 local tconcat, tsort = table.concat, table.sort
@@ -382,12 +383,12 @@ function Share.Board(metric, level, range, limit, onlyKey)
     local r = rows[i]
     r.rank = i
     if r.you then
-      r.label = "You"
+      r.label = L["You"]
     elseif r.name then
       r.label = r.name
     else
       anon = anon + 1
-      r.label = "Player " .. anon
+      r.label = (L["Player %d"]):format(anon)
     end
     out[i] = r
   end
