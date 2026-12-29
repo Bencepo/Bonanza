@@ -9,8 +9,9 @@ ns.WhatsNew = {
 	{ 1, "With the free addon GatherMate2_Data or QuestieDB installed, known herb and ore positions show at once, Mount Hyjal included with GatherMate2_Data." },
 	{ 1, "Rested: the Well Rested talent is read from the game on every client language." },
 	{ 1, "German client: zone names come from the game; sub-zone names of the starting spot list stay English instead of guessed." },
-	{ 1, "Shared spots: names sent by other players are cleaned, so they cannot carry colour codes, links or textures into the windows." },
 	{ 1, "German translation: on a German client the addon speaks German." },
+	{ "h", "Version 2.0.1" },
+	{ 1, "Shared spots: names sent by other players are cleaned, so they cannot carry colour codes, links or textures into the windows." },
 	{ 1, "Loot and Spots windows: the numbers update while the window is open." },
 	{ 1, "XP per hour: XP that was not loaded yet at login no longer counts the whole bar as gained." },
 	{ 1, "LevelTrail data: runs of a character Bonanza had already recorded are joined instead of skipped." },
@@ -19,7 +20,6 @@ ns.WhatsNew = {
 	{ 1, "Gold per hour: what you disenchant or open in a capital or rest area no longer counts for the session, and the time there does not either." },
 	{ 1, "Loot window, Mobs: mobs killed in a dungeon show their name instead of a number." },
 	{ 1, "Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once." },
-	{ "h", "Version 2.0.1" },
 	{ 1, "Rested: sorting by the Rested column follows the percentages shown." },
 	{ 1, "Spots: the line under a spot's name (zone and levels) is no longer cut off." },
 	{ 1, "Spots: gold and XP per hour and their column headers are centred." },
@@ -56,4 +56,4 @@ ns.WhatsNew = {
 	{ 1, "Rested: characters logged out in an inn or capital are counted as resting." },
 	{ 1, "XP from a quest reward that never arrived no longer swallows the XP of your next kills." },
 }
-ns.WhatsNewSum = "abe1def7"
+ns.WhatsNewSum = "58ecdef7"

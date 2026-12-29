@@ -9,8 +9,11 @@
 - With the free addon GatherMate2_Data or QuestieDB installed, known herb and ore positions show at once, Mount Hyjal included with GatherMate2_Data.
 - Rested: the Well Rested talent is read from the game on every client language.
 - German client: zone names come from the game; sub-zone names of the starting spot list stay English instead of guessed.
-- Shared spots: names sent by other players are cleaned, so they cannot carry colour codes, links or textures into the windows.
 - German translation: on a German client the addon speaks German.
+
+## 2.0.1
+
+- Shared spots: names sent by other players are cleaned, so they cannot carry colour codes, links or textures into the windows.
 - Loot and Spots windows: the numbers update while the window is open.
 - XP per hour: XP that was not loaded yet at login no longer counts the whole bar as gained.
 - LevelTrail data: runs of a character Bonanza had already recorded are joined instead of skipped.
@@ -19,9 +22,6 @@
 - Gold per hour: what you disenchant or open in a capital or rest area no longer counts for the session, and the time there does not either.
 - Loot window, Mobs: mobs killed in a dungeon show their name instead of a number.
 - Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once.
-
-## 2.0.1
-
 - Rested: sorting by the Rested column follows the percentages shown.
 - Spots: the line under a spot's name (zone and levels) is no longer cut off.
 - Spots: gold and XP per hour and their column headers are centred.
