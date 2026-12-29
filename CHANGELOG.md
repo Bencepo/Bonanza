@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Shared spots: names sent by other players are cleaned, so they cannot carry colour codes, links or textures into the windows.
 - Loot and Spots windows: the numbers update while the window is open.
 - XP per hour: XP that was not loaded yet at login no longer counts the whole bar as gained.
 - LevelTrail data: runs of a character Bonanza had already recorded are joined instead of skipped.

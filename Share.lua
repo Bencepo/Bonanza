@@ -138,7 +138,8 @@ function Share.Decode(text)
   if #f < 12 then return nil end
   local map = Num(f[1], 100000)
   if not map or map == 0 then return nil end
-  local name = f[2]
+  -- names come from other players: cleaned again here, so "|" codes (colours, links, textures) stay out
+  local name, mob = clean(f[2], 40), clean(f[12], 40)
   local d = {
     resp = f[3] ~= "" and Num(f[3], 1800) or nil,
     n = Num(f[4], 1000) or 0,
@@ -149,7 +150,7 @@ function Share.Decode(text)
     x = (Num(f[9], 1000) or 0) / 10,
     y = (Num(f[10], 1000) or 0) / 10,
     mins = Num(f[11], 1000000) or 0,
-    mob = f[12] ~= "" and f[12] or nil,
+    mob = mob ~= "" and mob or nil,
   }
   -- optional trailing fields (leaderboard opt-in): name allowed, class letter
   if f[13] == "1" then d.named = true end

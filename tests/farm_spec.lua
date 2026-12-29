@@ -274,6 +274,10 @@ describe("Bonanza farming", function()
 		assert.equal(55.2, d.x)
 		assert.equal("Burning Blade Fanatic", d.mob)
 		assert.is_nil(Share.Decode("1P x;y"))
+		-- a crafted message cannot carry colour codes, links or textures
+		local badKey, bad = Share.Decode("1P 1;|cffff0000Red|r;;1;;;1;1;0;0;0;|TInterface:64|t")
+		assert.is_nil(badKey:match("^%w+|(.*)$"):find("|", 1, true))
+		assert.is_nil(bad.mob:find("|", 1, true))
 		-- too little farmed: nothing sent
 		local small = Farm.spotRec("1411|Other")
 		small.active = 60
