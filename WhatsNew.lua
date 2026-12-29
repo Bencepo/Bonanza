@@ -3,6 +3,7 @@
 local _, ns = ...
 ns.WhatsNew = {
 	{ 1, "Shared spots: names sent by other players are cleaned, so they cannot carry colour codes, links or textures into the windows." },
+	{ 1, "German translation: on a German client the addon speaks German." },
 	{ 1, "Loot and Spots windows: the numbers update while the window is open." },
 	{ 1, "XP per hour: XP that was not loaded yet at login no longer counts the whole bar as gained." },
 	{ 1, "LevelTrail data: runs of a character Bonanza had already recorded are joined instead of skipped." },
@@ -48,4 +49,4 @@ ns.WhatsNew = {
 	{ 1, "Rested: characters logged out in an inn or capital are counted as resting." },
 	{ 1, "XP from a quest reward that never arrived no longer swallows the XP of your next kills." },
 }
-ns.WhatsNewSum = "a7b588dc"
+ns.WhatsNewSum = "cf2fa003"

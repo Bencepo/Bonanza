@@ -25,7 +25,7 @@ Bonanza (formerly LevelTrail, renamed Dec 2026): records a character's leveling 
 
 ## Rules
 
-- English only: UI texts, commands, descriptions. No translations (Ben does not want them), no `Notes-xxXX` in the .toc.
+- English is the source language: every visible text goes through `L["..."]` (`Locales.lua`), German in `Locales.deDE.lua`; run `python3 tools/locales.py` after changing texts. Slash commands, saved values, the export and texts compared with game data stay English.
 - Minimap button like every Bencepo addon: left-click opens the settings window.
 - Tests (`busted`), luacheck and LuaLS run in CI; LuaLS must report zero diagnostics.
 - Release: new version heading at the top of `CHANGELOG.md`, push to `main`; the workflow uploads to CurseForge and Wago. Test in game first.

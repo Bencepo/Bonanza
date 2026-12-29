@@ -21,6 +21,7 @@
 -- Data: BonanzaFarm (account): spots, other players' spots, settings, sessions per character.
 
 local _, ns = ...
+local L = ns.L
 local floor, max, min = math.floor, math.max, math.min
 local tsort, tremove = table.sort, table.remove
 
@@ -877,6 +878,8 @@ end
 
 -- English plural of a mob name's last word: Thug -> Thugs, Harpy -> Harpies, Wolf -> Wolves.
 local function plural(name)
+  -- German mob names do not take an English "s": they stay as the game writes them
+  if GetLocale() == "deDE" then return name end
   local irregular = { Wolf = "Wolves", Thief = "Thieves", Dwarf = "Dwarves", Elf = "Elves", Mouse = "Mice" }
   local head, last = name:match("^(.-)(%S+)$")
   if not last then return name end
@@ -925,7 +928,7 @@ function Farm.SpotName(spot, key)
     local cell = not sub and type(key) == "string" and key:match("|~(%d+,%d+)$")
     if cell then
       local cx, cy = cell:match("(%d+),(%d+)")
-      sub = ("Spot at %d, %d"):format(tonumber(cx) * 5 + 2, tonumber(cy) * 5 + 2)
+      sub = (L["Spot at %d, %d"]):format(tonumber(cx) * 5 + 2, tonumber(cy) * 5 + 2)
     end
     sub = sub or ""
   end
