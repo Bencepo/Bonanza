@@ -287,6 +287,16 @@ describe("Bonanza rested XP of alts", function()
 			assert.equal(5, (Rested.Rank({ wellRested = 9 })))
 		end)
 
+		it("finds the percentage in a description of any language", function()
+			for text, pct in pairs({ ["Rested XP accumulates 8% faster, cap 8%."] = 8,
+				["Erholung 12 % schneller."] = 12, ["\228\188\145 16\239\188\133"] = 16,
+				["Une vitesse accrue de 20\194\160%."] = 20 }) do
+				assert.equal(pct, Rested.DescriptionBonus(text), text)
+			end
+			assert.is_nil(Rested.DescriptionBonus("150% of a level"))
+			assert.is_nil(Rested.DescriptionBonus("no number"))
+		end)
+
 		it("reads the rank from the hidden aura, else the description, only when the spell is known", function()
 			assert.is_nil(Rested.GameRank())
 			env.auraPoints = 12

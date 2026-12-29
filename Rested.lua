@@ -35,6 +35,16 @@ local function secret(v) return issecretvalue ~= nil and issecretvalue(v) == tru
 -- an older (Classic) API by name, so the annotations do not mark it deprecated
 local function legacyFn(name) return _G[name] end
 
+-- The percentage in the talent's description, in any language: the first number followed by "%"
+-- (spaces between, also non-breaking ones), if it is one the talent can give.
+function Rested.DescriptionBonus(desc)
+  desc = desc:gsub("\194\160", " "):gsub("\226\128\175", " "):gsub("\239\188\133", "%%%%")
+  local pct = tonumber(desc:match("(%d+)%s*%%"))
+  local step = WR.per * 100
+  if pct and pct >= step and pct <= step * WR.ranks and pct % step == 0 then return pct end
+  return nil
+end
+
 -- Well Rested's rank from the game, or nil when it does not tell: the hidden passive aura's value
 -- (4 per rank), else the number in its description. Only when the spell is known to the character.
 function Rested.GameRank()
@@ -48,7 +58,7 @@ function Rested.GameRank()
     if type(p) == "number" and not secret(p) and p > 0 then pct = p end
     if not pct then
       local desc = C_Spell and C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(WR.spell)
-      if type(desc) == "string" and not secret(desc) then pct = tonumber(desc:match("(%d+)%% faster")) end
+      if type(desc) == "string" and not secret(desc) then pct = Rested.DescriptionBonus(desc) end
     end
     if not pct then return nil end
     return max(1, min(WR.ranks, floor(pct / (WR.per * 100) + 0.5)))
