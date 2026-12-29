@@ -6,7 +6,7 @@
 - New: click a zone for a round through its nodes, with the next one marked, a map pin and skip. It moves on as you gather.
 - New: while you gather, the simple small card shows the gathered nodes and the gathering gold per hour.
 - Gathering nodes (kind and position, no name) are shared with other players while Share spots is on. Switch: Settings > Farming > Share gathering nodes.
-- With the free addon QuestieDB installed, known herb and ore positions show at once.
+- With the free addon GatherMate2_Data or QuestieDB installed, known herb and ore positions show at once, Mount Hyjal included with GatherMate2_Data.
 - Rested: the Well Rested talent is read from the game on every client language.
 - German client: zone names come from the game; sub-zone names of the starting spot list stay English instead of guessed.
 - Shared spots: names sent by other players are cleaned, so they cannot carry colour codes, links or textures into the windows.

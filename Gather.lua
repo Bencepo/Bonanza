@@ -160,6 +160,8 @@ local TYPES = {
     { 1, 0, 656161 },                     -- Stunted Silverleaf
     { 1, 0, 654624 },                     -- Hyjal Silphium
     { 1, 0, 694732 },                     -- Tomb Weed
+    { 300, 248821, 566786 },              -- Demonsage (Wowhead Forever; 657410 has the same name, no skill)
+    { 300, 0, -4402 },                    -- Marefoil: object ID not known yet, the ID of GatherMate2 negated
   },
   [ORE] = {
     { 1, 2770, 1731, 2055, 3763, 103713 }, -- Copper Vein
@@ -182,6 +184,7 @@ local TYPES = {
     { 275, 10620, 175404 },               -- Rich Thorium Vein
     { 275, 10620, 177388 },               -- Ooze Covered Rich Thorium Vein
     { 275, 10620, 180215 },               -- Hakkari Thorium Vein
+    { 300, 248815, 566779 },              -- Heavy Thorium Vein
     { 305, 22202, 181068 },               -- Small Obsidian Chunk
     { 305, 22203, 181069 },               -- Large Obsidian Chunk
     { 1, 0, 656332 },                     -- Chunk of Amber
@@ -307,7 +310,7 @@ local function itemName(id)
 end
 
 -- A node's name, from the client: what it called the node or creature when you gathered it, the
--- creature's tooltip, else QuestieDB, else the name of the herb or ore the node yields.
+-- creature's tooltip, else QuestieDB or GatherMate2, else the name of the herb or ore the node yields.
 function Gather.NodeName(node)
   if node.k == SKIN then
     return node.name or (node.id and Farm.MobName(node.id)) or L["Unknown creature"]
@@ -440,7 +443,7 @@ function Gather.ZoneRate(map, kind, value)
 end
 
 ---------------------------------------------------------------------------
--- all known nodes: yours, other players' and QuestieDB's
+-- all known nodes: yours, other players' and those of other addons (GatherDB.lua)
 ---------------------------------------------------------------------------
 
 local function sharedOn()
@@ -458,8 +461,8 @@ end
 local cache, cacheRev, cacheShared = {}, -1, nil
 
 -- The nodes of a kind on a map: { k, id, x, y, level, own = your node or nil, others = number of
--- other players who reported it, q = true when only QuestieDB knows it, last, n }. Your own data
--- wins over a report, and both over QuestieDB.
+-- other players who reported it, q = the addon it is only known from (QuestieDB, GatherMate2), last, n }. Your own data
+-- wins over a report, and both over other addons.
 function Gather.Nodes(map, kind)
   local on = sharedOn()
   local rev = Gather.rev + (ns.GatherDB and ns.GatherDB.rev or 0) * 1e7
@@ -497,7 +500,7 @@ function Gather.Nodes(map, kind)
       for i = 1, listed do
         if Gather.Same(out[i], node) then known = true break end
       end
-      if not known then out[#out + 1] = { k = kind, id = node.id, x = node.x, y = node.y, others = 0, q = true } end
+      if not known then out[#out + 1] = { k = kind, id = node.id, x = node.x, y = node.y, others = 0, q = node.from } end
     end
   end
   cache[key] = out

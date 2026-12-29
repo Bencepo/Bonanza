@@ -400,6 +400,55 @@ describe("Bonanza gathering", function()
 		end)
 	end)
 
+	describe("GatherMate2_Data", function()
+		local loads
+		local DB
+		before_each(function()
+			DB = ns.GatherDB
+			DB.test.reset()
+			loads = 0
+			env.C_Timer = { After = function(_, f) f() end }
+			env.C_AddOns = {
+				IsAddOnLoaded = function() return false end,
+				GetAddOnInfo = function(name) return name, name, "", loads ~= nil, "DEMAND_LOADED" end,
+				LoadAddOn = function(name)
+					assert.equal("GatherMate2_Data", name)
+					loads = loads + 1
+					env.GatherMateData2HerbDB = { [1411] = { [1000200000] = 401, [1010200000] = 401, [6000600000] = 401, [3000300000] = 999 },
+						[2482] = { [5000500000] = 4401, [5500550000] = 4402 } }
+					env.GatherMateData2MineDB = { [2482] = { [4000400000] = 4201 } }
+				end,
+			}
+		end)
+		after_each(function()
+			env.GatherMateData2HerbDB, env.GatherMateData2MineDB, env.C_AddOns, env.GetLibQuestieDB = nil, nil, nil, nil
+			DB.test.reset()
+		end)
+
+		it("is loaded when the view opens and gives nodes by object ID, near ones of a type once", function()
+			assert.is_true(DB.Available())
+			assert.equal(0, loads)
+			DB.Load(function() return true end)
+			assert.equal(1, loads)
+			assert.equal("done", DB.state)
+			assert.equal(2, #DB.nodes[1411])
+			assert.equal(1618, DB.nodes[1411][1].id)
+			assert.equal("GatherMate2", DB.nodes[1411][1].from)
+			assert.equal(2, #Gather.Fitting(2482, Gather.HERB, 300))
+			assert.equal(0, #Gather.Fitting(2482, Gather.HERB, 299))
+			local vein = Gather.Fitting(2482, Gather.ORE, 300)[1]
+			assert.equal(566779, vein.id)
+			assert.is_true(math.abs(vein.x - 40) < 0.001 and math.abs(vein.y - 40) < 0.001)
+			assert.is_nil(next(Gather.db().nodes)) -- never saved
+		end)
+
+		it("knows the type of every GatherMate ID it maps", function()
+			for kind, ids in ipairs(DB.GM_IDS) do
+				for _, object in pairs(ids) do assert.equal(kind, Gather.OBJECTS[object] and Gather.OBJECTS[object].kind) end
+			end
+		end)
+	end)
+
 	describe("QuestieDB", function()
 		local asked
 		local function install(maxContract, zones)

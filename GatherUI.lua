@@ -257,7 +257,7 @@ function GatherUI.Attach(win, o)
     end
     local others, q = counts(list)
     if others > 0 then tip:AddDoubleLine(L["From other players"], nodesText(others), 0.66, 0.55, 1, 0.66, 0.55, 1) end
-    if q > 0 then tip:AddDoubleLine(L["From QuestieDB"], nodesText(q), 0.6, 0.6, 0.6, 0.6, 0.6, 0.6) end
+    if q > 0 then tip:AddDoubleLine(L["From other addons"], nodesText(q), 0.6, 0.6, 0.6, 0.6, 0.6, 0.6) end
     tip:AddLine(L["Click: route"], 0.6, 0.8, 1)
   end
 
@@ -432,7 +432,7 @@ function GatherUI.Attach(win, o)
     if e.others > 0 then
       tip:AddLine((e.others == 1 and L["From %d other player"] or L["From %d other players"]):format(e.others), 0.66, 0.55, 1)
     end
-    if e.q then tip:AddLine(L["Known from QuestieDB"], 0.6, 0.6, 0.6) end
+    if e.q then tip:AddLine(L["Known from %s"]:format(e.q), 0.6, 0.6, 0.6) end
   end
 
   local function dot(i)
@@ -634,7 +634,7 @@ function GatherUI.Attach(win, o)
       elseif e.others > 0 then
         sub = (e.others == 1 and L["From %d other player"] or L["From %d other players"]):format(e.others)
       else
-        sub = L["Known from QuestieDB"]
+        sub = L["Known from %s"]:format(e.q or "?")
       end
       cardSub:SetText(sub)
     else
@@ -745,7 +745,7 @@ function GatherUI.Attach(win, o)
         elseif db and db.Available() then
           msg = L["Fills as you gather and from other players."]
         else
-          msg = L["Fills as you gather and from other players. The free addon QuestieDB adds known nodes at once."]
+          msg = L["Fills as you gather and from other players. The free addons GatherMate2_Data and QuestieDB add known nodes at once."]
         end
       end
       empty:SetText(msg)
