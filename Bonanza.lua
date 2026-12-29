@@ -1616,7 +1616,20 @@ local function moveFromLevelTrail()
   if type(BonanzaDB) ~= "table" then BonanzaDB = {} end
   local n = 0
   for k, v in pairs(old) do
-    if BonanzaDB[k] == nil then BonanzaDB[k] = v; if type(v) == "table" and k ~= "_minimap" then n = n + 1 end end
+    local mine = BonanzaDB[k]
+    if mine == nil then
+      BonanzaDB[k] = v
+      if type(v) == "table" and k ~= "_minimap" then n = n + 1 end
+    elseif k ~= "_minimap" and type(v) == "table" and type(mine) == "table" then
+      -- Bonanza recorded this character before the old data was loaded: both histories count
+      if (v.ts or 0) > (mine.ts or 0) then
+        mergeRecord(v, mine)
+        BonanzaDB[k] = v
+      else
+        mergeRecord(mine, v)
+      end
+      n = n + 1
+    end
   end
   local oldSet = rawget(_G, "LevelTrailSettings")
   if type(oldSet) == "table" then
@@ -3417,5 +3430,5 @@ ns.test = {
   migrate = migrate, bankBagIDs = bankBagIDs, store = store, lootQueue = lootQueue, lootReceived = lootReceived,
   lineOrder = lineOrder, moveLine = moveLine, lineSize = lineSize, hudSettings = hudSettings,
   reputation = reputation, talentCount = talentCount, goldDay = goldDay, snapshot = snapshot, dirty = dirty,
-  recap = recap, recipesSoon = recipesSoon, scanRecipes = scanRecipes,
+  recap = recap, recipesSoon = recipesSoon, scanRecipes = scanRecipes, moveFromLevelTrail = moveFromLevelTrail,
 }

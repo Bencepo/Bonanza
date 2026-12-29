@@ -79,6 +79,20 @@ describe("Bonanza farming", function()
 		assert.equal(300, Farm.session().copper)
 	end)
 
+	it("does not count the whole bar as gained when XP still read 0 at login", function()
+		local xp, xpMax = 0, 0
+		env.UnitXP = function() return xp end
+		env.UnitXPMax = function() return xpMax end
+		Farm.StartSession()
+		Farm.test.onXP() -- the values are not there yet
+		xp, xpMax = 4000, 7600
+		Farm.test.onXP()
+		assert.equal(0, Farm.session().xp)
+		xp = 4100
+		Farm.test.onXP()
+		assert.equal(100, Farm.session().xp)
+	end)
+
 	it("gives a kill's XP to its mob, whether the XP comes before or after the kill", function()
 		env.xp = 0
 		env.UnitXP = function() return env.xp end
@@ -260,6 +274,10 @@ describe("Bonanza farming", function()
 		assert.equal(55.2, d.x)
 		assert.equal("Burning Blade Fanatic", d.mob)
 		assert.is_nil(Share.Decode("1P x;y"))
+		-- a crafted message cannot carry colour codes, links or textures
+		local badKey, bad = Share.Decode("1P 1;|cffff0000Red|r;;1;;;1;1;0;0;0;|TInterface:64|t")
+		assert.is_nil(badKey:match("^%w+|(.*)$"):find("|", 1, true))
+		assert.is_nil(bad.mob:find("|", 1, true))
 		-- too little farmed: nothing sent
 		local small = Farm.spotRec("1411|Other")
 		small.active = 60
@@ -280,6 +298,61 @@ describe("Bonanza farming", function()
 		assert.equal(10, sum.resp)
 		assert.equal(1, sum.players)
 		assert.equal(18, sum.lo)
+	end)
+
+	it("treats your own characters as you and drops what they stored (sender with the second name)", function()
+		env.Ambiguate = function(n) return n end
+		Farm.SetSetting("share", true)
+		Farm.db().sessions["Alt-"] = {} -- GetRealmName is empty on Forever
+		env.BonanzaRested = { chars = { ["Alt-Family"] = {} } }
+		local msg = "1P " .. table.concat({ "137", "Beren's Peril", "a", "5", "", "", "i", "l", "", "", "1e", "Ghoul" }, ";")
+		Share.OnMessage(msg, "Alt Family")
+		Share.OnMessage(msg, "Alt-Family")
+		assert.is_nil(next(Farm.db().shared))
+		Share.OnMessage(msg, "Alt Other") -- the same first name, another player
+		assert.truthy(next(Farm.db().shared))
+		local e = Farm.db().shared["1411|Beren's Peril"]
+		e.players[Share.test.Token("Alt Family")] = { day = math.floor(env.now / 86400) }
+		Share.Prune()
+		assert.is_nil(e.players[Share.test.Token("Alt Family")])
+		assert.truthy(e.players[Share.test.Token("Alt Other")])
+	end)
+
+	it("neither shares nor ranks a city (disenchanting there is no farming)", function()
+		Farm.SetSetting("share", true)
+		local city = Farm.spotRec("1454|Valley of Strength")
+		city.map, city.active, city.copper, city.last = 1454, 7200, 5000000, env.now
+		assert.is_nil(Share.Encode("1454|Valley of Strength", city))
+		local day = math.floor(env.now / 86400)
+		Farm.db().shared["1454|Valley of Strength"] = { map = 1454, sub = "Valley of Strength",
+			players = { a = { day = day, mins = 60, gph = 100 } } }
+		assert.equal(0, #Share.Board("gph"))
+	end)
+
+	it("does not count what is disenchanted in a town, nor the time there", function()
+		Farm.StartSession()
+		env.IsResting = function() return true end
+		Farm.test.addItem(11176, 5)
+		Farm.activity()
+		Farm.Tick()
+		env.now = env.now + 1
+		Farm.Tick()
+		assert.is_nil(Farm.session().items[11176])
+		assert.equal(0, Farm.session().active)
+		env.IsResting = function() return false end
+		Farm.test.addItem(11176, 5)
+		env.now = env.now + 1
+		Farm.Tick()
+		assert.equal(5, Farm.session().items[11176])
+		assert.equal(1, Farm.session().active)
+	end)
+
+	it("names a mob whose name was secret from the game's tooltip data", function()
+		env.C_TooltipInfo = { GetHyperlink = function(l)
+			return l:find("-11318-", 1, true) and { lines = { { leftText = "Ragefire Trogg" } } } or nil
+		end }
+		assert.equal("Ragefire Trogg", Farm.MobName(11318))
+		assert.is_nil(Farm.MobName(1))
 	end)
 
 	it("leaves a secret addon message alone, even its length", function()

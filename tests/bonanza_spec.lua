@@ -21,6 +21,20 @@ describe("Bonanza", function()
 		end)
 	end)
 
+	describe("old LevelTrail data", function()
+		it("joins a record Bonanza started before the old data was loaded", function()
+			env.BonanzaDB = { ["Tester-Realm"] = { ts = 200, level = 12, online = 60, deathCount = 1 } }
+			env.LevelTrailDB = { ["Tester-Realm"] = { ts = 100, level = 11, online = 500, deathCount = 2,
+				splits = { { level = 11, online = 400 } } }, ["Alt-Realm"] = { ts = 50 } }
+			T.moveFromLevelTrail()
+			assert.equal(12, char().level)
+			assert.equal(560, char().online)
+			assert.equal(3, char().deathCount)
+			assert.equal(11, char().splits[1].level)
+			assert.equal(50, env.BonanzaDB["Alt-Realm"].ts)
+		end)
+	end)
+
 	describe("tracker lines", function()
 		it("keeps every line once, in the chosen order, lines added later at the end", function()
 			local t = T.hudSettings()

@@ -85,14 +85,10 @@ local STATUS_TEXT = { confirmed = "Confirmed fast by Blizzard and players.", rep
 -- A grinding spot: your own kills there (15 or more) with a measured respawn or a steady pace
 -- (40 kills an hour). Capitals and other rest areas never count: things die there too (guards,
 -- critters, duels), but nobody grinds there.
--- capitals and battlegrounds (Alterac Valley, Warsong Gulch, Arathi Basin)
-local CAPITALS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true,
-  [1459] = true, [1460] = true, [1461] = true }
-local CAPITAL_NAMES = { Orgrimmar = true, ["Thunder Bluff"] = true, Undercity = true, ["Stormwind City"] = true,
-  Ironforge = true, Darnassus = true, ["Warsong Gulch"] = true, ["Arathi Basin"] = true, ["Alterac Valley"] = true }
+local CAPITALS = Farm.CAPITALS
 FarmUI.CAPITALS = CAPITALS
 function FarmUI.IsGrindSpot(s)
-  if s.rest or s.hub or s.pvp or (s.map and CAPITALS[s.map]) or CAPITAL_NAMES[s.zone or ""] then return false end
+  if s.hub or Farm.IsTown(s) then return false end
   if (s.kills or 0) < 15 then return false end
   if #(s.samples or {}) > 0 then return true end
   local r = Farm.Rates(s)
@@ -324,7 +320,8 @@ function FarmUI.TopRows(metric, level, all)
 end
 
 local function setWaypoint(s)
-  if not (s.map and s.x and s.y and C_Map and C_Map.SetUserWaypoint and UiMapPoint) then
+  -- x and y 0: a shared result without a position
+  if not (s.map and s.x and s.y and (s.x > 0 or s.y > 0) and C_Map and C_Map.SetUserWaypoint and UiMapPoint) then
     print("|cff7fbf3fBonanza:|r no map position known for " .. s.name .. ".")
     return
   end
@@ -1044,7 +1041,7 @@ local function mobRows(mobs)
   for id, mob in pairs(mobs or {}) do
     if type(mob) == "table" then
       data[#data + 1] = { id = id, xp = mob.xp or 0, kills = mob.kills or 0, rightW = 58,
-        left = (mob.name or ("mob " .. id)) .. MUTED .. " x" .. (mob.kills or 0) .. "|r",
+        left = (mob.name or Farm.MobName(id) or ("mob " .. id)) .. MUTED .. " x" .. (mob.kills or 0) .. "|r",
         right = (mob.xp or 0) > 0 and (VIOLET .. num(mob.xp) .. "|r") or (MUTED .. "-|r") }
     end
   end
@@ -1292,11 +1289,11 @@ local function buildSpots()
   local function isTop() return cfg.spotsView == "top" end
   local sep = separator(spotsWin, TOP - 36)
   -- column heads
-  local COLS = { { "RESP.", 46 }, { "GOLD/H", 62 }, { "XP/H", 46 } }
+  local COLS = { { "RESP.", 46, "RIGHT" }, { "GOLD/H", 62, "CENTER" }, { "XP/H", 46, "CENTER" } }
   local heads = {}
   for i, c in ipairs(COLS) do
     local fs = spotsWin:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    fs:SetJustifyH("RIGHT")
+    fs:SetJustifyH(c[3])
     fs:SetWidth(c[2])
     fs:SetText(c[1])
     heads[i] = fs
@@ -1311,7 +1308,8 @@ local function buildSpots()
       list[i]:SetWidth(colW(i))
       list[i]:ClearAllPoints()
       if anchor then
-        list[i]:SetPoint("RIGHT", anchor, "RIGHT", x, 0)
+        -- on the first line, so the line under the name has the whole row
+        list[i]:SetPoint("TOPRIGHT", anchor, "TOPRIGHT", x, -4)
       else
         list[i]:SetPoint("TOPRIGHT", parent, "TOPRIGHT", x, y)
       end
@@ -1428,13 +1426,13 @@ local function buildSpots()
     r.cols = {}
     for c = 1, #COLS do
       local fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      fs:SetJustifyH("RIGHT")
+      fs:SetJustifyH(COLS[c][3])
       fs:SetWidth(COLS[c][2])
       r.cols[c] = fs
     end
     placeCols(r, r.cols, 0, r)
     r.name:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
-    r.sub:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
+    r.sub:SetPoint("TOPRIGHT", -12, -17)
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r:SetScript("OnClick", function(self, button)
       if not self.spot then return end
@@ -1462,6 +1460,16 @@ local function buildSpots()
     return r
   end
   local function visible() return max(1, floor((body:GetHeight() or 200) / spotRowH())) end
+  -- never cut: back to the row's text size, then smaller while the line is wider than its room
+  local function fit(fs, size)
+    sizeFont(fs, size)
+    local room = fs:GetWidth() or 0
+    if room <= 0 then return end
+    while size > 7 and ((fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth() or 0) > room do
+      size = size - 1
+      sizeFont(fs, size)
+    end
+  end
   function body:Draw()
     local n = visible()
     local here = select(1, Farm.CurrentSpot())
@@ -1482,7 +1490,7 @@ local function buildSpots()
         r.icon:SetSize(size - 2, size - 2)
         r.sub:ClearAllPoints()
         r.sub:SetPoint("TOPLEFT", 14, -(size + 6))
-        r.sub:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
+        r.sub:SetPoint("TOPRIGHT", -12, -(size + 6))
       end
       local s = self.data[i + self.offset]
       r.spot, r.top = s, isTop()
@@ -1544,6 +1552,10 @@ local function buildSpots()
       else
         r:Hide()
       end
+      if s then
+        fit(r.name, size)
+        fit(r.sub, size - 2)
+      end
     end
     for i = n + 1, #self.rows do self.rows[i]:Hide() end
   end
@@ -1585,6 +1597,14 @@ local function buildSpots()
   end
   addGrip(spotsWin, 330, 240, 560, 800, "spotsSize", function() body:Draw() end)
   sizeSlider(spotsWin)
+  -- new numbers while it is open; not under the mouse, so a row does not move away from a click
+  local age = 0
+  spotsWin:HookScript("OnUpdate", function(self, dt)
+    age = age + dt
+    if age < 5 or self:IsMouseOver() then return end
+    age = 0
+    pcall(refreshSpots)
+  end)
   spotsWin:HookScript("OnShow", function() cfg.spotsOpen = true refreshSpots() end)
   spotsWin:HookScript("OnHide", function() cfg.spotsOpen = nil end)
   spotsWin:Hide()
@@ -1646,6 +1666,14 @@ local function buildLoot()
   end
   addGrip(lootWin, 260, 200, 520, 800, "lootSize", function() list:Draw() end)
   sizeSlider(lootWin)
+  -- loot, coins and XP come in while it is open
+  local age = 0
+  lootWin:HookScript("OnUpdate", function(_, dt)
+    age = age + dt
+    if age < 1 then return end
+    age = 0
+    pcall(refreshLoot)
+  end)
   lootWin:HookScript("OnShow", function() cfg.lootOpen = true refreshLoot() end)
   lootWin:HookScript("OnHide", function() cfg.lootOpen = nil end)
   lootWin:Hide()

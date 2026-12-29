@@ -100,8 +100,16 @@
 -- not fit, the window grows on both sides alike, so the logo and the name stay centred. The close
 -- button takes the same size as the buttons on the left. Measured again when the window is shown or
 -- changes its width (a long addon name, a wider tab bar).
+-- Minor 36 (fixes only): a popup of the queue opened again by its own button no longer blocks the
+-- queue; Cancel in the background and accent colour picker restores "none" instead of saving the
+-- style's colour; UI:SettingsApply fills existing tables in place (controls keep working after an
+-- import without a reload); a toast anchor moves to its saved place when the addon's table comes later
+-- than its first toast; the version is not shown twice under a window's name; auction house tab names
+-- are not cut at a small window scale.
+-- Minor 37: the size of the auction house window (UI:AHGrip, UI:AHScaleShare, UI:AHScaleHold): one
+-- grip and one size for every addon with a tab there.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 35)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 37)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -1623,7 +1631,8 @@ function Window:WindowLook(look, atY, noOpacity)
 		return b or (k == "bg" and win.T.bg) or win.T.accent
 	end
 	-- the accent before the picker's first change: no reload prompt when it is back to that (Cancel)
-	local accentWas
+	local accentWas, accentNone
+	local bgWas -- the background colour before the picker's first change (false: none)
 	if not noOpacity then self:Slider(16, y, "Window opacity", 20, 100, 5,
 		function() return math.floor((tonumber(look.opacity) or 1) * 100 + 0.5) end,
 		function(v) look.opacity = (v < 100) and v / 100 or nil UI:SetLook(look) end,
@@ -1636,7 +1645,15 @@ function Window:WindowLook(look, atY, noOpacity)
 	else
 		self:Swatch(R, y - 6, "Background colour", "Colour of the addon's window background (not of this settings window). Applies at once.",
 			function() return look.bg or base("bg") end,
-			function(c) look.bg = c UI:SetLook(look) end)
+			function(c)
+				if bgWas == nil then bgWas = look.bg or false end
+				look.bg = c
+				UI:SetLook(look)
+			end,
+			function(ok)
+				if not ok and bgWas == false then look.bg = nil UI:SetLook(look) end -- Cancel: none again
+				bgWas = nil
+			end)
 	end
 	if not noOpacity then
 		self:Check(16, y - 46, "Background", "The window background and its frame line. Off: only the content shows.",
@@ -1647,12 +1664,13 @@ function Window:WindowLook(look, atY, noOpacity)
 		function(c)
 			if not accentWas then
 				local a = look.accent or base("accent")
-				accentWas = { a[1], a[2], a[3] }
+				accentWas, accentNone = { a[1], a[2], a[3] }, look.accent == nil
 			end
 			look.accent = c
 			UI:SetLook(look)
 		end,
-		function()
+		function(ok)
+			if not ok and accentWas and accentNone then look.accent = nil UI:SetLook(look) end
 			local was, now = accentWas, look.accent or base("accent")
 			accentWas = nil
 			if was and toHex(was[1], was[2], was[3]) ~= toHex(now[1], now[2], now[3]) then UI:AskReload(win.T) end
@@ -1866,7 +1884,14 @@ function UI:ToastAnchor(o)
 	if not addon then return nil end
 	local a = toast.anchors[addon]
 	if a then
-		if o.db then a.db, a.key = o.db, o.key end
+		if o.db then
+			a.db, a.key = o.db, o.key
+			local at = a.key and a.db[a.key]
+			if type(at) == "table" and tonumber(at[1]) and tonumber(at[2]) then
+				a:ClearAllPoints()
+				a:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", at[1], at[2])
+			end
+		end
 		if o.theme then a.theme = o.theme end
 		return a
 	end
@@ -2255,7 +2280,10 @@ end
 -- The game moves a tab's text down on the selected tab and up on the others
 -- (PanelTemplates_SelectTab / DeselectTab): on our flat tabs it stays centred on every tab.
 local function centreTabText(tab)
-	if tab and tabSkinned[tab] and tab.Text then tab.Text:SetPoint("CENTER", tab, "CENTER", 0, 0) end
+	if not (tab and tabSkinned[tab] and tab.Text) then return end
+	tab.Text:SetPoint("CENTER", tab, "CENTER", 0, 0)
+	-- at a small window scale the game's width for the text can be a little short: "VendorFlo..."
+	if tab.Text.IsTruncated and tab.Text:IsTruncated() then tab.Text:SetWidth(0) end
 end
 -- back to the game's offsets (as in PanelTemplates_SelectTab / DeselectTab)
 local function gameTabText(tab)
@@ -2811,6 +2839,175 @@ function UI:AHMovable(db, key)
 	ahApply(false)
 end
 
+-- The auction house's size (minor 37) --------------------------------------------------------------
+-- An addon's tab fills the auction house window, so the window itself is scaled while such a tab
+-- shows, and gets its own scale back when none does. One size for all addons that register:
+-- UI:AHScaleShare(db, key): the size lives in db[key] (nil: 1) of each of them, with the time of the
+-- save in db[key .. "At"]; the newest one counts, so it also holds after one was switched off.
+-- UI:AHScaleHold(owner, on): owner's tab shows / is gone. UI:AHScale(): the saved size.
+-- UI:AHGrip(frame, color, tip): the grip at the bottom right of an addon's tab, everything wired.
+-- UI:AHScaleStart(), UI:AHScaleMove(), UI:AHScaleStop(), UI:AHScaleReset() for a grip of its own.
+-- UI:AHScaleSave(s): a size set elsewhere (an addon's window outside the auction house).
+-- Frame methods only (SetScale, SetPoint), no Blizzard value is written.
+local sz = { stores = {}, owners = {}, MIN = 0.7, MAX = 1.6, TABS = 32 } -- TABS: the tabs below the window
+
+local function szClamp(s)
+	return math.max(sz.MIN, math.min(sz.MAX, tonumber(s) or 1))
+end
+
+function UI:AHScale()
+	local best, at
+	for _, st in ipairs(sz.stores) do
+		local s, t = st[1][st[2]], tonumber(st[1][st[2] .. "At"]) or 0
+		-- the same time: one that has a size (saved before minor 37, without a time)
+		if not at or t > at or (t == at and best == nil) then best, at = s, t end
+	end
+	return szClamp(best), at or 0
+end
+
+local function szWrite(s, at)
+	for _, st in ipairs(sz.stores) do
+		st[1][st[2]] = s ~= 1 and s or nil
+		st[1][st[2] .. "At"] = at > 0 and at or nil
+	end
+end
+
+function UI:AHScaleSave(s)
+	szWrite(szClamp(s), time())
+end
+
+function UI:AHScaleShare(db, key)
+	if type(db) ~= "table" or not key then return end
+	for _, st in ipairs(sz.stores) do
+		if st[1] == db and st[2] == key then return end
+	end
+	sz.stores[#sz.stores + 1] = { db, key }
+	szWrite(UI:AHScale())
+end
+
+local function szCorner(f)
+	local l, t, e = f:GetLeft(), f:GetTop(), f:GetEffectiveScale()
+	if l and t then return l * e, t * e end
+end
+
+local function szPin(f, x, y)
+	local e = f:GetEffectiveScale()
+	f:ClearAllPoints()
+	f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / e, y / e)
+end
+
+-- The auction house at s times its own scale, never larger than the screen; the top left corner
+-- stays, moved only as far as it takes to keep the window on the screen.
+local function szSet(s)
+	local f = AuctionHouseFrame
+	if not f then return end
+	if s == 1 and not sz.base then return end -- never changed: nothing to do
+	sz.base = sz.base or f:GetScale()
+	local now, base, e = f:GetScale(), sz.base, f:GetEffectiveScale()
+	local w, h = f:GetWidth() * e / now * base, (f:GetHeight() + sz.TABS) * e / now * base -- at size 1
+	local ui = UIParent:GetEffectiveScale()
+	local sw, sh = UIParent:GetWidth() * ui, UIParent:GetHeight() * ui
+	if s > 1 and w > 0 and h > 0 then s = math.max(1, math.min(s, sw / w, sh / h)) end
+	if math.abs(now - base * s) >= 0.0005 then
+		local x, y = szCorner(f)
+		f:SetScale(base * s)
+		if x then szPin(f, math.max(0, math.min(x, sw - w * s)), math.min(sh, math.max(y, h * s))) end
+	end
+	if s == 1 then sz.base = nil end
+end
+
+function UI:AHScaleHold(owner, on)
+	sz.owners[owner] = on and true or nil
+	if sz.drag and not on then sz.drag = nil end
+	szSet(next(sz.owners) and UI:AHScale() or 1)
+end
+
+function UI:AHScaleStart()
+	local f = AuctionHouseFrame
+	if not f then return end
+	local x, y = szCorner(f)
+	if not x then return end
+	local base = sz.base or f:GetScale()
+	local e = f:GetEffectiveScale()
+	local cx, cy = GetCursorPosition()
+	sz.drag = { x = x, y = y, w = f:GetWidth() * e, h = f:GetHeight() * e, below = sz.TABS * e,
+		cx = cx, cy = cy, s = f:GetScale() / base, now = f:GetScale() / base, base = base }
+end
+
+-- The top left corner stays, the window grows to the bottom right, no further than the screen.
+function UI:AHScaleMove()
+	local d, f = sz.drag, AuctionHouseFrame
+	if not (d and f) then return end
+	local cx, cy = GetCursorPosition()
+	local dx, dy = cx - d.cx, d.cy - cy
+	local s = szClamp(d.s * (1 + (dx * d.w + dy * d.h) / (d.w * d.w + d.h * d.h)))
+	local sw = UIParent:GetWidth() * UIParent:GetEffectiveScale()
+	s = math.min(s, math.max(sz.MIN, d.s * math.min((sw - d.x) / d.w, d.y / (d.h + d.below))))
+	if math.abs(s - 1) < 0.015 then s = 1 end
+	if s == d.now then return end
+	d.now, sz.base = s, d.base
+	f:SetScale(d.base * s)
+	szPin(f, d.x, d.y)
+end
+
+function UI:AHScaleStop()
+	local d = sz.drag
+	sz.drag = nil
+	if not d or d.now == d.s then return end
+	UI:AHScaleSave(d.now)
+	if d.now == 1 then sz.base = nil end
+end
+
+function UI:AHScaleReset()
+	sz.drag = nil
+	UI:AHScaleSave(1)
+	szSet(1)
+end
+
+-- color: { r, g, b }; tip: the tooltip's line (translated by the addon). Returns the button.
+function UI:AHGrip(frame, color, tip)
+	local g = CreateFrame("Button", nil, frame)
+	g:SetSize(12, 12)
+	g:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+	g:SetFrameLevel(frame:GetFrameLevel() + 200) -- over everything in the tab
+	local path = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-"
+	g:SetNormalTexture(path .. "Up")
+	g:SetPushedTexture(path .. "Down")
+	g:SetHighlightTexture(path .. "Highlight")
+	UI:OnLook(g, function()
+		for _, t in ipairs({ g:GetNormalTexture(), g:GetPushedTexture(), g:GetHighlightTexture() }) do
+			t:SetVertexColor(color[1], color[2], color[3], 1)
+		end
+	end)
+	g:SetScript("OnMouseDown", function(self, button)
+		if button ~= "LeftButton" then return end
+		GameTooltip:Hide()
+		UI:AHScaleStart()
+		self:SetScript("OnUpdate", function() UI:AHScaleMove() end)
+	end)
+	local function stop(self)
+		self:SetScript("OnUpdate", nil)
+		UI:AHScaleStop()
+	end
+	g:SetScript("OnMouseUp", stop)
+	g:SetScript("OnHide", stop)
+	g:SetScript("OnDoubleClick", function(self)
+		self:SetScript("OnUpdate", nil)
+		UI:AHScaleReset()
+	end)
+	g:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+		GameTooltip:AddLine(tip or "Drag to resize, double-click to reset")
+		GameTooltip:Show()
+	end)
+	g:SetScript("OnLeave", function(self)
+		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+	end)
+	frame:HookScript("OnShow", function() UI:AHScaleHold(frame, true) end)
+	frame:HookScript("OnHide", function() UI:AHScaleHold(frame, false) end)
+	return g
+end
+
 -- Errors (minor 32) ------------------------------------------------------------------------
 -- UI:CatchErrors(addon, sv, o) keeps the Lua errors that come from the addon's own files in sv.errors
 -- (sv: the addon's account-wide saved table), across reloads: the last UI.ERROR_MAX distinct ones,
@@ -3282,7 +3479,13 @@ do
 			local key = keyOf(k)
 			local v = data[key]
 			if v ~= nil and (dst[key] == nil or type(dst[key]) == type(v)) then
-				dst[key] = copy(v)
+				local new, old = copy(v), dst[key]
+				if type(new) == "table" and type(old) == "table" then
+					for ok in pairs(old) do old[ok] = nil end
+					for nk, nv in pairs(new) do old[nk] = nv end
+				else
+					dst[key] = new
+				end
 				n = n + 1
 			end
 		end
@@ -3394,7 +3597,7 @@ function Window:TabHeader(opts)
 	glow:SetDrawLayer("BACKGROUND", 2)
 	glow:SetPoint("CENTER", logo, "CENTER")
 	local v = versionOf(addon)
-	local line = (v and opts.subtitle) and (v .. " \194\183 " .. opts.subtitle) or v or opts.subtitle
+	local line = (v and opts.subtitle and opts.subtitle ~= v) and (v .. " \194\183 " .. opts.subtitle) or v or opts.subtitle
 	if line then
 		local sub = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		sub:SetPoint("TOP", self, "TOP", 0, -60)
@@ -4245,7 +4448,7 @@ function UI:ShowWhatsNew(addon, o)
 	f.sf:SetVerticalScroll(0)
 	f:SetHeight(-y + 8 + bodyH + 8 + 48)
 	f:Refresh()
-	f.qdone = o.done
+	f.qdone = o.done or f.qdone -- shown again by its button while the queue waits for it
 	f:Show()
 	f:Raise()
 	return f
@@ -4616,7 +4819,7 @@ function UI:ShowImport(addon, o)
 		for _, s in ipairs(ok and list or {}) do f.sources[#f.sources + 1] = { s[1], s[2] or s[1] } end
 		f.source = f.sources[1] and f.sources[1][1]
 	end
-	f.qdone = o.done
+	f.qdone = o.done or f.qdone -- shown again by its button while the queue waits for it
 	f:Show()
 	f:Raise()
 	f:Refresh()

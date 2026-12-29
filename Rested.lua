@@ -272,7 +272,11 @@ local function lower(v) return type(v) == "string" and v:lower() or "" end
 local SORTERS = {
   level = function(r) return tonumber(r.rec.level) or 0 end,
   name = function(r) return lower(r.rec.name or r.key) end,
-  rested = function(r) return r.rested end,
+  -- the percent of a level, as the bar's text shows it (not the XP amount)
+  rested = function(r)
+    local b = Rested.Bars(r.rec, r.rested, r.cap)
+    return b and b.restedPct or 0
+  end,
   full = function(r) return r.left end,
 }
 
@@ -293,7 +297,11 @@ function Rested.Rows(t, showMaxed, sortKey, desc)
   local get = SORTERS[sortKey]
   tsort(rows, function(a, b)
     if get then
-      if sortKey == "full" then
+      if sortKey == "rested" then
+        -- no bar (max level, no XP data) always last
+        local na, nb = not Rested.Bars(a.rec, a.rested, a.cap), not Rested.Bars(b.rec, b.rested, b.cap)
+        if na ~= nb then return nb end
+      elseif sortKey == "full" then
         -- nothing to fill (max level, no XP data) always last
         local na, nb = a.cap <= 0 or a.rec.maxed or false, b.cap <= 0 or b.rec.maxed or false
         if na ~= nb then return nb end

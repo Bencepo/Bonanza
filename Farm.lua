@@ -165,6 +165,50 @@ local function whereAmI()
 end
 Farm.whereAmI = whereAmI
 
+-- capitals and battlegrounds (Alterac Valley, Warsong Gulch, Arathi Basin)
+local CAPITALS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true,
+  [1459] = true, [1460] = true, [1461] = true }
+local CAPITAL_NAMES = { Orgrimmar = true, ["Thunder Bluff"] = true, Undercity = true, ["Stormwind City"] = true,
+  Ironforge = true, Darnassus = true, ["Warsong Gulch"] = true, ["Arathi Basin"] = true, ["Alterac Valley"] = true }
+Farm.CAPITALS = CAPITALS
+-- A capital, a rest area or a battleground: what is gained there (disenchanting, bank mail, guards)
+-- is no farming, so it is no spot, is not shared and is not ranked.
+function Farm.IsTown(s)
+  return (s.rest or s.pvp or (s.map and CAPITALS[s.map]) or CAPITAL_NAMES[s.zone or ""]) and true or false
+end
+
+-- In a rest area or capital right now (battlegrounds not included): disenchanting and opened boxes
+-- there are no farming (Ben, Dec 27), so neither loot, coins nor time count for the session.
+function Farm.InTown()
+  local ok, resting = pcall(function() return IsResting and IsResting() end)
+  if ok and not isSecret(resting) and resting == true then return true end
+  local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  return type(map) == "number" and not isSecret(map) and map >= 1453 and map <= 1458
+end
+
+-- A creature's name from its ID. Names are secret in dungeons, so a kill there is kept without one;
+-- the game's tooltip data has it later. Asked once per second at most until it is there.
+local mobNames, mobAsked = {}, {}
+function Farm.MobName(id)
+  if mobNames[id] then return mobNames[id] end
+  for _, spot in pairs(db().spots) do
+    local m = type(spot) == "table" and type(spot.mobs) == "table" and spot.mobs[id]
+    if type(m) == "table" and type(m.name) == "string" then
+      mobNames[id] = m.name
+      return m.name
+    end
+  end
+  local t = now()
+  if mobAsked[id] == t or not (C_TooltipInfo and C_TooltipInfo.GetHyperlink) then return nil end
+  mobAsked[id] = t
+  local ok, data = pcall(C_TooltipInfo.GetHyperlink, ("unit:Creature-0-0-0-0-%d-0000000000"):format(id))
+  local line = ok and type(data) == "table" and type(data.lines) == "table" and data.lines[1]
+  local text = type(line) == "table" and line.leftText or nil
+  if text == nil or isSecret(text) or type(text) ~= "string" or text == "" then return nil end
+  mobNames[id] = text
+  return text
+end
+
 local function currentSpotKey()
   local t = GetTime and GetTime() or now()
   if spotCache and t - spotCacheAt < 2 then return spotCache end
@@ -277,6 +321,7 @@ function Farm.Tick()
   if t - lastActivity > IDLE_GAP then return end
   if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
   if UnitOnTaxi and UnitOnTaxi("player") then return end
+  if Farm.InTown() then return end
   local key = currentSpotKey()
   if s.running then
     s.active = (s.active or 0) + dt
@@ -492,6 +537,10 @@ local lootUntil = 0
 local recentSlots = {} -- itemID -> count counted from slots in the last seconds (for the chat check)
 
 local function addItem(id, count, how)
+  if Farm.InTown() then
+    log(false, "item %d x%d from %s, not counted in a town", id, count, how or "slot")
+    return
+  end
   autoStart()
   local s = session()
   log(false, "item %d x%d from %s, session %s", id, count, how or "slot", s.running and "running" or "stopped")
@@ -559,7 +608,7 @@ local function onMoney()
   local gained = m - lootMoney
   lootMoney = m
   if not lootOpen and clock() > lootUntil then return end
-  if gained <= 0 then return end
+  if gained <= 0 or Farm.InTown() then return end
   autoStart()
   local s = session()
   if s.running then s.copper = (s.copper or 0) + gained end
@@ -619,7 +668,8 @@ local function onXP()
   local xp, xpMax, lvl = UnitXP("player") or 0, UnitXPMax("player") or 0, UnitLevel("player") or 0
   if isSecret(xp) or isSecret(xpMax) then return end
   local gained = 0
-  if xpLast and levelLast then
+  -- a seed read while XP was still 0 (login) is no start value: the whole bar would count as gained
+  if xpLast and levelLast and (xpMaxLast or 0) > 0 then
     if lvl > levelLast then
       gained = max(0, (xpMaxLast or 0) - xpLast) + xp
     elseif lvl == levelLast and xp > xpLast then
@@ -972,6 +1022,6 @@ end
 ev:SetScript("OnEvent", onEvent)
 
 -- for the tests
-Farm.test = { onLootOpened = onLootOpened, onLootSlotCleared = onLootSlotCleared, onMoney = onMoney,
+Farm.test = { addItem = addItem, onLootOpened = onLootOpened, onLootSlotCleared = onLootSlotCleared, onMoney = onMoney,
   onLootClosed = onLootClosed, onLootChat = onLootChat, onXP = onXP, onPlateAdded = onPlateAdded, onPlateRemoved = onPlateRemoved,
   deaths = deaths, setNow = function(f) now = f end, onEvent = onEvent }

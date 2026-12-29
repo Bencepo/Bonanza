@@ -105,7 +105,7 @@ end
 
 -- One spot as a message; nil when there is nothing worth sending.
 function Share.Encode(key, spot)
-  if type(spot) ~= "table" or not spot.map then return nil end
+  if type(spot) ~= "table" or not spot.map or Farm.IsTown(spot) then return nil end
   local respawn, n = Farm.Respawn(spot)
   local minutes = floor((spot.active or 0) / 60)
   if minutes < MIN_MINUTES and n < 3 then return nil end
@@ -138,7 +138,8 @@ function Share.Decode(text)
   if #f < 12 then return nil end
   local map = Num(f[1], 100000)
   if not map or map == 0 then return nil end
-  local name = f[2]
+  -- names come from other players: cleaned again here, so "|" codes (colours, links, textures) stay out
+  local name, mob = clean(f[2], 40), clean(f[12], 40)
   local d = {
     resp = f[3] ~= "" and Num(f[3], 1800) or nil,
     n = Num(f[4], 1000) or 0,
@@ -149,7 +150,7 @@ function Share.Decode(text)
     x = (Num(f[9], 1000) or 0) / 10,
     y = (Num(f[10], 1000) or 0) / 10,
     mins = Num(f[11], 1000000) or 0,
-    mob = f[12] ~= "" and f[12] or nil,
+    mob = mob ~= "" and mob or nil,
   }
   -- optional trailing fields (leaderboard opt-in): name allowed, class letter
   if f[13] == "1" then d.named = true end
@@ -194,8 +195,29 @@ local function ShortName(sender)
   return Ambiguate and Ambiguate(sender, "none") or sender:match("^[^%-]+")
 end
 
+-- Your own characters: the spots are saved for the account, so their messages repeat your own
+-- numbers. The sender comes with the second name ("Name Surname" or "Name-Surname"), UnitName
+-- without it; the rested records (BonanzaRested.chars) have "Name-Surname" of each character.
+local function Plain(name) return type(name) == "string" and (name:gsub("%-", " ")) or nil end
+local function OwnNames()
+  local own = {}
+  local rested = type(BonanzaRested) == "table" and BonanzaRested.chars
+  for _, list in ipairs({ type(rested) == "table" and rested or {}, Farm.db().sessions or {} }) do
+    for key in pairs(list) do
+      if type(key) == "string" and not key:find("%-$") then own[Plain(key)] = true end
+    end
+  end
+  if UnitFullName then
+    local name, second = UnitFullName("player")
+    if type(name) == "string" and type(second) == "string" and second ~= "" then own[name .. " " .. second] = true end
+  end
+  return own
+end
 local function Me(sender)
-  return ShortName(sender) == (UnitName and UnitName("player"))
+  local short = ShortName(sender)
+  if short == (UnitName and UnitName("player")) then return true end
+  local own = OwnNames()
+  return own[Plain(short) or ""] or own[Plain(sender)] or false
 end
 
 -- Number of spots in BonanzaFarm.shared, counted once and then kept up to date.
@@ -327,7 +349,7 @@ function Share.Board(metric, level, range, limit, onlyKey)
   local cut = Today() - BOARD_DAYS
   if Enabled() then
     for key, e in pairs(d.shared) do
-      if type(e) == "table" and (not onlyKey or key == onlyKey) then
+      if type(e) == "table" and not Farm.IsTown(e) and (not onlyKey or key == onlyKey) then
         for _, it in ipairs(spotEntries(key, e, metric, cut)) do
           local p = it.p
           if fitsLevel(p.lo, p.hi, level, range or 3) then
@@ -340,7 +362,7 @@ function Share.Board(metric, level, range, limit, onlyKey)
     -- your own spots (never sent back to you by others)
     local tcut = time() - BOARD_DAYS * 86400
     for key, s in pairs(d.spots) do
-      if type(s) == "table" and (s.last or 0) > tcut and (not onlyKey or key == onlyKey)
+      if type(s) == "table" and (s.last or 0) > tcut and not Farm.IsTown(s) and (not onlyKey or key == onlyKey)
         and floor((s.active or 0) / 60) >= BOARD_MINUTES then
         local r = Farm.Rates(s)
         local lo, hi = Farm.SpotLevels(s)
@@ -397,12 +419,17 @@ function Share.Prune()
   sharedCount = nil
   local cut = Today() - KEEP_DAYS
   local shared = Farm.db().shared
+  -- entries of your own characters, stored as other players before 2.0.1
+  local mine = {}
+  for name in pairs(OwnNames()) do
+    mine[Token(name)], mine[Token((name:gsub(" ", "-", 1)))] = true, true
+  end
   for key, e in pairs(shared) do
     if type(e) ~= "table" or type(e.players) ~= "table" then
       shared[key] = nil
     else
       for tok, p in pairs(e.players) do
-        if type(p) ~= "table" or (p.day or 0) <= cut then e.players[tok] = nil end
+        if type(p) ~= "table" or (p.day or 0) <= cut or mine[tok] then e.players[tok] = nil end
       end
       if not next(e.players) then shared[key] = nil end
     end

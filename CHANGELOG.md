@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.1
+
+- Shared spots: names sent by other players are cleaned, so they cannot carry colour codes, links or textures into the windows.
+- Loot and Spots windows: the numbers update while the window is open.
+- XP per hour: XP that was not loaded yet at login no longer counts the whole bar as gained.
+- LevelTrail data: runs of a character Bonanza had already recorded are joined instead of skipped.
+- Top list: a result without a position no longer sets a map pin in the corner.
+- Top list and spot sharing: capitals and rest areas no longer count (disenchanting in a city showed as gold per hour), and your own characters are no longer listed as other players.
+- Gold per hour: what you disenchant or open in a capital or rest area no longer counts for the session, and the time there does not either.
+- Loot window, Mobs: mobs killed in a dungeon show their name instead of a number.
+- Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once.
+- Rested: sorting by the Rested column follows the percentages shown.
+- Spots: the line under a spot's name (zone and levels) is no longer cut off.
+- Spots: gold and XP per hour and their column headers are centred.
+
 ## 2.0.0
 
 Bonanza 2.0: LevelTrail is now Bonanza, a leveling and farming companion. The Bonanza bar, Spots and Loot windows, measured respawns and hyperspawns, opt-in spot sharing with a leaderboard, rested XP of all your characters, and a new look.
