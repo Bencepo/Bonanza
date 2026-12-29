@@ -115,6 +115,7 @@ describe("Bonanza gathering", function()
 		local list = Gather.db().nodes[1411]
 		assert.equal(1, #list)
 		assert.equal(2, list[1].n)
+		assert.equal(2, Farm.session().gather.k[Gather.HERB].n) -- the second hit is no second node
 		assert.equal(400, Gather.BackWithin(list[1]))
 		env.now = env.now + 300
 		env.sourceGUID = "GameObject-0-1-0-99-1618-000002" -- another layer: no sample

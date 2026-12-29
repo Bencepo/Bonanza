@@ -242,10 +242,12 @@ function Gather.AddNode(map, probe, t)
   local node = Gather.Find(map, probe)
   if node then
     local gap = t - (node.last or t)
-    if gap >= REHIT then
+    if node.k == SKIN then
+      node.n = (node.n or 1) + 1 -- every corpse is its own
+    elseif gap >= REHIT then
       node.n = (node.n or 1) + 1
       -- only on the same layer: another layer has its own copy of the node
-      if node.k ~= SKIN and gap <= RESPAWN_MAX and node.layer == probe.layer then
+      if gap <= RESPAWN_MAX and node.layer == probe.layer then
         node.resp = node.resp or {}
         node.resp[#node.resp + 1] = gap
         while #node.resp > SAMPLES_KEPT do tremove(node.resp, 1) end
@@ -468,7 +470,9 @@ local function onLootOpen()
   pending = nil
   local probe = { k = p.k, x = p.x, y = p.y, name = p.name, id = id, layer = layer, skill = Gather.Skill(p.k) }
   if p.k == SKIN then probe.level = creatureLevel(id) end
-  open = { node = Gather.AddNode(p.map, probe, p.time), map = p.map, zone = p.zone, k = p.k, time = p.time }
+  local known = p.k ~= SKIN and Gather.Find(p.map, probe)
+  local rehit = known and p.time - known.last < REHIT or false
+  open = { rehit = rehit, node = Gather.AddNode(p.map, probe, p.time), map = p.map, zone = p.zone, k = p.k, time = p.time }
 end
 
 local function onLootClose()
@@ -476,10 +480,10 @@ local function onLootClose()
 end
 
 -- Adds one gather's time and items to a { [kind] = rec } table.
-local function count(list, kind, dt, itemID, n)
+local function count(list, kind, dt, newNode, itemID, n)
   local r = list[kind] or { t = 0, n = 0, items = {} }
   list[kind] = r
-  if dt then r.t, r.n = r.t + dt, r.n + 1 end
+  if dt then r.t, r.n = r.t + dt, r.n + (newNode and 1 or 0) end
   r.items[itemID] = (r.items[itemID] or 0) + n
 end
 
@@ -502,11 +506,11 @@ local function onItem(itemID, n)
   local z = zones[o.map] or { k = {} }
   zones[o.map] = z
   if type(o.zone) == "string" and o.zone ~= "" then z.name = o.zone end
-  count(z.k, o.k, zoneDt, itemID, n)
+  count(z.k, o.k, zoneDt, not o.rehit, itemID, n)
   local s = Farm.session()
   if s.running then
     s.gather = type(s.gather) == "table" and s.gather or { k = {} }
-    count(s.gather.k, o.k, dt, itemID, n)
+    count(s.gather.k, o.k, dt, not o.rehit, itemID, n)
   end
 end
 
