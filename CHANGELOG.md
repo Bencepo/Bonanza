@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- New: Gathering, the third entry at the top left of the Spots window. Zones with herbs, ore and skinning your skill can take, by the gold per hour you measured there.
+- New: click a zone for a round through its nodes, with the next one marked, a map pin and skip. It moves on as you gather.
+- New: while you gather, the simple small card shows the gathered nodes and the gathering gold per hour.
+- Gathering nodes (kind and position, no name) are shared with other players while Share spots is on. Switch: Settings > Farming > Share gathering nodes.
+- With the free addon QuestieDB installed, known herb and ore positions show at once.
+- Rested: the Well Rested talent is read from the game on every client language.
+- German client: zone names come from the game; sub-zone names of the starting spot list stay English instead of guessed.
 - Shared spots: names sent by other players are cleaned, so they cannot carry colour codes, links or textures into the windows.
 - German translation: on a German client the addon speaks German.
 - Loot and Spots windows: the numbers update while the window is open.

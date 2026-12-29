@@ -2,6 +2,13 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "New: Gathering, the third entry at the top left of the Spots window. Zones with herbs, ore and skinning your skill can take, by the gold per hour you measured there." },
+	{ 1, "New: click a zone for a round through its nodes, with the next one marked, a map pin and skip. It moves on as you gather." },
+	{ 1, "New: while you gather, the simple small card shows the gathered nodes and the gathering gold per hour." },
+	{ 1, "Gathering nodes (kind and position, no name) are shared with other players while Share spots is on. Switch: Settings > Farming > Share gathering nodes." },
+	{ 1, "With the free addon QuestieDB installed, known herb and ore positions show at once." },
+	{ 1, "Rested: the Well Rested talent is read from the game on every client language." },
+	{ 1, "German client: zone names come from the game; sub-zone names of the starting spot list stay English instead of guessed." },
 	{ 1, "Shared spots: names sent by other players are cleaned, so they cannot carry colour codes, links or textures into the windows." },
 	{ 1, "German translation: on a German client the addon speaks German." },
 	{ 1, "Loot and Spots windows: the numbers update while the window is open." },
@@ -49,4 +56,4 @@ ns.WhatsNew = {
 	{ 1, "Rested: characters logged out in an inn or capital are counted as resting." },
 	{ 1, "XP from a quest reward that never arrived no longer swallows the XP of your next kills." },
 }
-ns.WhatsNewSum = "cf2fa003"
+ns.WhatsNewSum = "cf29c821"
