@@ -3036,7 +3036,7 @@ local function showOptions()
   if Farm and ns.Share then
     local Share = ns.Share
     local farm = farmPages.farm:Section("farm", L["Farming"], 186, "map")
-    farm:Check(X1, -8, L["Share spots"], L["Sends what Bonanza measured at your spots (respawn, gold and XP per hour, levels, position) over a hidden addon channel and receives other Bonanza players' spots. Nothing about your gold, items or character."], function() return Share.Enabled() end, function(v) Share.Set(v) end)
+    farm:Check(X1, -8, L["Share spots"], L["Sends what Bonanza measured at your spots (respawn, gold and XP per hour, levels, position) and your gathering nodes over a hidden addon channel and receives other Bonanza players'. Nothing about your gold, items or character."], function() return Share.Enabled() end, function(v) Share.Set(v) end)
     farm:Check(X2, -8, L["Chat line on a hyperspawn"], L["Prints a line when the spot you are at turns out to be a hyperspawn."],
       function() return Farm.Setting("announce", true) end, function(v) Farm.SetSetting("announce", v) end)
     farm:Check(X1, -32, L["Start on kill or loot"], L["The session starts by itself with the first kill, loot or XP, so you never need to press Start."],
@@ -3060,6 +3060,11 @@ local function showOptions()
     unhide:SetPoint("TOPLEFT", farm, "TOPLEFT", X2, -112)
     farm:Check(X1, -150, L["Show my name on the leaderboard"], L["Other Bonanza players see your character name and class in the Spots window's Top list instead of \"Player n\". Off: you are listed without a name. Needs Share spots."],
       function() return ns.Share.ShowName() end, function(v) Farm.SetSetting("shareName", v and true or nil) end)
+    farm:Check(X2, -150, L["Share gathering nodes"], L["Kind and position of the herbs, ore and skinning grounds you gathered, without your name; you get other players' nodes. Needs Share spots."],
+      function() return ns.Share.GatherOn() end, function(v)
+        Farm.db().settings.gatherTold = true
+        Farm.SetSetting("shareGather", v and true or false)
+      end)
   end
 
   -- the small card of the farm window: shape and every part of the radar

@@ -11,7 +11,7 @@
 ## SavedVariables: BonanzaDB, BonanzaSettings, BonanzaFarm, BonanzaRested
 ## IconTexture: Interface\AddOns\Bonanza\Icons\minimap
 ## AddonCompartmentFunc: Bonanza_OnCompartmentClick
-## OptionalDeps: VendorFloor, Auctionator, LevelTrail
+## OptionalDeps: VendorFloor, Auctionator, LevelTrail, QuestieDB
 
 Libs\LibStub\LibStub.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
@@ -25,6 +25,8 @@ SpotsData.lua
 Farm.lua
 Share.lua
 Gather.lua
+GatherDB.lua
 FarmUI.lua
+GatherUI.lua
 Rested.lua
 Bonanza.lua

@@ -686,14 +686,58 @@ local function refreshCard()
   local w = 18 + 6 + (mini.title:GetStringWidth() or 0) + (lvl ~= "" and 5 + (mini.sub:GetStringWidth() or 0) or 0)
   mini:SetWidth(max(220, math.ceil(w) + 2 * 26))
   mini.headRow:SetWidth(w)
-  mini.gold.value:SetText(r.gph and UI:Coins(r.gph, 12) or (MUTED .. "-|r"))
-  mini.xp.value:SetText(r.xph and (VIOLET .. (L["%s XP"]):format(num(r.xph)) .. "|r") or (MUTED .. "-|r"))
+  -- after a gather: gathering gold per hour and the gathered nodes instead of XP
+  local g = ns.Gather and ns.Gather.CardState()
+  local gph = r.gph
+  if g then
+    local _, rate = ns.Gather.SessionRate()
+    gph = rate
+  end
+  mini.gold.value:SetText(gph and UI:Coins(gph, 12) or (MUTED .. "-|r"))
+  if g then
+    mini.xp:Look(ns.GatherUI.KIND_ICON[g.kind], THEME.accent, g.nodes == 1 and L["node"] or L["nodes"])
+    mini.xp.value:SetText(tostring(g.nodes))
+  else
+    mini.xp:Look()
+    mini.xp.value:SetText(r.xph and (VIOLET .. (L["%s XP"]):format(num(r.xph)) .. "|r") or (MUTED .. "-|r"))
+  end
   mini.resp:Set(Farm.Respawn(spot))
   if Farm.Setting("cardRespawn", true) == false then mini.resp:Hide() end
   mini.run:SetShown(Farm.Running())
 end
 
+-- The gathering session, on the small card while you gather: items and their value.
+local function gatherTooltip(self, g)
+  GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+  GameTooltip:AddLine(L["Gathering"])
+  GameTooltip:AddLine(ns.GatherUI.nodesText(g.nodes) .. " \194\183 " .. (L["%d min"]):format(floor(g.t / 60)),
+    THEME.muted[1], THEME.muted[2], THEME.muted[3])
+  local rows, total = {}, 0
+  for id, n in pairs(g.items) do
+    local v = (Farm.ItemPrice(id) or 0) * n
+    total = total + v
+    rows[#rows + 1] = { id = id, n = n, v = v }
+  end
+  tsort(rows, function(a, b)
+    if a.v ~= b.v then return a.v > b.v end
+    return a.id < b.id
+  end)
+  for i = 1, min(#rows, 8) do
+    local it = rows[i]
+    local name = FarmUI.itemInfo(it.id)
+    GameTooltip:AddDoubleLine(("%s \195\151%d"):format(name or L["loading..."], it.n), UI:Coins(it.v, 10), 1, 1, 1, 1, 1, 1)
+  end
+  if #rows > 8 then GameTooltip:AddLine((L["+%d more"]):format(#rows - 8), 0.6, 0.6, 0.6) end
+  GameTooltip:AddDoubleLine(L["Total"], UI:Coins(total, 10), 1, 1, 1, 1, 1, 1)
+  GameTooltip:AddLine(L["Gold/h counts gathered items only."], 0.6, 0.6, 0.6, true)
+  GameTooltip:Show()
+end
+
 local function cardTooltip(self)
+  if mini and not mini.round then
+    local g = ns.Gather and ns.Gather.CardState()
+    if g then return gatherTooltip(self, g) end
+  end
   local s = Farm.session()
   local r = Farm.Rates(s)
   local title, sub = spotLine()
@@ -745,10 +789,24 @@ local function valueCard(parent, label, rgb)
   per:SetPoint("LEFT", value, "RIGHT", 3, 0)
   per:SetText("/h")
   -- the content stays centred whatever the width of the value
+  local function width()
+    holder:SetWidth(14 + 5 + (value:GetStringWidth() or 0) + 3 + (per:GetStringWidth() or 0))
+  end
   c.value = { SetText = function(_, t)
     value:SetText(t)
-    holder:SetWidth(14 + 5 + (value:GetStringWidth() or 0) + 3 + (per:GetStringWidth() or 0))
+    width()
   end }
+  -- another symbol, colour and unit (the gathering card); no icon: the card's own again
+  local own = label == "gold" and "Interface\\MoneyFrame\\UI-GoldIcon" or (UI:Art("Bonanza") .. "star")
+  function c:Look(icon, colour, unit)
+    ic:SetTexture(icon or own)
+    local v = colour or (label ~= "gold" and rgb) or { 1, 1, 1 }
+    ic:SetVertexColor(v[1], v[2], v[3], 1)
+    local s = colour or rgb
+    strip:SetColorTexture(s[1], s[2], s[3], 1)
+    per:SetText(unit or "/h")
+    width()
+  end
   c:EnableMouse(false)
   return c
 end
@@ -1070,9 +1128,10 @@ end
 local TOP = -44 -- below the compact header
 local spotsWin, refreshSpots, refreshLoot
 
+-- name: an icon of BencepoUI's art, or a full texture path
 local function artIcon(parent, name, size, rgb, layer)
   local t = parent:CreateTexture(nil, layer or "ARTWORK")
-  t:SetTexture(UI:Art("Bonanza") .. name)
+  t:SetTexture(name:find("\\", 1, true) and name or (UI:Art("Bonanza") .. name))
   if rgb then t:SetVertexColor(rgb[1], rgb[2], rgb[3], 1) end
   t:SetSize(size, size)
   return t
@@ -1140,16 +1199,21 @@ local function segmented(parent, items, get, set, tips)
     end
     f.buttons[i] = b
   end
+  -- buttons marked off (hidden) take no room
   local function layout()
-    local w = (f:GetWidth() or 100) - 2
-    local bw = w / #f.buttons
-    for i, b in ipairs(f.buttons) do
+    local on = {}
+    for _, b in ipairs(f.buttons) do
+      if not b.off then on[#on + 1] = b end
+    end
+    local bw = ((f:GetWidth() or 100) - 2) / max(1, #on)
+    for i, b in ipairs(on) do
       b:ClearAllPoints()
       b:SetPoint("TOPLEFT", 1 + (i - 1) * bw, -1)
       b:SetSize(bw, 20)
     end
   end
   f:SetScript("OnSizeChanged", layout)
+  f.Layout = layout
   function f:Refresh()
     local v, c, m = get(), THEME.accent, THEME.muted
     for _, b in ipairs(self.buttons) do
@@ -1246,7 +1310,7 @@ local function shareStrip(win)
   mark:SetPoint("BOTTOMLEFT", 1, 1)
   mark:SetWidth(2)
   mark:SetColorTexture(THEME.accent[1], THEME.accent[2], THEME.accent[3], 1)
-  local tip = L["Sends what Bonanza measured at your spots (respawn, gold and XP per hour, levels, position) and receives other Bonanza players' spots. Nothing about your gold, items or character. Change it any time: Settings > Farming > Share spots, or /bz share."]
+  local tip = L["Sends what Bonanza measured at your spots (respawn, gold and XP per hour, levels, position) and where you gathered herbs, ore and skins, and receives the same from other Bonanza players. Nothing about your gold, items or character. Change it any time: Settings > Farming, or /bz share."]
   local no = win:Button(L["No"], 44, function() Share.Set(false) end, tip)
   no:SetParent(strip)
   no:SetPoint("RIGHT", -6, 0)
@@ -1257,7 +1321,7 @@ local function shareStrip(win)
   q:SetPoint("LEFT", 10, 0)
   q:SetPoint("RIGHT", yes, "LEFT", -8, 0)
   q:SetJustifyH("LEFT")
-  q:SetText(L["Share your spots with other Bonanza players?"])
+  q:SetText(L["Share spots and gathering nodes with other players?"])
   strip:Hide()
   return strip
 end
@@ -1270,10 +1334,12 @@ local function buildSpots()
     { L["Spots for your level (3 levels around it)"], L["All spots Bonanza knows"] })
   which:SetWidth(GetLocale() == "deDE" and 150 or 130) -- "Deine Stufe" needs more room
   -- Spots | Top in the header row, left of the title (#70)
-  local view = segmented(spotsWin, { { "spots", L["Spots"] }, { "top", L["Top"], "chart" } },
+  local view = segmented(spotsWin, { { "spots", nil, "compass" }, { "top", nil, "chart" },
+    { "gather", nil, "Interface\\AddOns\\Bonanza\\Icons\\herb" } },
     function() return cfg.spotsView or "spots" end, function(v) cfg.spotsView = v ~= "spots" and v or nil refreshSpots() end,
-    { L["Spots for you"], L["Leaderboard: gold and XP per hour players measured this week"] })
-  view:SetWidth(100)
+    { L["Spots for you"], L["Leaderboard: gold and XP per hour players measured this week"],
+      L["Gathering: herbs, ore and skinning"] })
+  view:SetWidth(84)
   view:SetPoint("LEFT", spotsWin, "TOPLEFT", 10, -19)
   local sort = segmented(spotsWin, { { "foryou", nil, "target" }, { "respawn", nil, "clock" }, { "gold", nil, "coin" },
     { "xp", nil, "star" } },
@@ -1565,6 +1631,9 @@ local function buildSpots()
   end)
   body:SetScript("OnSizeChanged", function(self) self:Draw() end)
 
+  local gather = ns.GatherUI and ns.GatherUI.Attach(spotsWin, { refresh = function() refreshSpots() end })
+  FarmUI.gatherView = gather
+
   refreshSpots = function()
     if not spotsWin:IsShown() then return end
     which:Refresh()
@@ -1572,6 +1641,17 @@ local function buildSpots()
     topSort:Refresh()
     view:Refresh()
     place()
+    local isGather = gather ~= nil and cfg.spotsView == "gather"
+    for _, f in ipairs({ which, sep, spotHead, body, hint, heads[1], heads[2], heads[3] }) do f:SetShown(not isGather) end
+    if isGather then
+      sort:Hide()
+      topSort:Hide()
+      gather:Show(TOP - (strip:IsShown() and STRIP_H or 0))
+      view:SetShown(not gather:InRoute()) -- the route has its back button there
+      return
+    end
+    view:Show()
+    if gather then gather:Hide() end
     local level = UnitLevel("player") or 1
     which.buttons[1].text:SetText((L["Level %d"]):format(level))
     if isTop() then
@@ -1746,6 +1826,10 @@ itemEvents:SetScript("OnEvent", FarmUI.OnItemData)
 FarmUI.itemInfo = itemInfo -- for the tests
 
 FarmUI.TextSize = textSize
+
+-- what the gathering view (GatherUI.lua, loaded after this file) builds with
+FarmUI.kit = { THEME = THEME, UI = function() return UI end, segmented = segmented, artIcon = artIcon,
+  textSize = textSize, sizeFont = sizeFont, setWaypoint = setWaypoint, MUTED = MUTED }
 
 function FarmUI.Refresh()
   if mini and mini:IsShown() then pcall(refreshCard) end
