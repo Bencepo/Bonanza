@@ -87,6 +87,12 @@ local function log(always, fmt, ...)
 end
 Farm.log = log
 
+-- runs a handler; an error goes to the log instead of stopping the event
+local function run(name, f, ...)
+  local ok, err = pcall(f, ...)
+  if not ok then log(true, "error in %s: %s", name, tostring(err)) end
+end
+
 -- Text for the log: secret values are never read, only named.
 local function show(v)
   if issecretvalue ~= nil and issecretvalue(v) then return "<secret>" end
@@ -549,6 +555,7 @@ local function addItem(id, count, how)
   local spot = spotRec(currentSpotKey())
   if spot then spot.items[id] = (spot.items[id] or 0) + count end
   activity()
+  if Farm.onItem then run("onItem", Farm.onItem, id, count) end
 end
 
 local function clock() return GetTime and GetTime() or now() end
@@ -585,6 +592,7 @@ local function onLootOpened(event)
     end
   end
   activity()
+  if Farm.onLootOpen then run("onLootOpen", Farm.onLootOpen) end
 end
 
 local function onLootSlotCleared(slot)
@@ -622,6 +630,7 @@ local function onLootClosed()
   lootOpen = false
   lootUntil = clock() + LOOT_GRACE
   wipe(lootSlots)
+  if Farm.onLootClose then run("onLootClose", Farm.onLootClose) end
 end
 
 -- "You receive loot: %s." / "%sx%d." as patterns (quest rewards and crafted items use other lines)
@@ -977,11 +986,6 @@ for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLE
   "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP",
   "MERCHANT_SHOW", "TAXIMAP_OPENED", "QUEST_DETAIL", "QUEST_COMPLETE", "TRAINER_SHOW", "BANKFRAME_OPENED" }) do
   pcall(ev.RegisterEvent, ev, e)
-end
--- runs a handler; an error goes to the log instead of stopping the event
-local function run(name, f, ...)
-  local ok, err = pcall(f, ...)
-  if not ok then log(true, "error in %s: %s", name, tostring(err)) end
 end
 
 local function onEvent(_, event, a1, a2)

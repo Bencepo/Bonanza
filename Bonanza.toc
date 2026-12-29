@@ -24,6 +24,7 @@ WhatsNew.lua
 SpotsData.lua
 Farm.lua
 Share.lua
+Gather.lua
 FarmUI.lua
 Rested.lua
 Bonanza.lua
