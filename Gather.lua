@@ -458,19 +458,18 @@ local function senders(node)
   return n
 end
 
-local cache, cacheRev, cacheShared = {}, -1, nil
+local cache, cacheRev, cacheShared = {}, -1, nil -- [map * 10 + kind] = { nodes, rev = the map's in GatherDB }
 
 -- The nodes of a kind on a map: { k, id, x, y, level, own = your node or nil, others = number of
 -- other players who reported it, q = the addon it is only known from (QuestieDB, GatherMate2), last, n }. Your own data
 -- wins over a report, and both over other addons.
 function Gather.Nodes(map, kind)
   local on = sharedOn()
-  local rev = Gather.rev + (ns.GatherDB and ns.GatherDB.rev or 0) * 1e7
-  if rev ~= cacheRev or on ~= cacheShared then cache, cacheRev, cacheShared = {}, rev, on end
-  local key = map * 10 + kind
-  local out = cache[key]
-  if out then return out end
-  out = {}
+  if Gather.rev ~= cacheRev or on ~= cacheShared then cache, cacheRev, cacheShared = {}, Gather.rev, on end
+  local key, mapRev = map * 10 + kind, ns.GatherDB and ns.GatherDB.mapRev[map] or 0
+  local hit = cache[key]
+  if hit and hit.rev == mapRev then return hit.nodes end
+  local out = {}
   local function find(node)
     for _, e in ipairs(out) do
       if Gather.Same(e, node) then return e end
@@ -500,10 +499,10 @@ function Gather.Nodes(map, kind)
       for i = 1, listed do
         if Gather.Same(out[i], node) then known = true break end
       end
-      if not known then out[#out + 1] = { k = kind, id = node.id, x = node.x, y = node.y, others = 0, q = node.from } end
+      if not known then out[#out + 1] = node end -- not copied: tens of thousands of them
     end
   end
-  cache[key] = out
+  cache[key] = { nodes = out, rev = mapRev }
   return out
 end
 
@@ -515,6 +514,18 @@ function Gather.Fitting(map, kind, skill)
     if not skill or (req and req <= skill) then out[#out + 1] = e end
   end
   return out
+end
+
+-- How many of them, without building the list.
+function Gather.Count(map, kind, skill)
+  local nodes = Gather.Nodes(map, kind)
+  if not skill then return #nodes end
+  local n = 0
+  for _, e in ipairs(nodes) do
+    local req = Gather.RequiredSkill(e.own or e)
+    if req and req <= skill then n = n + 1 end
+  end
+  return n
 end
 
 local function zoneName(map)
@@ -536,7 +547,7 @@ function Gather.ZonesForSkill(kind, skill, value)
   for map in pairs(ns.GatherDB and ns.GatherDB.nodes or {}) do maps[map] = true end
   local out = {}
   for map in pairs(maps) do
-    local n = #Gather.Fitting(map, kind, skill)
+    local n = Gather.Count(map, kind, skill)
     if n > 0 then
       local _, gph = Gather.ZoneRate(map, kind, value)
       out[#out + 1] = { map = map, name = zoneName(map), nodes = n, gph = gph }

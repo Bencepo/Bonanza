@@ -442,6 +442,26 @@ describe("Bonanza gathering", function()
 			assert.is_nil(next(Gather.db().nodes)) -- never saved
 		end)
 
+		it("reads in small steps when the frame's time is up", function()
+			local clock, steps, waiting = 0, 0, nil
+			env.debugprofilestop = function() clock = clock + 3 return clock end
+			env.C_Timer = { After = function(_, f) waiting = f end }
+			DB.Load(function() return true end)
+			while waiting do
+				local f = waiting
+				waiting = nil
+				steps = steps + 1
+				f()
+			end
+			env.debugprofilestop = nil
+			assert.is_true(steps > 2)
+			assert.equal("done", DB.state)
+			assert.equal(2, #DB.nodes[1411])
+			assert.equal(2, Gather.Count(2482, Gather.HERB, 300))
+			assert.equal(0, Gather.Count(2482, Gather.HERB, 299))
+			assert.equal(1, Gather.Count(2482, Gather.ORE))
+		end)
+
 		it("knows the type of every GatherMate ID it maps", function()
 			for kind, ids in ipairs(DB.GM_IDS) do
 				for _, object in pairs(ids) do assert.equal(kind, Gather.OBJECTS[object] and Gather.OBJECTS[object].kind) end

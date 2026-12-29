@@ -26,12 +26,14 @@ local DB = {}
 ns.GatherDB = DB
 
 local CONTRACTS = { 8, 6 }  -- the current one, else the one that brought GetLibQuestieDB
-local PER_FRAME = 3         -- object types read per frame
+local BUDGET = 4            -- ms of reading per frame
+local REDRAW = 0.5          -- seconds between two redraws of the list while reading
 local CELL = 0.6            -- spawns closer than this (percent) are one node
 local ASPECT = 2 / 3
 
 DB.nodes = {}               -- uiMapID -> list of { k, id, x, y }
 DB.rev = 0
+DB.mapRev = {}              -- uiMapID -> changes when its nodes do
 DB.state = nil              -- nil: not started, "loading", "done", "none" (no usable QuestieDB)
 
 local lib, asked
@@ -185,7 +187,15 @@ local function add(map, k, key, id, x, y, from)
   grid[cx * 1000 + cy] = { x, h }
   local nodes = DB.nodes[map] or {}
   DB.nodes[map] = nodes
-  nodes[#nodes + 1] = { k = k, id = id, x = x, y = y, from = from }
+  -- also what Gather.Nodes hands out: others, q
+  nodes[#nodes + 1] = { k = k, id = id, x = x, y = y, from = from, others = 0, q = from }
+  DB.mapRev[map] = (DB.mapRev[map] or 0) + 1
+end
+
+-- Reading runs in a coroutine and hands the frame back after BUDGET ms.
+local deadline
+local function breathe()
+  if deadline and debugprofilestop() > deadline then coroutine.yield() end
 end
 
 local function addZone(job)
@@ -195,6 +205,7 @@ local function addZone(job)
     local t = id and objects[id]
     if t then
       add(job.map, job.k, t.key, id, floor(coord / 1000000) / 100, floor(coord % 1000000 / 100) / 100, "GatherMate2")
+      breathe()
     end
   end
 end
@@ -214,6 +225,7 @@ local function addObject(job)
         -- -1, -1 marks an instance without coordinates
         if x and y and x >= 0 and x <= 100 and y >= 0 and y <= 100 then
           add(map, job.k, job.key, job.id, x, y, "QuestieDB")
+          breathe()
         end
       end
     end
@@ -221,6 +233,8 @@ local function addObject(job)
 end
 
 local scheduled = false
+local running -- the coroutine of the job at `at`
+local drawnAt = 0
 local active, onStep
 
 local function step()
@@ -233,21 +247,25 @@ local function step()
     return
   end
   if not (queue and at) then return end
-  for _ = 1, PER_FRAME do
-    local job = queue[at]
-    if not job then break end
+  deadline = debugprofilestop and debugprofilestop() + BUDGET or nil
+  while queue[at] do
+    running = running or coroutine.create(addObject)
+    local ok = coroutine.resume(running, queue[at])
+    if ok and coroutine.status(running) ~= "dead" then break end -- out of time, goes on in the next frame
+    running = nil -- read, or an error in the other addon's data: the next one
     at = at + 1
-    pcall(addObject, job)
-    if job.zone then break end -- a whole zone is enough for one frame
+    if deadline and debugprofilestop() > deadline then break end
   end
   if not queue[at] then
-    DB.state, queue, seen = "done", nil, nil
+    DB.state, queue, seen, running = "done", nil, nil, nil
     DB.rev = DB.rev + 1
     if onStep then onStep() end
     return
   end
   -- the list fills in a few steps, without building it again every frame
-  if at % 30 < PER_FRAME then
+  local now = GetTime()
+  if now - drawnAt >= REDRAW then
+    drawnAt = now
     DB.rev = DB.rev + 1
     if onStep then onStep() end
   end
@@ -290,7 +308,8 @@ end
 DB.test = {
   reset = function()
     lib, asked, areaMaps, byName, queue, at, seen, scheduled = nil, nil, nil, nil, nil, nil, nil, false
+    running, drawnAt = nil, 0
     gmChecked, gmTables, gmNames = nil, nil, nil
-    DB.nodes, DB.rev, DB.state = {}, 0, nil
+    DB.nodes, DB.mapRev, DB.rev, DB.state = {}, {}, 0, nil
   end,
 }
