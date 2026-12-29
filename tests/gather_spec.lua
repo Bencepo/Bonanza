@@ -6,7 +6,7 @@ describe("Bonanza gathering", function()
 		[133] = "Fireball" }
 
 	before_each(function()
-		ns, env = wow.Load("Bonanza", { "Farm.lua", "Share.lua", "Gather.lua" }, function(e)
+		ns, env = wow.Load("Bonanza", { "Farm.lua", "Share.lua", "Gather.lua", "GatherDB.lua" }, function(e)
 			e.pos = { 0.40, 0.50 }
 			e.map = 1411
 			e.C_Map = {
@@ -163,20 +163,43 @@ describe("Bonanza gathering", function()
 		assert.equal(120, Gather.db().zones[1411].k[Gather.HERB].t)
 	end)
 
-	it("lists node types and zones for a skill level", function()
+	it("lists node types and zones for a skill level, by object ID", function()
 		local types = Gather.TypesForSkill(Gather.ORE, 70)
-		assert.equal(3, #types)
-		assert.equal("Copper Vein", types[#types].name)
-		assert.equal(65, Gather.RequiredSkill({ k = Gather.ORE, name = "Ooze Covered Tin Vein" }))
-		assert.equal(33, Gather.RequiredSkill({ k = Gather.HERB, name = "Unknown", skill = 33 }))
+		assert.equal(5, #types) -- copper, tin, incendicite and the two amber chunks
+		assert.equal(65, types[1].skill)
+		assert.equal(1731, types[3].id)
+		assert.equal(65, Gather.RequiredSkill({ k = Gather.ORE, id = 103711 }))
+		assert.equal(75, Gather.RequiredSkill({ k = Gather.ORE, id = 73940 }))
+		-- a name alone says nothing: the lowest own skill stays
+		assert.equal(33, Gather.RequiredSkill({ k = Gather.HERB, id = 999999, name = "Sungrass", skill = 33 }))
 		assert.equal(80, Gather.Skill(Gather.HERB))
 		assert.is_nil(Gather.Skill(Gather.SKIN))
-		Gather.AddNode(1411, { k = Gather.HERB, x = 1, y = 1, name = "Peacebloom" }, 1)
-		Gather.AddNode(1411, { k = Gather.HERB, x = 20, y = 1, name = "Sungrass" }, 1)
-		Gather.AddNode(1413, { k = Gather.HERB, x = 1, y = 1, name = "Sungrass" }, 1)
+		Gather.AddNode(1411, { k = Gather.HERB, x = 1, y = 1, id = 1618 }, 1)
+		Gather.AddNode(1411, { k = Gather.HERB, x = 20, y = 1, id = 142142 }, 1)
+		Gather.AddNode(1413, { k = Gather.HERB, x = 1, y = 1, id = 176636 }, 1)
 		local zones = Gather.ZonesForSkill(Gather.HERB, 80)
 		assert.equal(1, #zones)
 		assert.equal(1, zones[1].nodes)
+		assert.equal(2, #Gather.ZonesForSkill(Gather.HERB, nil)) -- the game tells no skill: all
+	end)
+
+	it("has a consistent object ID table", function()
+		local seen, n = {}, 0
+		for kind, list in pairs(Gather.test.TYPES) do
+			for _, row in ipairs(list) do
+				assert.is_true(row[1] >= 1 and row[1] <= 375)
+				for i = 3, #row do
+					assert.is_nil(seen[row[i]], tostring(row[i]))
+					seen[row[i]], n = true, n + 1
+					assert.equal(kind, Gather.OBJECTS[row[i]].kind)
+				end
+			end
+		end
+		assert.is_true(n > 90)
+		-- variants of one plant at one place are one node
+		Gather.AddNode(1411, { k = Gather.HERB, x = 1, y = 1, id = 1618 }, 1)
+		Gather.AddNode(1411, { k = Gather.HERB, x = 1.2, y = 1, id = 3724 }, 1000)
+		assert.equal(1, #Gather.db().nodes[1411])
 	end)
 
 	it("routes a round through the nodes without crossings, starting near the player", function()
@@ -208,19 +231,248 @@ describe("Bonanza gathering", function()
 		assert.equal(52, oldest)
 	end)
 
+	local function known()
+		env.C_Map.GetMapInfo = function(map) if map == 1411 or map == 1413 then return { name = "Map " .. map } end end
+	end
+
 	it("encodes a node and decodes only valid messages", function()
-		local msg = Gather.Encode(1411, { k = Gather.HERB, x = 40.2, y = 50, n = 3, name = "Peacebloom", items = {} })
-		assert.equal("1G ", msg:sub(1, 3))
-		local map, node = Gather.Decode(msg)
-		assert.equal(1411, map)
-		assert.equal(40.2, node.x)
-		assert.equal("Peacebloom", node.name)
-		assert.is_nil(Gather.Encode(1411, { k = 1, x = 1, y = 1, name = "bad;name" }))
-		for _, bad in ipairs({ "", "1P x", "1G ", "1G 1;4;1;1;1;a", "1G 0;1;1;1;1;a", "1G 1;1;zz;1;1;a",
-			"1G 1;1;1;1;1;|cffff0000a", "1G 1;1;1;1;1;a;b", "1G 1;1;-1;1;1;a", "1G 1;1;1;1;1;" .. ("a"):rep(41),
-			"1G 1.5;1;1;1;1;a" }) do
+		known()
+		local e = Gather.Encode(1411, { k = Gather.HERB, x = 40.2, y = 50, n = 3, id = 1618, name = "Peacebloom" })
+		assert.is_nil(e:find("Peacebloom", 1, true))
+		local list = Gather.Decode("1G " .. e)
+		assert.same({ map = 1411, k = 1, id = 1618, x = 40.2, y = 50 }, list[1])
+		local b = ns.Share.B36
+		local function msg(map, k, id, x, y, lvl)
+			return "1G " .. table.concat({ b(map), b(k), b(id), b(x), b(y), lvl and b(lvl) }, ",")
+		end
+		assert.is_table(Gather.Decode(msg(1411, 3, 3197, 100, 100, 14)))
+		for _, bad in ipairs({ "", "1P x", "1G ", "1G a", msg(9999, 1, 1618, 1, 1), msg(1411, 4, 1618, 1, 1),
+			msg(1411, 1, 424242, 1, 1), msg(1411, 2, 1618, 1, 1), msg(1411, 1, 1618, 1001, 1), msg(1411, 1, 1618, 0, 0),
+			msg(1411, 1, 1618, 1, 1, 5), msg(1411, 3, 3197, 1, 1, 99), "1G " .. e .. ";", "1G " .. e .. "|r",
+			"1G " .. e .. ";broken", "1G -1,1,1,1,1", "1G " .. (e .. ";"):rep(9) .. e, "1G " .. ("1"):rep(300) }) do
 			assert.is_nil(Gather.Decode(bad), bad)
 		end
 		assert.is_nil(Gather.Decode(nil))
+	end)
+
+	describe("sharing", function()
+		local sent, printed
+
+		before_each(function()
+			known()
+			sent, printed = {}, {}
+			env.print = function(t) printed[#printed + 1] = t end
+			env.GetChannelName = function() return 5 end
+			env.JoinTemporaryChannel = function() end
+			env.C_ChatInfo = { SendAddonMessage = function(_, msg) sent[#sent + 1] = msg return true end }
+		end)
+
+		local function pump(seconds)
+			for _ = 1, seconds do
+				env.now = env.now + 1
+				ns.Share.Pump()
+			end
+		end
+		local function gatherMessages()
+			local out = {}
+			for _, m in ipairs(sent) do
+				if m:sub(1, 2) == "1G" then out[#out + 1] = m end
+			end
+			return out
+		end
+		local function nodes(n)
+			for i = 1, n do Gather.AddNode(1411, { k = Gather.HERB, x = i * 2, y = 5, id = 1618 }, env.now - n + i) end
+		end
+
+		it("sends nothing and takes nothing without the opt-in", function()
+			nodes(3)
+			pump(600)
+			assert.equal(0, #sent)
+			ns.Share.OnMessage("1G " .. Gather.Encode(1413, { k = 1, x = 1, y = 1, id = 1618 }), "Other-Player")
+			assert.same({}, Gather.db().others)
+		end)
+
+		it("can be switched off on its own", function()
+			ns.Share.Set(true)
+			Farm.db().settings.shareGather = false
+			nodes(3)
+			pump(600)
+			assert.equal(0, #gatherMessages())
+			ns.Share.OnMessage("1G " .. Gather.Encode(1413, { k = 1, x = 1, y = 1, id = 1618 }), "Other-Player")
+			assert.same({}, Gather.db().others)
+		end)
+
+		it("sends own nodes in small batches, once, and again a day after a new gather", function()
+			ns.Share.Set(true)
+			nodes(20)
+			pump(50)
+			assert.equal(1, #gatherMessages())
+			pump(600)
+			local msgs = gatherMessages()
+			assert.equal(3, #msgs)
+			local count = 0
+			for _, m in ipairs(msgs) do
+				assert.is_true(#m <= 250)
+				count = count + #Gather.Decode(m)
+			end
+			assert.equal(20, count)
+			env.now = env.now + 90000
+			pump(100)
+			assert.equal(3, #gatherMessages()) -- nothing changed
+			Gather.AddNode(1411, { k = Gather.HERB, x = 2, y = 5, id = 1618 }, env.now)
+			pump(100)
+			assert.equal(4, #gatherMessages())
+		end)
+
+		it("never sends in combat or instances", function()
+			ns.Share.Set(true)
+			nodes(3)
+			env.InCombatLockdown = function() return true end
+			pump(300)
+			env.InCombatLockdown = nil
+			env.inInstance = true
+			pump(300)
+			assert.equal(0, #sent)
+		end)
+
+		it("tells a player who shared before, once, and waits before the first nodes", function()
+			Farm.db().settings.share, Farm.db().settings.asked = true, true
+			env.C_Timer = { After = function(_, f) f() end }
+			nodes(2)
+			ns.Share.test.Join()
+			ns.Share.test.Join()
+			assert.equal(1, #printed)
+			pump(290)
+			assert.equal(0, #gatherMessages())
+			pump(30)
+			assert.equal(1, #gatherMessages())
+		end)
+
+		it("merges reports by object and place, counts senders, and own data wins", function()
+			ns.Share.Set(true)
+			local function from(who, x, id)
+				ns.Share.OnMessage("1G " .. Gather.Encode(1411, { k = 1, x = x, y = 10, id = id or 1618 }), who)
+			end
+			from("Anna-X", 10)
+			from("Anna-X", 10.2)
+			from("Ben-X", 10.3, 3724)
+			local list = Gather.Nodes(1411, Gather.HERB)
+			assert.equal(1, #list)
+			assert.equal(2, list[1].others)
+			assert.is_nil(Gather.db().nodes[1411])
+			for tok in pairs(Gather.db().others[1411][1].by) do assert.is_nil(tok:find("Anna", 1, true)) end
+			Gather.AddNode(1411, { k = Gather.HERB, x = 10.4, y = 10, id = 1618 }, env.now)
+			list = Gather.Nodes(1411, Gather.HERB)
+			assert.equal(1, #list)
+			assert.equal(10.4, list[1].x)
+			assert.equal(2, list[1].others)
+			env.now = env.now + 31 * 86400
+			ns.Share.Prune()
+			assert.same({}, Gather.db().others)
+		end)
+
+		it("limits what one sender and all senders can add", function()
+			ns.Share.Set(true)
+			local b, n = ns.Share.B36, 0
+			local function flood(tok, messages)
+				for _ = 1, messages do
+					local parts = {}
+					for i = 1, 8 do
+						n = n + 1
+						parts[i] = table.concat({ b(1411), "3", b(n), "a", "a" }, ",")
+					end
+					Gather.Receive("1G " .. table.concat(parts, ";"), tok)
+				end
+			end
+			flood("x", 100)
+			assert.equal(Gather.test.SENDER_NODES, #Gather.db().others[1411])
+			for i = 1, 8 do flood("y" .. i, 50) end
+			assert.equal(Gather.test.OTHERS_MAX, #Gather.db().others[1411])
+		end)
+
+		it("is ignored by the spot code and ignores players on the ignore list", function()
+			ns.Share.Set(true)
+			local msg = "1G " .. Gather.Encode(1411, { k = 1, x = 1, y = 1, id = 1618 })
+			assert.is_nil(ns.Share.Decode(msg))
+			env.C_FriendList = { IsIgnored = function() return true end }
+			ns.Share.OnMessage(msg, "Other-Player")
+			assert.same({}, Gather.db().others)
+		end)
+	end)
+
+	describe("QuestieDB", function()
+		local asked
+		local function install(maxContract, zones)
+			asked = {}
+			env.C_Timer = { After = function(_, f) f() end }
+			env.loadstring = loadstring or load
+			env.setfenv = setfenv
+			env.GetLibQuestieDB = function(contract, addon)
+				asked[#asked + 1] = contract
+				assert.equal("Bonanza", addon)
+				if contract > maxContract then return nil, "too new" end
+				return {
+					Object = {
+						Exists = function(id) return id == 1618 or id == 3724 end,
+						spawns = function(id)
+							if id == 1618 then return { [14] = { { 10, 20 }, { 10.1, 20 }, { 60, 60, 1 } }, [999] = { { 1, 1 } } } end
+							if id == 3724 then return { [14] = { { 10, 20 }, { -1, -1 } } } end
+						end,
+						name = function() return "Friedensblume" end,
+					},
+					Support = zones ~= false and { Get = function() return { private = { areaIdToUiMapId = "return { [14] = 1411 }" } } end } or nil,
+					EraToForever = function() error("not for Forever data") end,
+				}
+			end
+		end
+		local DB
+		before_each(function() DB = ns.GatherDB; DB.test.reset() end)
+
+		it("is not needed", function()
+			DB.Load(function() return true end)
+			assert.is_false(DB.Available())
+			assert.same({}, DB.nodes)
+			assert.same({}, Gather.ZonesForSkill(Gather.HERB, 300))
+		end)
+
+		it("fills the list from its Forever data, by zone, without saving it", function()
+			install(8)
+			DB.Load(function() return true end)
+			assert.equal("done", DB.state)
+			assert.equal(2, #DB.nodes[1411]) -- near spawns and both IDs of the plant are one
+			assert.equal("Friedensblume", Gather.NodeName(DB.nodes[1411][1]))
+			local zones = Gather.ZonesForSkill(Gather.HERB, 1)
+			assert.equal(2, zones[1].nodes)
+			assert.is_nil(zones[1].gph)
+			assert.is_nil(Gather.db().nodes[1411])
+			assert.same({ 8 }, asked)
+		end)
+
+		it("falls back to an older contract, and to none", function()
+			install(6)
+			assert.is_true(DB.Available())
+			assert.same({ 8, 6 }, asked)
+			DB.test.reset()
+			install(5)
+			DB.Load(function() return true end)
+			assert.is_false(DB.Available())
+			assert.same({}, DB.nodes)
+		end)
+
+		it("uses the client's area and zone names without the support data", function()
+			install(8, false)
+			env.C_Map.GetAreaInfo = function(area) if area == 14 then return "Durotar" end end
+			env.C_Map.GetMapChildrenInfo = function() return { { name = "Durotar", mapID = 1411 } } end
+			DB.Load(function() return true end)
+			assert.equal(2, #DB.nodes[1411])
+		end)
+
+		it("waits while the view is closed", function()
+			install(8)
+			DB.Load(function() return false end)
+			assert.equal("loading", DB.state)
+			DB.Load(function() return true end)
+			assert.equal("done", DB.state)
+		end)
 	end)
 end)
