@@ -11,7 +11,6 @@ ns.WhatsNew = {
 	{ 1, "Gold per hour: what you disenchant or open in a capital or rest area no longer counts for the session, and the time there does not either." },
 	{ 1, "Loot window, Mobs: mobs killed in a dungeon show their name instead of a number." },
 	{ 1, "Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once." },
-	{ "h", "Version 2.0.1" },
 	{ 1, "Rested: sorting by the Rested column follows the percentages shown." },
 	{ 1, "Spots: the line under a spot's name (zone and levels) is no longer cut off." },
 	{ 1, "Spots: gold and XP per hour and their column headers are centred." },
@@ -48,4 +47,4 @@ ns.WhatsNew = {
 	{ 1, "Rested: characters logged out in an inn or capital are counted as resting." },
 	{ 1, "XP from a quest reward that never arrived no longer swallows the XP of your next kills." },
 }
-ns.WhatsNewSum = "a7b588dc"
+ns.WhatsNewSum = "a6348769"
