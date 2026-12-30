@@ -1665,8 +1665,9 @@ local function buildLoot()
   end
   addGrip(lootWin, 260, 200, 520, 800, "lootSize", function() list:Draw() end)
   sizeSlider(lootWin)
-  -- loot, coins and XP come in while it is open
-  every(lootWin, 1, refreshLoot)
+  -- loot, coins and XP come in while it is open; not under the mouse, so a row does not move away
+  -- from a click or its tooltip
+  every(lootWin, 1, refreshLoot, lootWin.IsMouseOver)
   lootWin:HookScript("OnShow", function() cfg.lootOpen = true refreshLoot() end)
   lootWin:HookScript("OnHide", function() cfg.lootOpen = nil end)
   lootWin:Hide()

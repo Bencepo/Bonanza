@@ -347,6 +347,38 @@ describe("Bonanza farming", function()
 		assert.equal(1, Farm.session().active)
 	end)
 
+	it("counts neither kills nor XP in a town", function()
+		local xp = 1000
+		env.UnitXP = function() return xp end
+		env.UnitXPMax = function() return 7600 end
+		Farm.StartSession()
+		Farm.test.onXP()
+		env.IsResting = function() return true end
+		Farm.addKill(3, "Guard", 30)
+		xp = 1500
+		Farm.test.onXP()
+		assert.equal(0, Farm.session().kills or 0)
+		assert.equal(0, Farm.session().xp or 0)
+		env.IsResting = function() return false end
+		Farm.addKill(3, "Boar", 10)
+		xp = 1600
+		Farm.test.onXP()
+		assert.equal(1, Farm.session().kills)
+		assert.equal(100, Farm.session().xp)
+	end)
+
+	it("drops shared spots saved with uncleaned names before 2.0.1", function()
+		local day = math.floor(env.now / 86400)
+		local shared = Farm.db().shared
+		shared["1411|Beren's Peril"] = { map = 1411, sub = "Beren's Peril",
+			players = { a = { day = day, mob = "|cffff0000Ghoul|r" } } }
+		shared["1411||TInterface:64|t"] = { map = 1411, sub = "|TInterface:64|t", players = { a = { day = day } } }
+		Share.Prune()
+		assert.is_nil(shared["1411||TInterface:64|t"])
+		local mob = shared["1411|Beren's Peril"].players.a.mob
+		assert.is_nil(mob:find("|", 1, true))
+	end)
+
 	it("names a mob whose name was secret from the game's tooltip data", function()
 		env.C_TooltipInfo = { GetHyperlink = function(l)
 			return l:find("-11318-", 1, true) and { lines = { { leftText = "Ragefire Trogg" } } } or nil

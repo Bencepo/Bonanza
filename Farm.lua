@@ -485,6 +485,8 @@ local function creditXP(npcID, amount)
 end
 
 local function addKill(npcID, name, level)
+  -- in a town nothing counts, like the time there (guards, duels, critters)
+  if Farm.InTown() then return end
   autoStart()
   local s = session()
   if s.running then
@@ -685,6 +687,8 @@ local function onXP()
     gained = gained - q
     if gained <= 0 then return end
   end
+  -- in a town neither XP nor time count (the start values above still move on)
+  if Farm.InTown() then return end
   autoStart()
   local s = session()
   if s.running then

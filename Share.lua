@@ -427,11 +427,15 @@ function Share.Prune()
     mine[Token(name)], mine[Token((name:gsub(" ", "-", 1)))] = true, true
   end
   for key, e in pairs(shared) do
-    if type(e) ~= "table" or type(e.players) ~= "table" then
+    -- names saved before 2.0.1 were not cleaned: an entry with "|" codes (colours, links, textures)
+    -- goes, the spot comes back clean with the next message
+    if type(e) ~= "table" or type(e.players) ~= "table" or (type(e.sub) == "string" and e.sub ~= clean(e.sub, 40))
+      or tostring(key):find("^[^|]*|.*|") then
       shared[key] = nil
     else
       for tok, p in pairs(e.players) do
-        if type(p) ~= "table" or (p.day or 0) <= cut or mine[tok] then e.players[tok] = nil end
+        if type(p) ~= "table" or (p.day or 0) <= cut or mine[tok] then e.players[tok] = nil
+        elseif type(p.mob) == "string" then p.mob = clean(p.mob, 40) ~= "" and clean(p.mob, 40) or nil end
       end
       if not next(e.players) then shared[key] = nil end
     end

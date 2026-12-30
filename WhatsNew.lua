@@ -2,6 +2,10 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Gold and XP per hour: kills and XP in a capital or rest area no longer count, like the loot and the time there already did." },
+	{ 1, "Loot window: the list no longer moves under the mouse while you point at or click a row." },
+	{ 1, "Shared spots: spots saved before 2.0.1 with colour codes, links or textures in their names are removed; they come back clean with the next message." },
+	{ "h", "Version 2.0.1" },
 	{ 1, "Shared spots: names sent by other players are cleaned, so they cannot carry colour codes, links or textures into the windows." },
 	{ 1, "Loot and Spots windows: the numbers update while the window is open." },
 	{ 1, "XP per hour: XP that was not loaded yet at login no longer counts the whole bar as gained." },
@@ -47,4 +51,4 @@ ns.WhatsNew = {
 	{ 1, "Rested: characters logged out in an inn or capital are counted as resting." },
 	{ 1, "XP from a quest reward that never arrived no longer swallows the XP of your next kills." },
 }
-ns.WhatsNewSum = "a6348769"
+ns.WhatsNewSum = "45cc096c"
