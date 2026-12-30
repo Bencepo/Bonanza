@@ -199,6 +199,17 @@ do
   end
 end
 
+-- Two records of one character: the older one's history goes into the newer one (a tie keeps a),
+-- which is returned.
+local function joinNewer(a, b)
+  if (a.ts or 0) >= (b.ts or 0) then
+    mergeRecord(a, b)
+    return a
+  end
+  mergeRecord(b, a)
+  return b
+end
+
 -- Records of this character saved under an empty realm name go into the record of its realm.
 local function mergeEmptyRealm()
   local key, name, realm = charKey()
@@ -206,16 +217,9 @@ local function mergeEmptyRealm()
   local loose = BonanzaDB[name .. "-"]
   if type(loose) ~= "table" or loose == BonanzaDB[key] then return end
   local main = BonanzaDB[key]
-  if type(main) ~= "table" then
-    loose.realm = realm
-    BonanzaDB[key] = loose
-  elseif (loose.ts or 0) >= (main.ts or 0) then
-    mergeRecord(loose, main)
-    loose.realm = realm
-    BonanzaDB[key] = loose
-  else
-    mergeRecord(main, loose)
-  end
+  local rec = type(main) == "table" and joinNewer(loose, main) or loose
+  rec.realm = realm
+  BonanzaDB[key] = rec
   BonanzaDB[name .. "-"] = nil
 end
 
@@ -1617,17 +1621,13 @@ local function moveFromLevelTrail()
   local n = 0
   for k, v in pairs(old) do
     local mine = BonanzaDB[k]
+    local isChar = type(v) == "table" and k ~= "_minimap"
     if mine == nil then
       BonanzaDB[k] = v
-      if type(v) == "table" and k ~= "_minimap" then n = n + 1 end
-    elseif k ~= "_minimap" and type(v) == "table" and type(mine) == "table" then
+      if isChar then n = n + 1 end
+    elseif isChar and type(mine) == "table" then
       -- Bonanza recorded this character before the old data was loaded: both histories count
-      if (v.ts or 0) > (mine.ts or 0) then
-        mergeRecord(v, mine)
-        BonanzaDB[k] = v
-      else
-        mergeRecord(mine, v)
-      end
+      BonanzaDB[k] = joinNewer(mine, v)
       n = n + 1
     end
   end

@@ -273,10 +273,7 @@ local SORTERS = {
   level = function(r) return tonumber(r.rec.level) or 0 end,
   name = function(r) return lower(r.rec.name or r.key) end,
   -- the percent of a level, as the bar's text shows it (not the XP amount)
-  rested = function(r)
-    local b = Rested.Bars(r.rec, r.rested, r.cap)
-    return b and b.restedPct or 0
-  end,
+  rested = function(r) return r.pct or 0 end,
   full = function(r) return r.left end,
 }
 
@@ -289,8 +286,9 @@ function Rested.Rows(t, showMaxed, sortKey, desc)
   for k, rec in pairs(db().chars) do
     if showMaxed or not rec.maxed then
       local rested, cap, left = Rested.Estimate(rec, t)
+      local bars = Rested.Bars(rec, rested, cap)
       rows[#rows + 1] = { key = k, rec = rec, rested = rested, cap = cap, left = left,
-        share = cap > 0 and rested / cap or 0, current = k == current }
+        share = cap > 0 and rested / cap or 0, current = k == current, pct = bars and bars.restedPct }
     end
   end
   if sortKey == nil then sortKey, desc = Rested.Sort() end
@@ -299,7 +297,7 @@ function Rested.Rows(t, showMaxed, sortKey, desc)
     if get then
       if sortKey == "rested" then
         -- no bar (max level, no XP data) always last
-        local na, nb = not Rested.Bars(a.rec, a.rested, a.cap), not Rested.Bars(b.rec, b.rested, b.cap)
+        local na, nb = a.pct == nil, b.pct == nil
         if na ~= nb then return nb end
       elseif sortKey == "full" then
         -- nothing to fill (max level, no XP data) always last

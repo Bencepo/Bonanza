@@ -199,7 +199,9 @@ end
 -- numbers. The sender comes with the second name ("Name Surname" or "Name-Surname"), UnitName
 -- without it; the rested records (BonanzaRested.chars) have "Name-Surname" of each character.
 local function Plain(name) return type(name) == "string" and (name:gsub("%-", " ")) or nil end
+local ownNames -- built once per loading screen
 local function OwnNames()
+  if ownNames then return ownNames end
   local own = {}
   local rested = type(BonanzaRested) == "table" and BonanzaRested.chars
   for _, list in ipairs({ type(rested) == "table" and rested or {}, Farm.db().sessions or {} }) do
@@ -211,6 +213,7 @@ local function OwnNames()
     local name, second = UnitFullName("player")
     if type(name) == "string" and type(second) == "string" and second ~= "" then own[name .. " " .. second] = true end
   end
+  ownNames = own
   return own
 end
 local function Me(sender)
@@ -264,8 +267,7 @@ end
 function Share.OnMessage(text, sender)
   -- secret payloads first: even their length must not be read
   if isSecret(text) or isSecret(sender) or not Enabled() then return end
-  if type(text) ~= "string" or type(sender) ~= "string" or #text > 255 or Me(sender) then return end
-  if text:sub(1, 1) ~= "1" then return end
+  if type(text) ~= "string" or type(sender) ~= "string" or #text > 255 or text:sub(1, 1) ~= "1" or Me(sender) then return end
   local kind = text:sub(2, 2)
   local tok = Token(sender)
   heard[tok] = Now()
@@ -554,6 +556,7 @@ events:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
     if isSecret(prefix) or isSecret(channel) then return end
     if prefix == PREFIX and channel == "CHANNEL" then pcall(Share.OnMessage, text, sender) end
   elseif event == "PLAYER_ENTERING_WORLD" then
+    ownNames = nil
     local fresh = prefix or text
     if fresh then pcall(Share.Prune) end
     if C_Timer then C_Timer.After(fresh and JOIN_DELAY or 3, Join) end
