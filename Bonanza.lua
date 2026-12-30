@@ -1599,7 +1599,7 @@ local function onQuestTurnedInCount()
 end
 
 -- Bonanza was called LevelTrail until Dec 2026. WoW keeps saved data per addon folder, so
--- the release ships a tiny LevelTrail folder that only loads the old data (it is an
+-- an old LevelTrail folder that is still installed loads its data (it is an
 -- optional dependency, so it loads first). On the first login Bonanza copies it over once;
 -- from the next login on it tells the player that the LevelTrail folder can be deleted.
 local movedThisSession = false

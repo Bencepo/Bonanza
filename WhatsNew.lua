@@ -9,6 +9,7 @@ ns.WhatsNew = {
 	{ 1, "With the free addon GatherMate2_Data or QuestieDB installed, known herb and ore positions show at once, Mount Hyjal included with GatherMate2_Data." },
 	{ 1, "Rested: the Well Rested talent is read from the game on every client language." },
 	{ 1, "At max level XP per hour is gone from the bar, the small cards and the Spots window; the cards show kills per hour instead. Characters still levelling keep it." },
+	{ 1, "The small LevelTrail folder no longer comes with Bonanza. If it is still in your AddOns folder, you can delete it once your old runs show in Bonanza." },
 	{ 1, "German client: zone names come from the game; sub-zone names of the starting spot list stay English instead of guessed." },
 	{ 1, "German translation: on a German client the addon speaks German." },
 	{ "h", "Version 2.0.1" },
@@ -57,4 +58,4 @@ ns.WhatsNew = {
 	{ 1, "Rested: characters logged out in an inn or capital are counted as resting." },
 	{ 1, "XP from a quest reward that never arrived no longer swallows the XP of your next kills." },
 }
-ns.WhatsNewSum = "6d651842"
+ns.WhatsNewSum = "48354dd1"

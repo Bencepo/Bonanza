@@ -1,3 +1,0 @@
--- LevelTrail is now Bonanza. Copyright (c) 2026 Bencepo. All rights reserved.
--- This folder only loads the old LevelTrail data (LevelTrailDB, LevelTrailSettings) so
--- Bonanza can copy it once. It does nothing else and can be deleted afterwards.

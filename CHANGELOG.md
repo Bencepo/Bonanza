@@ -9,6 +9,7 @@
 - With the free addon GatherMate2_Data or QuestieDB installed, known herb and ore positions show at once, Mount Hyjal included with GatherMate2_Data.
 - Rested: the Well Rested talent is read from the game on every client language.
 - At max level XP per hour is gone from the bar, the small cards and the Spots window; the cards show kills per hour instead. Characters still levelling keep it.
+- The small LevelTrail folder no longer comes with Bonanza. If it is still in your AddOns folder, you can delete it once your old runs show in Bonanza.
 - German client: zone names come from the game; sub-zone names of the starting spot list stay English instead of guessed.
 - German translation: on a German client the addon speaks German.
 
