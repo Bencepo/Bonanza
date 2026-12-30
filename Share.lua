@@ -207,7 +207,9 @@ end
 -- numbers. The sender comes with the second name ("Name Surname" or "Name-Surname"), UnitName
 -- without it; the rested records (BonanzaRested.chars) have "Name-Surname" of each character.
 local function Plain(name) return type(name) == "string" and (name:gsub("%-", " ")) or nil end
+local ownNames -- built once per loading screen
 local function OwnNames()
+  if ownNames then return ownNames end
   local own = {}
   local rested = type(BonanzaRested) == "table" and BonanzaRested.chars
   for _, list in ipairs({ type(rested) == "table" and rested or {}, Farm.db().sessions or {} }) do
@@ -219,6 +221,7 @@ local function OwnNames()
     local name, second = UnitFullName("player")
     if type(name) == "string" and type(second) == "string" and second ~= "" then own[name .. " " .. second] = true end
   end
+  ownNames = own
   return own
 end
 local function Me(sender)
@@ -272,10 +275,9 @@ end
 function Share.OnMessage(text, sender)
   -- secret payloads first: even their length must not be read
   if isSecret(text) or isSecret(sender) or not Enabled() then return end
-  if type(text) ~= "string" or type(sender) ~= "string" or #text > 255 or Me(sender) then return end
+  if type(text) ~= "string" or type(sender) ~= "string" or #text > 255 or text:sub(1, 1) ~= "1" or Me(sender) then return end
   -- players on the game's ignore list are not listened to
   if C_FriendList and C_FriendList.IsIgnored and C_FriendList.IsIgnored(sender) == true then return end
-  if text:sub(1, 1) ~= "1" then return end
   local kind = text:sub(2, 2)
   local tok = Token(sender)
   heard[tok] = Now()
@@ -439,11 +441,15 @@ function Share.Prune()
     mine[Token(name)], mine[Token((name:gsub(" ", "-", 1)))] = true, true
   end
   for key, e in pairs(shared) do
-    if type(e) ~= "table" or type(e.players) ~= "table" then
+    -- names saved before 2.0.1 were not cleaned: an entry with "|" codes (colours, links, textures)
+    -- goes, the spot comes back clean with the next message
+    if type(e) ~= "table" or type(e.players) ~= "table" or (type(e.sub) == "string" and e.sub ~= clean(e.sub, 40))
+      or tostring(key):find("^[^|]*|.*|") then
       shared[key] = nil
     else
       for tok, p in pairs(e.players) do
-        if type(p) ~= "table" or (p.day or 0) <= cut or mine[tok] then e.players[tok] = nil end
+        if type(p) ~= "table" or (p.day or 0) <= cut or mine[tok] then e.players[tok] = nil
+        elseif type(p.mob) == "string" then p.mob = clean(p.mob, 40) ~= "" and clean(p.mob, 40) or nil end
       end
       if not next(e.players) then shared[key] = nil end
     end
@@ -595,6 +601,7 @@ events:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
     if isSecret(prefix) or isSecret(channel) then return end
     if prefix == PREFIX and channel == "CHANNEL" then pcall(Share.OnMessage, text, sender) end
   elseif event == "PLAYER_ENTERING_WORLD" then
+    ownNames = nil
     local fresh = prefix or text
     if fresh then pcall(Share.Prune) end
     if C_Timer then C_Timer.After(fresh and JOIN_DELAY or 3, Join) end

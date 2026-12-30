@@ -173,11 +173,11 @@ end
 Farm.whereAmI = whereAmI
 
 -- capitals and battlegrounds (Alterac Valley, Warsong Gulch, Arathi Basin)
-local CAPITALS = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true,
-  [1459] = true, [1460] = true, [1461] = true }
+local CITIES = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
+local CAPITALS = { [1459] = true, [1460] = true, [1461] = true }
+for map in pairs(CITIES) do CAPITALS[map] = true end
 local CAPITAL_NAMES = { Orgrimmar = true, ["Thunder Bluff"] = true, Undercity = true, ["Stormwind City"] = true,
   Ironforge = true, Darnassus = true, ["Warsong Gulch"] = true, ["Arathi Basin"] = true, ["Alterac Valley"] = true }
-Farm.CAPITALS = CAPITALS
 -- A capital, a rest area or a battleground: what is gained there (disenchanting, bank mail, guards)
 -- is no farming, so it is no spot, is not shared and is not ranked.
 function Farm.IsTown(s)
@@ -187,10 +187,10 @@ end
 -- In a rest area or capital right now (battlegrounds not included): disenchanting and opened boxes
 -- there are no farming (Ben, Dec 27), so neither loot, coins nor time count for the session.
 function Farm.InTown()
-  local ok, resting = pcall(function() return IsResting and IsResting() end)
+  local ok, resting = pcall(IsResting)
   if ok and not isSecret(resting) and resting == true then return true end
   local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
-  return type(map) == "number" and not isSecret(map) and map >= 1453 and map <= 1458
+  return type(map) == "number" and not isSecret(map) and CITIES[map] == true
 end
 
 -- A creature's name from its ID. Names are secret in dungeons, so a kill there is kept without one;
@@ -492,6 +492,8 @@ local function creditXP(npcID, amount)
 end
 
 local function addKill(npcID, name, level)
+  -- in a town nothing counts, like the time there (guards, duels, critters)
+  if Farm.InTown() then return end
   autoStart()
   local s = session()
   if s.running then
@@ -695,6 +697,8 @@ local function onXP()
     gained = gained - q
     if gained <= 0 then return end
   end
+  -- in a town neither XP nor time count (the start values above still move on)
+  if Farm.InTown() then return end
   autoStart()
   local s = session()
   if s.running then

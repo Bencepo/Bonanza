@@ -27,11 +27,9 @@ def section(data):
     heads = list(re.finditer(rb"^## [^\n]*\n", data, re.M))
     if not heads:
         return b""
-    for i, h in enumerate(heads):
-        if re.match(rb"## \d+\.\d+\.0\s*$", h.group()):
-            end = heads[i + 1].start() if i + 1 < len(heads) else len(data)
-            return data[heads[0].end():end]
-    return data[heads[0].end():heads[1].start() if len(heads) > 1 else len(data)]
+    i = next((i for i, h in enumerate(heads) if re.match(rb"## \d+\.\d+\.0\s*$", h.group())), 0)
+    end = heads[i + 1].start() if i + 1 < len(heads) else len(data)
+    return data[heads[0].end():end]
 
 
 def adler(b):

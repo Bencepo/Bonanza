@@ -86,8 +86,6 @@ local STATUS_TEXT = { confirmed = L["Confirmed fast by Blizzard and players."], 
 -- A grinding spot: your own kills there (15 or more) with a measured respawn or a steady pace
 -- (40 kills an hour). Capitals and other rest areas never count: things die there too (guards,
 -- critters, duels), but nobody grinds there.
-local CAPITALS = Farm.CAPITALS
-FarmUI.CAPITALS = CAPITALS
 function FarmUI.IsGrindSpot(s)
   if s.hub or Farm.IsTown(s) then return false end
   if (s.kills or 0) < 15 then return false end
@@ -113,7 +111,7 @@ function FarmUI.AllSpots()
   end
   if Share and Share.Enabled() then
     for key, e in pairs(d.shared) do
-      local sm = type(e) == "table" and not (e.map and CAPITALS[e.map]) and Share.Summary(e)
+      local sm = type(e) == "table" and not Farm.IsTown(e) and Share.Summary(e)
       if sm and not hidden[key] then
         local own = have[key]
         if own then
@@ -377,6 +375,17 @@ local function textSize()
   local v = tonumber(Farm.Setting("windowText", 13)) or 13
   return max(10, min(20, floor(v)))
 end
+-- fn every period seconds while frame shows; skip(frame) true: not this time.
+local function every(frame, period, fn, skip)
+  local age = 0
+  frame:HookScript("OnUpdate", function(self, dt)
+    age = age + dt
+    if age < period or (skip and skip(self)) then return end
+    age = 0
+    pcall(fn)
+  end)
+end
+
 local function sizeFont(fs, size)
   local path, _, flags = fs:GetFont()
   if path then fs:SetFont(path, size, flags) end
@@ -1516,7 +1525,6 @@ local function buildSpots()
     r.name:SetWordWrap(false)
     r.sub = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     r.sub:SetWordWrap(false)
-    r.sub:SetPoint("TOPLEFT", 14, -17)
     r.sub:SetJustifyH("LEFT")
     r.cols = {}
     for c = 1, #COLS do
@@ -1527,7 +1535,6 @@ local function buildSpots()
     end
     placeCols(r, r.cols, 0, r)
     r.name:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
-    r.sub:SetPoint("TOPRIGHT", -12, -17)
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r:SetScript("OnClick", function(self, button)
       if not self.spot then return end
@@ -1578,8 +1585,6 @@ local function buildSpots()
       r:SetHeight(rh)
       if r.size ~= size or r.atMax ~= top then
         r.size, r.atMax = size, top
-        sizeFont(r.name, size)
-        sizeFont(r.sub, size - 2)
         for _, fs in ipairs(r.cols) do sizeFont(fs, size - 1) end
         placeCols(r, r.cols, 0, r)
         r.icon:SetSize(size - 2, size - 2)
@@ -1708,13 +1713,7 @@ local function buildSpots()
   addGrip(spotsWin, 330, 240, 560, 800, "spotsSize", function() body:Draw() end)
   sizeSlider(spotsWin)
   -- new numbers while it is open; not under the mouse, so a row does not move away from a click
-  local age = 0
-  spotsWin:HookScript("OnUpdate", function(self, dt)
-    age = age + dt
-    if age < 5 or self:IsMouseOver() then return end
-    age = 0
-    pcall(refreshSpots)
-  end)
+  every(spotsWin, 5, refreshSpots, spotsWin.IsMouseOver)
   spotsWin:HookScript("OnShow", function() cfg.spotsOpen = true refreshSpots() end)
   spotsWin:HookScript("OnHide", function() cfg.spotsOpen = nil end)
   spotsWin:Hide()
@@ -1776,14 +1775,9 @@ local function buildLoot()
   end
   addGrip(lootWin, 260, 200, 520, 800, "lootSize", function() list:Draw() end)
   sizeSlider(lootWin)
-  -- loot, coins and XP come in while it is open
-  local age = 0
-  lootWin:HookScript("OnUpdate", function(_, dt)
-    age = age + dt
-    if age < 1 then return end
-    age = 0
-    pcall(refreshLoot)
-  end)
+  -- loot, coins and XP come in while it is open; not under the mouse, so a row does not move away
+  -- from a click or its tooltip
+  every(lootWin, 1, refreshLoot, lootWin.IsMouseOver)
   lootWin:HookScript("OnShow", function() cfg.lootOpen = true refreshLoot() end)
   lootWin:HookScript("OnHide", function() cfg.lootOpen = nil end)
   lootWin:Hide()

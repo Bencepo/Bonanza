@@ -12,6 +12,9 @@
 - The small LevelTrail folder no longer comes with Bonanza. If it is still in your AddOns folder, you can delete it once your old runs show in Bonanza.
 - German client: zone names come from the game; sub-zone names of the starting spot list stay English instead of guessed.
 - German translation: on a German client the addon speaks German.
+- Gold and XP per hour: kills and XP in a capital or rest area no longer count, like the loot and the time there already did.
+- Loot window: the list no longer moves under the mouse while you point at or click a row.
+- Shared spots: spots saved before 2.0.1 with colour codes, links or textures in their names are removed; they come back clean with the next message.
 
 ## 2.0.1
 
