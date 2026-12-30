@@ -2221,7 +2221,7 @@ do
         local v = r.gph and (UIlib and UIlib.Coins and UIlib:Coins(r.gph, 12) or FarmUI.money(r.gph, true)) or "|cff9a9486-|r"
         hudByKey.gold, barByKey.gold = (L["Gold per hour: %s"]):format(v), v
       end
-      if all or lineOn("xp") then
+      if (all or lineOn("xp")) and not p.atCap then
         local v = r.xph and ("|cffa98bff" .. FarmUI.num(r.xph) .. "|r") or "|cff9a9486-|r"
         hudByKey.xp, barByKey.xp = (L["XP per hour: %s"]):format(v), v
       end
@@ -2238,7 +2238,9 @@ do
     end
     if not all and lineOn("controls") then hudByKey.controls, barByKey.controls = "", "" end
     if Farm and (all or lineOn("farm")) then
-      if r.gph then
+      if r.gph and p.atCap then
+        hudByKey.farm = (L["Farming: %s"]):format(ns.FarmUI.money(r.gph, true) .. "/h")
+      elseif r.gph then
         hudByKey.farm = (L["Farming: %s/h, %s XP/h"]):format(ns.FarmUI.money(r.gph, true), ns.FarmUI.num(r.xph))
       end
     end
@@ -3432,7 +3434,7 @@ ns.test = {
   sessionSave = sessionSave, bump = bump, onDeath = onDeath, buildExport = buildExport, enc = enc,
   mergeRecord = mergeRecord, mergeEmptyRealm = mergeEmptyRealm, charKey = charKey,
   migrate = migrate, bankBagIDs = bankBagIDs, store = store, lootQueue = lootQueue, lootReceived = lootReceived,
-  lineOrder = lineOrder, moveLine = moveLine, lineSize = lineSize, hudSettings = hudSettings,
+  hudLineList = hudLineList, lineOrder = lineOrder, moveLine = moveLine, lineSize = lineSize, hudSettings = hudSettings,
   reputation = reputation, talentCount = talentCount, goldDay = goldDay, snapshot = snapshot, dirty = dirty,
   recap = recap, recipesSoon = recipesSoon, scanRecipes = scanRecipes, moveFromLevelTrail = moveFromLevelTrail,
 }

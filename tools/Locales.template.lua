@@ -258,6 +258,7 @@ local tr = {
 	["Other Bonanza players see your character name and class in the Spots window's Top list instead of \"Player n\". Off: you are listed without a name. Needs Share spots."] = "Other Bonanza players see your character name and class in the Spots window's Top list instead of \"Player n\". Off: you are listed without a name. Needs Share spots.",
 	["Out in the world: %s%% of a level per 8 hours (a quarter of the inn rate), up to %s levels."] = "Out in the world: %s%% of a level per 8 hours (a quarter of the inn rate), up to %s levels.",
 	["Outer ring: gold per hour, copper under 5g, silver up to 25g, gold above. Inner ring: the way to the next level."] = "Outer ring: gold per hour, copper under 5g, silver up to 25g, gold above. Inner ring: the way to the next level.",
+	["Outer ring: gold per hour, copper under 5g, silver up to 25g, gold above."] = "Outer ring: gold per hour, copper under 5g, silver up to 25g, gold above.",
 	["Pace (XP per hour, last levels)"] = "Pace (XP per hour, last levels)",
 	["pace"] = "pace",
 	["Pace: %s XP/h (last %d levels)"] = "Pace: %s XP/h (last %d levels)",

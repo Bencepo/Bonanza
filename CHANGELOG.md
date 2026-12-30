@@ -8,6 +8,7 @@
 - Gathering nodes (kind and position, no name) are shared with other players while Share spots is on. Switch: Settings > Farming > Share gathering nodes.
 - With the free addon GatherMate2_Data or QuestieDB installed, known herb and ore positions show at once, Mount Hyjal included with GatherMate2_Data.
 - Rested: the Well Rested talent is read from the game on every client language.
+- At max level XP per hour is gone from the bar, the small cards and the Spots window; the cards show kills per hour instead. Characters still levelling keep it.
 - German client: zone names come from the game; sub-zone names of the starting spot list stay English instead of guessed.
 - German translation: on a German client the addon speaks German.
 

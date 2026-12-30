@@ -185,6 +185,10 @@ local function maxLevel()
   return tonumber(m) or 60
 end
 
+-- At the level cap XP means nothing: the bar, the cards and the Spots window leave it out. The
+-- saved choices (sort, parts of the bar, XP ring) stay for the characters still levelling.
+function FarmUI.AtMax() return (UnitLevel("player") or 0) >= maxLevel() end
+
 -- What "For you" needs about the player, read once per refresh.
 function FarmUI.ForYouContext(level)
   local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
@@ -654,7 +658,12 @@ local COIN_TIERS = {
 
 local function refreshRound(r, spot)
   mini.gold:SetText(r.gph and UI:Coins(r.gph, 12) or (MUTED .. "-|r"))
-  mini.xp:SetText(r.xph and (VIOLET .. (L["%s XP"]):format(num(r.xph)) .. "|r") or (MUTED .. "-|r"))
+  local top = FarmUI.AtMax()
+  if top then
+    mini.xp:SetText(r.kph and (L["%s kills"]):format(num(r.kph)) or (MUTED .. "-|r"))
+  else
+    mini.xp:SetText(r.xph and (VIOLET .. (L["%s XP"]):format(num(r.xph)) .. "|r") or (MUTED .. "-|r"))
+  end
   -- the gold ring in coin colours: copper under 5 gold an hour, silver from 5 to 25, gold above;
   -- it fills within its step (gold: full at 50 gold an hour)
   local g = (r.gph or 0) / 10000
@@ -668,6 +677,7 @@ local function refreshRound(r, spot)
   local xpc = Farm.Setting("cardXPColor", nil)
   xpc = type(xpc) == "table" and xpc or XP_RGB
   if mini.inner.rgb ~= xpc then mini.inner:SetColor(xpc) end
+  mini.inner:SetEnabled(not top and Farm.Setting("cardXPRing", true) ~= false)
   mini.resp:Set(Farm.Respawn(spot))
   if Farm.Setting("cardRespawn", true) == false then mini.resp:Hide() end
 end
@@ -697,6 +707,9 @@ local function refreshCard()
   if g then
     mini.xp:Look(ns.GatherUI.KIND_ICON[g.kind], THEME.accent, g.nodes == 1 and L["node"] or L["nodes"])
     mini.xp.value:SetText(tostring(g.nodes))
+  elseif FarmUI.AtMax() then
+    mini.xp:Look(UI:Art("Bonanza") .. "skull", THEME.muted)
+    mini.xp.value:SetText(r.kph and (L["%s kills"]):format(num(r.kph)) or (MUTED .. "-|r"))
   else
     mini.xp:Look()
     mini.xp.value:SetText(r.xph and (VIOLET .. (L["%s XP"]):format(num(r.xph)) .. "|r") or (MUTED .. "-|r"))
@@ -748,12 +761,14 @@ local function cardTooltip(self)
   local xp, xpMax = UnitXP("player") or 0, UnitXPMax("player") or 0
   local toNext = r.xph and r.xph > 0 and xpMax > xp and (xpMax - xp) / r.xph * 3600
   GameTooltip:AddDoubleLine(L["Kills/h"], r.kph and num(r.kph) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
-  GameTooltip:AddDoubleLine(L["Next level"], toNext and hm(toNext) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
+  local top = FarmUI.AtMax()
+  if not top then GameTooltip:AddDoubleLine(L["Next level"], toNext and hm(toNext) or "-", 0.7, 0.7, 0.7, 1, 1, 1) end
   GameTooltip:AddDoubleLine(L["Total"], r.gold > 0 and money(r.gold, true) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
   GameTooltip:AddDoubleLine(L["Session"], Farm.Running() and hm(s.active or 0) or L["stopped"], 0.7, 0.7, 0.7, 1, 1, 1)
   GameTooltip:AddLine(" ")
   if mini and mini.round then
-    GameTooltip:AddLine(L["Outer ring: gold per hour, copper under 5g, silver up to 25g, gold above. Inner ring: the way to the next level."], 0.6, 0.6, 0.6, true)
+    GameTooltip:AddLine(top and L["Outer ring: gold per hour, copper under 5g, silver up to 25g, gold above."]
+      or L["Outer ring: gold per hour, copper under 5g, silver up to 25g, gold above. Inner ring: the way to the next level."], 0.6, 0.6, 0.6, true)
   end
   GameTooltip:AddLine(L["Click: the Bonanza bar on or off. Right-click: start or stop. Drag: move. The gear: settings."], 0.6, 0.6, 0.6, true)
   GameTooltip:Show()
@@ -1326,6 +1341,13 @@ local function shareStrip(win)
   return strip
 end
 
+-- The chosen order; at the level cap XP falls back to the default (the choice stays saved).
+function FarmUI.SpotSort(cfg)
+  local v = cfg.spotSort or "foryou"
+  return v == "xp" and FarmUI.AtMax() and "foryou" or v
+end
+function FarmUI.TopSort(cfg) return cfg.topSort == "xph" and not FarmUI.AtMax() and "xph" or "gph" end
+
 local function buildSpots()
   local cfg = Farm.db().settings
   spotsWin = newWindow("BonanzaSpotsWindow", L["Spots"], "spotsPos", 360, 380)
@@ -1343,12 +1365,12 @@ local function buildSpots()
   view:SetPoint("LEFT", spotsWin, "TOPLEFT", 10, -19)
   local sort = segmented(spotsWin, { { "foryou", nil, "target" }, { "respawn", nil, "clock" }, { "gold", nil, "coin" },
     { "xp", nil, "star" } },
-    function() return cfg.spotSort or "foryou" end, function(v) cfg.spotSort = v refreshSpots() end,
+    function() return FarmUI.SpotSort(cfg) end, function(v) cfg.spotSort = v refreshSpots() end,
     { L["For you: your level, class, data, respawn and travel"], L["Sort by respawn"], L["Sort by gold per hour"],
       L["Sort by XP per hour"] })
   sort:SetWidth(132)
   local topSort = segmented(spotsWin, { { "gph", nil, "coin" }, { "xph", nil, "star" } },
-    function() return cfg.topSort or "gph" end, function(v) cfg.topSort = v ~= "gph" and v or nil refreshSpots() end,
+    function() return FarmUI.TopSort(cfg) end, function(v) cfg.topSort = v ~= "gph" and v or nil refreshSpots() end,
     { L["Rank by gold per hour"], L["Rank by XP per hour"] })
   topSort:SetWidth(68)
   local function isTop() return cfg.spotsView == "top" end
@@ -1369,7 +1391,8 @@ local function buildSpots()
   local function colW(i) return floor(COLS[i][2] * textSize() / 12 + 0.5) end
   local function placeCols(parent, list, y, anchor)
     local x = -12
-    for i = #COLS, 1, -1 do
+    list[3]:SetShown(not FarmUI.AtMax())
+    for i = FarmUI.AtMax() and 2 or #COLS, 1, -1 do
       list[i]:SetWidth(colW(i))
       list[i]:ClearAllPoints()
       if anchor then
@@ -1394,7 +1417,13 @@ local function buildSpots()
     topSort:ClearAllPoints()
     topSort:SetPoint("TOPRIGHT", -12, y - 6)
     sort:SetShown(not isTop())
-    topSort:SetShown(isTop())
+    -- at the level cap: no sorting by XP, and with gold alone there is nothing to choose
+    local top = FarmUI.AtMax()
+    sort.buttons[4].off = top
+    sort.buttons[4]:SetShown(not top)
+    sort:SetWidth(top and 99 or 132)
+    sort.Layout()
+    topSort:SetShown(isTop() and not top)
     sep:ClearAllPoints()
     sep:SetPoint("TOPLEFT", 0, y - 36)
     sep:SetPoint("TOPRIGHT", 0, y - 36)
@@ -1422,7 +1451,7 @@ local function buildSpots()
     if s.lo then tip:AddLine((L["Level %s"]):format(s.lo == s.hi and s.lo or (s.lo .. "-" .. (s.hi or s.lo))), 0.8, 0.8, 0.8) end
     if s.resp then tip:AddLine((L["Respawn %ds (%d samples)"]):format(floor(s.resp + 0.5), s.n or 0), 0.8, 0.8, 0.8) end
     if s.gph then tip:AddLine((L["Gold per hour %s"]):format(money(s.gph)), 0.8, 0.8, 0.8) end
-    if s.xph then tip:AddLine((L["XP per hour %s"]):format(num(s.xph)), 0.8, 0.8, 0.8) end
+    if s.xph and not FarmUI.AtMax() then tip:AddLine((L["XP per hour %s"]):format(num(s.xph)), 0.8, 0.8, 0.8) end
     if s.hours then tip:AddLine((L["You farmed here %s"]):format(hm(s.hours * 3600)), 0.8, 0.8, 0.8) end
     if s.players then tip:AddLine((s.players == 1 and L["Measured by %d player"] or L["Measured by %d players"]):format(s.players), 0.66, 0.55, 1) end
     if s.status then tip:AddLine(STATUS_TEXT[s.status] or s.status, 0.8, 0.8, 0.8) end
@@ -1430,13 +1459,14 @@ local function buildSpots()
     FarmUI.WhyLines(tip, s)
     -- this week's top 3 at the spot
     if s.key and Share and Share.Enabled() then
-      local board = Share.Board(cfg.topSort == "xph" and "xph" or "gph", nil, nil, 3, s.key)
+      local board = Share.Board(FarmUI.TopSort(cfg), nil, nil, 3, s.key)
       if board[1] then
         tip:AddLine(" ")
         tip:AddLine(L["Top this week"], THEME.accent[1], THEME.accent[2], THEME.accent[3])
         for _, b in ipairs(board) do
-          tip:AddDoubleLine(("%d. %s"):format(b.rank, b.label), (L["%s/h  %s XP/h"]):format(b.gph and money(b.gph, true) or "-",
-            b.xph and num(b.xph) or "-"), b.you and 0.37 or 1, b.you and 0.83 or 1, b.you and 0.6 or 1, 1, 1, 1)
+          local gold = b.gph and money(b.gph, true) or "-"
+          tip:AddDoubleLine(("%d. %s"):format(b.rank, b.label), FarmUI.AtMax() and (gold .. "/h")
+            or (L["%s/h  %s XP/h"]):format(gold, b.xph and num(b.xph) or "-"), b.you and 0.37 or 1, b.you and 0.83 or 1, b.you and 0.6 or 1, 1, 1, 1)
         end
       end
     end
@@ -1450,7 +1480,7 @@ local function buildSpots()
     tip:AddLine(("%d. %s"):format(b.rank, b.label))
     tip:AddLine(b.name or "", 1, 1, 1, true)
     if b.gph then tip:AddLine((L["Gold per hour %s"]):format(money(b.gph)), 0.8, 0.8, 0.8) end
-    if b.xph then tip:AddLine((L["XP per hour %s"]):format(num(b.xph)), 0.8, 0.8, 0.8) end
+    if b.xph and not FarmUI.AtMax() then tip:AddLine((L["XP per hour %s"]):format(num(b.xph)), 0.8, 0.8, 0.8) end
     tip:AddLine((L["Farmed %s"]):format(hm((b.mins or 0) * 60)), 0.8, 0.8, 0.8)
     if (b.n or 0) > 0 then tip:AddLine((L["%d respawn samples"]):format(b.n), 0.8, 0.8, 0.8) end
     if b.class and CLASS_NAME[b.class] then tip:AddLine((L["Class: %s"]):format(CLASS_NAME[b.class]), 0.8, 0.8, 0.8) end
@@ -1538,7 +1568,7 @@ local function buildSpots()
   function body:Draw()
     local n = visible()
     local here = select(1, Farm.CurrentSpot())
-    local size, rh = textSize(), spotRowH()
+    local size, rh, top = textSize(), spotRowH(), FarmUI.AtMax()
     for i = 1, n do
       local r = row(i)
       -- place and fonts follow the windows' text size
@@ -1546,8 +1576,8 @@ local function buildSpots()
       r:SetPoint("TOPLEFT", 0, -(i - 1) * rh)
       r:SetPoint("TOPRIGHT", 0, -(i - 1) * rh)
       r:SetHeight(rh)
-      if r.size ~= size then
-        r.size = size
+      if r.size ~= size or r.atMax ~= top then
+        r.size, r.atMax = size, top
         sizeFont(r.name, size)
         sizeFont(r.sub, size - 2)
         for _, fs in ipairs(r.cols) do sizeFont(fs, size - 1) end
@@ -1642,7 +1672,8 @@ local function buildSpots()
     view:Refresh()
     place()
     local isGather = gather ~= nil and cfg.spotsView == "gather"
-    for _, f in ipairs({ which, sep, spotHead, body, hint, heads[1], heads[2], heads[3] }) do f:SetShown(not isGather) end
+    for _, f in ipairs({ which, sep, spotHead, body, hint, heads[1], heads[2] }) do f:SetShown(not isGather) end
+    heads[3]:SetShown(not isGather and not FarmUI.AtMax())
     if isGather then
       sort:Hide()
       topSort:Hide()
@@ -1658,7 +1689,7 @@ local function buildSpots()
       heads[1]:SetText("")
       spotHead:SetText(L["PLAYER · SPOT"])
       hint:SetText(L["Click: map pin. Measured by players."])
-      body.data = FarmUI.TopRows(cfg.topSort or "gph", level, cfg.spotsAll == true)
+      body.data = FarmUI.TopRows(FarmUI.TopSort(cfg), level, cfg.spotsAll == true)
       local msg = ""
       if #body.data == 0 then
         msg = Share.Enabled() and L["No results this week yet."] or L["Turn on Share spots to see other players' results."]
@@ -1668,7 +1699,7 @@ local function buildSpots()
       heads[1]:SetText(L["RESP."])
       spotHead:SetText(L["SPOT"])
       hint:SetText(L["Click: map pin. Right-click: hide."])
-      body.data = FarmUI.SpotsFor(level, 3, cfg.spotSort or "foryou", cfg.spotsAll == true)
+      body.data = FarmUI.SpotsFor(level, 3, FarmUI.SpotSort(cfg), cfg.spotsAll == true)
       empty:SetText(#body.data == 0 and L["No spots for your level yet. Farm somewhere: Bonanza measures the respawn."] or "")
     end
     body.offset = max(0, min(body.offset, max(0, #body.data - visible())))

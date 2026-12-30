@@ -61,6 +61,7 @@ local de = {
 	["Total"] = "Gesamt",
 	["Session"] = "Sitzung",
 	["stopped"] = "gestoppt",
+	["Outer ring: gold per hour, copper under 5g, silver up to 25g, gold above."] = "Äußerer Ring: Gold pro Stunde, Kupfer unter 5g, Silber bis 25g, darüber Gold.",
 	["Outer ring: gold per hour, copper under 5g, silver up to 25g, gold above. Inner ring: the way to the next level."] = "Äußerer Ring: Gold pro Stunde, Kupfer unter 5g, Silber bis 25g, darüber Gold. Innerer Ring: Weg zur nächsten Stufe.",
 	["Click: the Bonanza bar on or off. Right-click: start or stop. Drag: move. The gear: settings."] = "Klick: Bonanza-Leiste an/aus. Rechtsklick: Start/Stopp. Ziehen: verschieben. Zahnrad: Einstellungen.",
 	["Settings"] = "Einstellungen",
