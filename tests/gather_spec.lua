@@ -433,7 +433,7 @@ describe("Bonanza gathering", function()
 			assert.equal("done", DB.state)
 			assert.equal(2, #DB.nodes[1411])
 			assert.equal(1618, DB.nodes[1411][1].id)
-			assert.equal("GatherMate2", DB.nodes[1411][1].from)
+			assert.equal("GatherMate2", DB.nodes[1411][1].q)
 			assert.equal(2, #Gather.Fitting(2482, Gather.HERB, 300))
 			assert.equal(0, #Gather.Fitting(2482, Gather.HERB, 299))
 			local vein = Gather.Fitting(2482, Gather.ORE, 300)[1]

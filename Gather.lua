@@ -61,6 +61,7 @@ local CARD_TIME = 5 * 60   -- the small card shows gathering this long after a g
 
 local function isSecret(v) return issecretvalue ~= nil and issecretvalue(v) == true end
 local now = function() return time() end
+local function today() return floor(time() / 86400) end
 
 -- A value of the game, or nil when it is secret or of another type.
 local function plain(v, kind)
@@ -278,14 +279,16 @@ local function sameType(a, b)
   return true
 end
 
+local function reach(kind) return kind == SKIN and MERGE_SKIN or MERGE_NODE end
+
 -- The same node: same type, within reach on the map.
 function Gather.Same(a, b)
-  return sameType(a, b) and distance(a.x, a.y, b.x, b.y) <= (a.k == SKIN and MERGE_SKIN or MERGE_NODE)
+  return sameType(a, b) and distance(a.x, a.y, b.x, b.y) <= reach(a.k)
 end
 
 -- The closest node of the same type within reach.
 function Gather.Find(map, probe)
-  local best, bestD = nil, probe.k == SKIN and MERGE_SKIN or MERGE_NODE
+  local best, bestD = nil, reach(probe.k)
   for _, node in ipairs(db().nodes[map] or {}) do
     if sameType(node, probe) then
       local d = distance(node.x, node.y, probe.x, probe.y)
@@ -298,7 +301,6 @@ end
 -- Bumped on every change, so merged lists are built again.
 Gather.rev = 0
 local function touched() Gather.rev = Gather.rev + 1 end
-Gather.touched = touched
 
 local function itemName(id)
   local f = C_Item and C_Item.GetItemInfo
@@ -363,16 +365,13 @@ function Gather.AddNode(map, probe, t)
   local node = Gather.Find(map, probe)
   if node then
     local gap = t - (node.last or t)
-    if node.k == SKIN then
-      node.n = (node.n or 1) + 1 -- every corpse is its own
-    elseif gap >= REHIT then
-      node.n = (node.n or 1) + 1
-      -- only on the same layer: another layer has its own copy of the node
-      if gap <= RESPAWN_MAX and node.layer == probe.layer then
-        node.resp = node.resp or {}
-        node.resp[#node.resp + 1] = gap
-        while #node.resp > SAMPLES_KEPT do tremove(node.resp, 1) end
-      end
+    local skin = node.k == SKIN
+    if skin or gap >= REHIT then node.n = (node.n or 1) + 1 end -- every corpse is its own
+    -- only on the same layer: another layer has its own copy of the node
+    if not skin and gap >= REHIT and gap <= RESPAWN_MAX and node.layer == probe.layer then
+      node.resp = node.resp or {}
+      node.resp[#node.resp + 1] = gap
+      while #node.resp > SAMPLES_KEPT do tremove(node.resp, 1) end
     end
     node.last, node.layer = t, probe.layer
     node.name = node.name or probe.name
@@ -414,21 +413,19 @@ function Gather.Rate(rec, value)
   return total, total * 3600 / rec.t
 end
 
-local function addTo(list, sum)
-  for _, kind in ipairs({ HERB, ORE, SKIN }) do
-    local r = list and list[kind]
-    if r then
-      sum.t, sum.n = sum.t + (r.t or 0), sum.n + (r.n or 0)
-      for id, c in pairs(r.items or {}) do sum.items[id] = (sum.items[id] or 0) + c end
-    end
+-- All kinds of a { [kind] = record } table added up.
+local function sumOf(list)
+  local sum = { t = 0, n = 0, items = {} }
+  for _, r in pairs(list or {}) do
+    sum.t, sum.n = sum.t + (r.t or 0), sum.n + (r.n or 0)
+    for id, c in pairs(r.items or {}) do sum.items[id] = (sum.items[id] or 0) + c end
   end
+  return sum
 end
 
 local function rateOf(list, kind, value)
   if kind then return Gather.Rate(list and list[kind], value) end
-  local sum = { t = 0, n = 0, items = {} }
-  addTo(list, sum)
-  return Gather.Rate(sum, value)
+  return Gather.Rate(sumOf(list), value)
 end
 
 -- The running or last farm session's gathering: value, per hour. kind nil: all three.
@@ -451,7 +448,7 @@ local function sharedOn()
 end
 
 local function senders(node)
-  local n, cut = 0, floor(time() / 86400) - OTHERS_DAYS
+  local n, cut = 0, today() - OTHERS_DAYS
   for _, day in pairs(node.by or {}) do
     if day > cut then n = n + 1 end
   end
@@ -506,12 +503,18 @@ function Gather.Nodes(map, kind)
   return out
 end
 
--- The nodes a skill level can gather; skill nil (the game does not tell): all of them.
+-- Can a skill level gather this entry? skill nil (the game does not tell): yes.
+local function fits(e, skill)
+  if not skill then return true end
+  local req = Gather.RequiredSkill(e.own or e)
+  return req ~= nil and req <= skill
+end
+
+-- The nodes a skill level can gather.
 function Gather.Fitting(map, kind, skill)
   local out = {}
   for _, e in ipairs(Gather.Nodes(map, kind)) do
-    local req = skill and Gather.RequiredSkill(e.own or e)
-    if not skill or (req and req <= skill) then out[#out + 1] = e end
+    if fits(e, skill) then out[#out + 1] = e end
   end
   return out
 end
@@ -522,8 +525,7 @@ function Gather.Count(map, kind, skill)
   if not skill then return #nodes end
   local n = 0
   for _, e in ipairs(nodes) do
-    local req = Gather.RequiredSkill(e.own or e)
-    if req and req <= skill then n = n + 1 end
+    if fits(e, skill) then n = n + 1 end
   end
   return n
 end
@@ -705,13 +707,9 @@ function Gather.CardState()
   if not Gather.lastAt or now() - Gather.lastAt > CARD_TIME then return nil end
   local g = Farm.session().gather
   if not g then return nil end
-  local out = { nodes = 0, t = 0, items = {}, kind = Gather.lastKind }
-  for _, r in pairs(g.k or {}) do
-    out.nodes, out.t = out.nodes + (r.n or 0), out.t + (r.t or 0)
-    for id, c in pairs(r.items or {}) do out.items[id] = (out.items[id] or 0) + c end
-  end
-  if out.nodes == 0 then return nil end
-  return out
+  local sum = sumOf(g.k)
+  if sum.n == 0 then return nil end
+  return { nodes = sum.n, t = sum.t, items = sum.items, kind = Gather.lastKind }
 end
 
 -- Adds one gather's time and items to a { [kind] = rec } table.
@@ -862,7 +860,7 @@ function Gather.Receive(text, tok)
   local list = Gather.Decode(text)
   if not list then return end
   countOthers()
-  local today = floor(time() / 86400)
+  local day0 = today()
   for _, e in ipairs(list) do
     local nodes = db().others[e.map] or {}
     local node
@@ -877,7 +875,7 @@ function Gather.Receive(text, tok)
     end
     if node then
       if not node.by[tok] then senderCount[tok] = (senderCount[tok] or 0) + 1 end
-      node.by[tok] = today
+      node.by[tok] = day0
       node.level = e.level or node.level
       local n, oldest, oldestDay = 0, nil, nil
       for t, day in pairs(node.by) do
@@ -893,7 +891,7 @@ end
 -- Drops reports older than OTHERS_DAYS and those of your own characters (mine: token -> true).
 function Gather.PruneShared(mine)
   othersCount, senderCount = nil, nil
-  local cut = floor(time() / 86400) - OTHERS_DAYS
+  local cut = today() - OTHERS_DAYS
   local others = db().others
   for map, list in pairs(others) do
     for i = #list, 1, -1 do

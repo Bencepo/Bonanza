@@ -643,6 +643,13 @@ end
 
 local mini
 
+-- "12" or "12-15"
+local function levelRange(lo, hi) return lo == hi and lo or (lo .. "-" .. (hi or lo)) end
+
+-- What the cards show per hour: kills at the level cap, else XP.
+local function killsText(r) return r.kph and (L["%s kills"]):format(num(r.kph)) or (MUTED .. "-|r") end
+local function xpText(r) return r.xph and (VIOLET .. (L["%s XP"]):format(num(r.xph)) .. "|r") or (MUTED .. "-|r") end
+
 local function spotLine()
   local key, spot = Farm.CurrentSpot()
   local _, map, zone = Farm.whereAmI()
@@ -654,7 +661,7 @@ local function spotLine()
   local lo, hi
   if spot then lo, hi = Farm.SpotLevels(spot) end
   local sub = zone or ""
-  local lvl = lo and (L["lvl %s"]):format(lo == hi and lo or (lo .. "-" .. hi)) or ""
+  local lvl = lo and (L["lvl %s"]):format(levelRange(lo, hi)) or ""
   if lo then sub = sub .. (sub ~= "" and " · " or "") .. lvl end
   return title or (zone ~= "" and zone) or "Bonanza", (title and sub) or lvl, spot, key, lvl
 end
@@ -668,11 +675,7 @@ local COIN_TIERS = {
 local function refreshRound(r, spot)
   mini.gold:SetText(r.gph and UI:Coins(r.gph, 12) or (MUTED .. "-|r"))
   local top = FarmUI.AtMax()
-  if top then
-    mini.xp:SetText(r.kph and (L["%s kills"]):format(num(r.kph)) or (MUTED .. "-|r"))
-  else
-    mini.xp:SetText(r.xph and (VIOLET .. (L["%s XP"]):format(num(r.xph)) .. "|r") or (MUTED .. "-|r"))
-  end
+  mini.xp:SetText(top and killsText(r) or xpText(r))
   -- the gold ring in coin colours: copper under 5 gold an hour, silver from 5 to 25, gold above;
   -- it fills within its step (gold: full at 50 gold an hour)
   local g = (r.gph or 0) / 10000
@@ -708,20 +711,17 @@ local function refreshCard()
   -- after a gather: gathering gold per hour and the gathered nodes instead of XP
   local g = ns.Gather and ns.Gather.CardState()
   local gph = r.gph
-  if g then
-    local _, rate = ns.Gather.SessionRate()
-    gph = rate
-  end
+  if g then gph = select(2, ns.Gather.SessionRate()) end
   mini.gold.value:SetText(gph and UI:Coins(gph, 12) or (MUTED .. "-|r"))
   if g then
     mini.xp:Look(ns.GatherUI.KIND_ICON[g.kind], THEME.accent, g.nodes == 1 and L["node"] or L["nodes"])
     mini.xp.value:SetText(tostring(g.nodes))
   elseif FarmUI.AtMax() then
     mini.xp:Look(UI:Art("Bonanza") .. "skull", THEME.muted)
-    mini.xp.value:SetText(r.kph and (L["%s kills"]):format(num(r.kph)) or (MUTED .. "-|r"))
+    mini.xp.value:SetText(killsText(r))
   else
     mini.xp:Look()
-    mini.xp.value:SetText(r.xph and (VIOLET .. (L["%s XP"]):format(num(r.xph)) .. "|r") or (MUTED .. "-|r"))
+    mini.xp.value:SetText(xpText(r))
   end
   mini.resp:Set(Farm.Respawn(spot))
   if Farm.Setting("cardRespawn", true) == false then mini.resp:Hide() end
@@ -1457,7 +1457,7 @@ local function buildSpots()
   local function spotTip(tip, s)
     tip:AddLine(s.name)
     if s.mob then tip:AddLine(s.mob, 1, 1, 1, true) end
-    if s.lo then tip:AddLine((L["Level %s"]):format(s.lo == s.hi and s.lo or (s.lo .. "-" .. (s.hi or s.lo))), 0.8, 0.8, 0.8) end
+    if s.lo then tip:AddLine((L["Level %s"]):format(levelRange(s.lo, s.hi)), 0.8, 0.8, 0.8) end
     if s.resp then tip:AddLine((L["Respawn %ds (%d samples)"]):format(floor(s.resp + 0.5), s.n or 0), 0.8, 0.8, 0.8) end
     if s.gph then tip:AddLine((L["Gold per hour %s"]):format(money(s.gph)), 0.8, 0.8, 0.8) end
     if s.xph and not FarmUI.AtMax() then tip:AddLine((L["XP per hour %s"]):format(num(s.xph)), 0.8, 0.8, 0.8) end
@@ -1619,7 +1619,7 @@ local function buildSpots()
         r.name:SetPoint("TOPLEFT", hyper and (size + 18) or 14, -4)
         r.name:SetPoint("RIGHT", r.cols[1], "LEFT", -6, 0)
         r.name:SetText((s.name or ""):gsub(" %(.*%)$", ""))
-        local lv = s.lo and (L["lvl %s"]):format(s.lo == s.hi and s.lo or (s.lo .. "-" .. (s.hi or s.lo))) or ""
+        local lv = s.lo and (L["lvl %s"]):format(levelRange(s.lo, s.hi)) or ""
         local zone = (s.name or ""):match("%(([^()]*)%)$") or ""
         if s.fy then
           r.sub:SetText(s.fy.reason) -- "For you": the reason instead of zone and levels

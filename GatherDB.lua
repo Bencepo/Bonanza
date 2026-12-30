@@ -32,9 +32,8 @@ local CELL = 0.6            -- spawns closer than this (percent) are one node
 local ASPECT = 2 / 3
 
 DB.nodes = {}               -- uiMapID -> list of { k, id, x, y }
-DB.rev = 0
 DB.mapRev = {}              -- uiMapID -> changes when its nodes do
-DB.state = nil              -- nil: not started, "loading", "done", "none" (no usable QuestieDB)
+DB.state = nil              -- nil: not started (or no usable addon), "loading", "done"
 
 local lib, asked
 local function library()
@@ -188,7 +187,7 @@ local function add(map, k, key, id, x, y, from)
   local nodes = DB.nodes[map] or {}
   DB.nodes[map] = nodes
   -- also what Gather.Nodes hands out: others, q
-  nodes[#nodes + 1] = { k = k, id = id, x = x, y = y, from = from, others = 0, q = from }
+  nodes[#nodes + 1] = { k = k, id = id, x = x, y = y, others = 0, q = from }
   DB.mapRev[map] = (DB.mapRev[map] or 0) + 1
 end
 
@@ -258,7 +257,6 @@ local function step()
   end
   if not queue[at] then
     DB.state, queue, seen, running = "done", nil, nil, nil
-    DB.rev = DB.rev + 1
     if onStep then onStep() end
     return
   end
@@ -266,7 +264,6 @@ local function step()
   local now = GetTime()
   if now - drawnAt >= REDRAW then
     drawnAt = now
-    DB.rev = DB.rev + 1
     if onStep then onStep() end
   end
   scheduled = true
@@ -310,6 +307,6 @@ DB.test = {
     lib, asked, areaMaps, byName, queue, at, seen, scheduled = nil, nil, nil, nil, nil, nil, nil, false
     running, drawnAt = nil, 0
     gmChecked, gmTables, gmNames = nil, nil, nil
-    DB.nodes, DB.mapRev, DB.rev, DB.state = {}, {}, 0, nil
+    DB.nodes, DB.mapRev, DB.state = {}, {}, nil
   end,
 }

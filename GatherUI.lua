@@ -34,6 +34,19 @@ local function nodesText(n)
 end
 GatherUI.nodesText = nodesText
 
+local function othersText(n)
+  return (n == 1 and L["From %d other player"] or L["From %d other players"]):format(n)
+end
+
+local function hideTip() GameTooltip:Hide() end
+
+-- A one pixel border in the theme's line colour around a painted background.
+local function box(frame, colour)
+  frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+  kit.UI():Paint(frame, colour, 1)
+  frame:SetBackdropBorderColor(THEME.line[1], THEME.line[2], THEME.line[3], 1)
+end
+
 local function ago(sec)
   sec = max(0, sec)
   if sec < 3600 then return (L["%d min"]):format(max(1, floor(sec / 60))) end
@@ -48,8 +61,7 @@ function GatherUI.Kinds()
   for _, k in ipairs(KINDS) do
     if Gather.Skill(k) then out[#out + 1] = k end
   end
-  if #out == 0 then return { HERB, ORE, SKIN } end
-  return out
+  return #out > 0 and out or KINDS
 end
 
 -- never cut: the wanted size, then smaller while the text is wider than its room
@@ -158,13 +170,19 @@ function GatherUI.BuildRoute(route, map, kind, skill, px, py)
   return route
 end
 
+-- Entry i is done for this round, the route goes on behind it.
+local function markDone(route, i)
+  local e = route.list[i]
+  route.done[#route.done + 1] = { k = e.k, id = e.id, x = e.x, y = e.y }
+  route.next = after(route, i)
+end
+
 -- A gather at node: it is done for this round and the route goes on behind it.
 function GatherUI.Gathered(route, map, node)
   if not route or route.map ~= map or route.kind ~= node.k then return false end
   for i, e in ipairs(route.list) do
     if Gather.Same(e, node) then
-      route.done[#route.done + 1] = { k = e.k, id = e.id, x = e.x, y = e.y }
-      route.next = after(route, i)
+      markDone(route, i)
       return true
     end
   end
@@ -173,10 +191,7 @@ end
 
 -- Skip the next node: done for this round.
 function GatherUI.Skip(route)
-  local e = route and route.next and route.list[route.next]
-  if not e then return end
-  route.done[#route.done + 1] = { k = e.k, id = e.id, x = e.x, y = e.y }
-  route.next = after(route, route.next)
+  if route and route.next and route.list[route.next] then markDone(route, route.next) end
 end
 
 ---------------------------------------------------------------------------
@@ -297,7 +312,7 @@ function GatherUI.Attach(win, o)
       zoneTip(GameTooltip, self.zone)
       GameTooltip:Show()
     end)
-    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    r:SetScript("OnLeave", hideTip)
     body.rows[i] = r
     return r
   end
@@ -370,9 +385,7 @@ function GatherUI.Attach(win, o)
   local map = CreateFrame("Frame", nil, routeView, "BackdropTemplate")
   map:SetPoint("TOPLEFT", 10, -40)
   map:SetPoint("BOTTOMRIGHT", -10, 56)
-  map:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-  UI:Paint(map, THEME.well, 1)
-  map:SetBackdropBorderColor(THEME.line[1], THEME.line[2], THEME.line[3], 1)
+  box(map, THEME.well)
   if map.SetClipsChildren then map:SetClipsChildren(true) end
   local grid = {}
   for i = 1, 7 do
@@ -430,7 +443,7 @@ function GatherUI.Attach(win, o)
       end
     end
     if e.others > 0 then
-      tip:AddLine((e.others == 1 and L["From %d other player"] or L["From %d other players"]):format(e.others), 0.66, 0.55, 1)
+      tip:AddLine(othersText(e.others), 0.66, 0.55, 1)
     end
     if e.q then tip:AddLine(L["Known from %s"]:format(e.q), 0.6, 0.6, 0.6) end
   end
@@ -459,7 +472,7 @@ function GatherUI.Attach(win, o)
       nodeTip(GameTooltip, self.index, self.entry)
       GameTooltip:Show()
     end)
-    d:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    d:SetScript("OnLeave", hideTip)
     dots[i] = d
     return d
   end
@@ -572,9 +585,7 @@ function GatherUI.Attach(win, o)
   card:SetPoint("BOTTOMLEFT", 10, 2)
   card:SetPoint("BOTTOMRIGHT", -10, 2)
   card:SetHeight(46)
-  card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-  UI:Paint(card, THEME.panel, 1)
-  card:SetBackdropBorderColor(THEME.line[1], THEME.line[2], THEME.line[3], 1)
+  box(card, THEME.panel)
   local badge = kit.artIcon(card, "circle", 22, THEME.accent)
   badge:SetPoint("LEFT", 9, 0)
   local badgeNum = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -589,9 +600,7 @@ function GatherUI.Attach(win, o)
   local function square(icon, title, onClick)
     local b = CreateFrame("Button", nil, card, "BackdropTemplate")
     b:SetSize(26, 26)
-    b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    UI:Paint(b, THEME.bg, 1)
-    b:SetBackdropBorderColor(THEME.line[1], THEME.line[2], THEME.line[3], 1)
+    box(b, THEME.bg)
     local t = kit.artIcon(b, icon, 14, THEME.accent)
     t:SetPoint("CENTER")
     b:SetScript("OnClick", onClick)
@@ -600,7 +609,7 @@ function GatherUI.Attach(win, o)
       GameTooltip:AddLine(title)
       GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnLeave", hideTip)
     return b
   end
   local skip = square("chevron_right", L["Skip this node"], function()
@@ -632,7 +641,7 @@ function GatherUI.Attach(win, o)
       if e.own then
         sub = (L["last gathered %s ago"]):format(ago(time() - (e.own.last or time())))
       elseif e.others > 0 then
-        sub = (e.others == 1 and L["From %d other player"] or L["From %d other players"]):format(e.others)
+        sub = othersText(e.others)
       else
         sub = L["Known from %s"]:format(e.q or "?")
       end
@@ -664,7 +673,7 @@ function GatherUI.Attach(win, o)
     GameTooltip:AddLine(L["All zones"])
     GameTooltip:Show()
   end)
-  back:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  back:SetScript("OnLeave", hideTip)
   back:Hide()
 
   ------------------------------------------------ both
@@ -712,7 +721,7 @@ function GatherUI.Attach(win, o)
     for _, b in ipairs(kinds.buttons) do
       b.off = not shown[b.value] or nil
       b:SetShown(shown[b.value] == true)
-      local n = zone and #Gather.Fitting(zone, b.value, Gather.Skill(b.value))
+      local n = zone and Gather.Count(zone, b.value, Gather.Skill(b.value))
       b.text:SetText(n or Gather.Skill(b.value) or "-")
     end
     kinds:SetWidth((zone and 60 or 70) * #list)
@@ -731,7 +740,7 @@ function GatherUI.Attach(win, o)
       drawMap()
       drawCard()
       local _, gph = Gather.ZoneRate(zone, kind)
-      hint:SetText(nodesText(#Gather.Fitting(zone, kind, skill)) .. " \194\183 "
+      hint:SetText(nodesText(Gather.Count(zone, kind, skill)) .. " \194\183 "
         .. (gph and UI:Coins(gph, 10) or "-") .. " /h")
     else
       title(L["Spots"])
