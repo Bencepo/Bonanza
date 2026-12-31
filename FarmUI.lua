@@ -261,7 +261,7 @@ function FarmUI.ScoreForYou(rows, ctx)
     end
     local score = 0
     for k, w in pairs(WEIGHTS) do score = score + (parts[k] or 0) * w end
-    s.fy = { score = score, parts = parts, reason = table.concat(why, " · ") }
+    s.fy = { score = score, parts = parts, reason = table.concat(why, ns.SEP) }
   end
 end
 
@@ -662,7 +662,7 @@ local function spotLine()
   if spot then lo, hi = Farm.SpotLevels(spot) end
   local sub = zone or ""
   local lvl = lo and (L["lvl %s"]):format(levelRange(lo, hi)) or ""
-  if lo then sub = sub .. (sub ~= "" and " · " or "") .. lvl end
+  if lo then sub = sub .. (sub ~= "" and ns.SEP or "") .. lvl end
   return title or (zone ~= "" and zone) or "Bonanza", (title and sub) or lvl, spot, key, lvl
 end
 
@@ -732,7 +732,7 @@ end
 local function gatherTooltip(self, g)
   GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
   GameTooltip:AddLine(L["Gathering"])
-  GameTooltip:AddLine(ns.GatherUI.nodesText(g.nodes) .. " \194\183 " .. (L["%d min"]):format(floor(g.t / 60)),
+  GameTooltip:AddLine(ns.GatherUI.nodesText(g.nodes) .. ns.SEP .. (L["%d min"]):format(floor(g.t / 60)),
     THEME.muted[1], THEME.muted[2], THEME.muted[3])
   local rows, total = {}, 0
   for id, n in pairs(g.items) do
@@ -1624,7 +1624,7 @@ local function buildSpots()
         if s.fy then
           r.sub:SetText(s.fy.reason) -- "For you": the reason instead of zone and levels
         else
-          r.sub:SetText((zone ~= "" and (zone .. (lv ~= "" and " · " or "")) or "") .. lv)
+          r.sub:SetText((zone ~= "" and (zone .. (lv ~= "" and ns.SEP or "")) or "") .. lv)
         end
         local dot = s.source == "own" and { 0.498, 0.749, 0.247 } or (s.source == "shared" and { 0.663, 0.545, 1 } or nil)
         r.dot:SetShown(dot ~= nil)
@@ -1692,7 +1692,7 @@ local function buildSpots()
     which.buttons[1].text:SetText((L["Level %d"]):format(level))
     if isTop() then
       heads[1]:SetText("")
-      spotHead:SetText(L["PLAYER · SPOT"])
+      spotHead:SetText((L["PLAYER · SPOT"]:gsub(" · ", ns.SEP)))
       hint:SetText(L["Click: map pin. Measured by players."])
       body.data = FarmUI.TopRows(FarmUI.TopSort(cfg), level, cfg.spotsAll == true)
       local msg = ""

@@ -353,7 +353,7 @@ function GatherUI.Attach(win, o)
         r.sub:ClearAllPoints()
         r.sub:SetPoint("TOPLEFT", 14, -(size + 9))
         r.sub:SetWidth(width - 26)
-        r.sub:SetText(table.concat(names, " \194\183 "))
+        r.sub:SetText(table.concat(names, ns.SEP))
         fit(r.sub, size - 2, width - 26)
         r.nodes:ClearAllPoints()
         r.nodes:SetPoint("TOPRIGHT", -12 - gw, -5)
@@ -430,7 +430,7 @@ function GatherUI.Attach(win, o)
 
   local function nodeTip(tip, i, e)
     local node = e.own or e
-    tip:AddLine(("%d \194\183 %s"):format(i, Gather.NodeName(node)))
+    tip:AddLine(i .. ns.SEP .. Gather.NodeName(node))
     local req = Gather.RequiredSkill(node)
     if req then tip:AddDoubleLine(L["Skill needed"], req, 1, 1, 1, 1, 1, 1) end
     if e.own then
@@ -744,7 +744,7 @@ function GatherUI.Attach(win, o)
       drawMap()
       drawCard()
       local _, gph = Gather.ZoneRate(zone, kind)
-      hint:SetText(nodesText(Gather.Count(zone, kind, skill)) .. " \194\183 "
+      hint:SetText(nodesText(Gather.Count(zone, kind, skill)) .. ns.SEP
         .. (gph and UI:Coins(gph, 10) or "-") .. " /h")
     else
       title(L["Spots"])

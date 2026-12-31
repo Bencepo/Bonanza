@@ -18,6 +18,7 @@
 - Settings: the small page switch is easier to read, with larger and brighter text.
 - Gathering route: the dark numbers on the coloured discs are sharp now.
 - Critters, totems and pets no longer count as mobs on German and Russian clients (they showed up in a spot's levels and kills).
+- Russian clients: no more boxes between the parts of a line in the Spots window, the gathering route and tooltips.
 
 ## 2.0.1
 
