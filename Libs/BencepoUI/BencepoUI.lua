@@ -110,6 +110,7 @@
 -- grip and one size for every addon with a tab there.
 -- Minor 38: the pill switch of tab:SubTabs reads better: larger text and icons, the other pages in the
 -- text colour (was muted), no shadow behind the dark text on the accent pill (it looked blurred).
+-- The same on the main buttons (footer, shared windows).
 
 local UI = LibStub:NewLibrary("BencepoUI-1.0", 38)
 if not UI then return end
@@ -4116,7 +4117,10 @@ function Window:Footer(o)
 		if a.primary then
 			paint(b, T.accent, nil, T.accent)
 			local fs = b:GetFontString()
-			if fs then fs:SetTextColor(T.bg[1], T.bg[2], T.bg[3]) end
+			if fs then
+				fs:SetTextColor(T.bg[1], T.bg[2], T.bg[3])
+				fs:SetShadowOffset(0, 0) -- dark text on the accent: the shadow blurs it
+			end
 			if b.icon then b.icon:SetVertexColor(T.bg[1], T.bg[2], T.bg[3], 1) end
 		end
 		f:AddRight(b)
@@ -4222,7 +4226,10 @@ local function sheetDress(f, r, title, sub)
 		if b.primary then
 			paint(b, T.accent, nil, T.accent)
 			local fs = b:GetFontString()
-			if fs then fs:SetTextColor(T.bg[1], T.bg[2], T.bg[3]) end
+			if fs then
+				fs:SetTextColor(T.bg[1], T.bg[2], T.bg[3])
+				fs:SetShadowOffset(0, 0) -- dark text on the accent: the shadow blurs it
+			end
 		end
 	end
 	f:ClearAllPoints()
