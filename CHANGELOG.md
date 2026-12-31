@@ -16,6 +16,7 @@
 - Loot window: the list no longer moves under the mouse while you point at or click a row.
 - Shared spots: spots saved before 2.0.1 with colour codes, links or textures in their names are removed; they come back clean with the next message.
 - Settings: the small page switch is easier to read, with larger and brighter text.
+- Gathering route: the dark numbers on the coloured discs are sharp now.
 
 ## 2.0.1
 

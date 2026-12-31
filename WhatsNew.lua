@@ -16,6 +16,7 @@ ns.WhatsNew = {
 	{ 1, "Loot window: the list no longer moves under the mouse while you point at or click a row." },
 	{ 1, "Shared spots: spots saved before 2.0.1 with colour codes, links or textures in their names are removed; they come back clean with the next message." },
 	{ 1, "Settings: the small page switch is easier to read, with larger and brighter text." },
+	{ 1, "Gathering route: the dark numbers on the coloured discs are sharp now." },
 	{ "h", "Version 2.0.1" },
 	{ 1, "Shared spots: names sent by other players are cleaned, so they cannot carry colour codes, links or textures into the windows." },
 	{ 1, "Loot and Spots windows: the numbers update while the window is open." },
@@ -62,4 +63,4 @@ ns.WhatsNew = {
 	{ 1, "Rested: characters logged out in an inn or capital are counted as resting." },
 	{ 1, "XP from a quest reward that never arrived no longer swallows the XP of your next kills." },
 }
-ns.WhatsNewSum = "44abec13"
+ns.WhatsNewSum = "3d840623"

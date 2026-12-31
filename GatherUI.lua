@@ -560,14 +560,17 @@ function GatherUI.Attach(win, o)
         d.ring:SetVertexColor(THEME.text[1], THEME.text[2], THEME.text[3], 1)
         d.fill:SetVertexColor(accent[1], accent[2], accent[3], 1)
         d.num:SetTextColor(0.07, 0.06, 0.04)
+        d.num:SetShadowOffset(0, 0) -- dark text on the accent: the font's shadow would blur it
       elseif done then
         d.ring:SetVertexColor(l2[1], l2[2], l2[3], 1)
         d.fill:SetVertexColor(panelC[1], panelC[2], panelC[3], 1)
         d.num:SetTextColor(THEME.muted[1], THEME.muted[2], THEME.muted[3])
+        d.num:SetShadowOffset(1, -1)
       else
         d.ring:SetVertexColor(accent[1], accent[2], accent[3], 1)
         d.fill:SetVertexColor(panelC[1], panelC[2], panelC[3], 1)
         d.num:SetTextColor(THEME.text[1], THEME.text[2], THEME.text[3])
+        d.num:SetShadowOffset(1, -1)
       end
       d.num:SetText(tostring(i))
       kit.sizeFont(d.num, many and 8 or 10)
@@ -591,6 +594,7 @@ function GatherUI.Attach(win, o)
   local badgeNum = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   badgeNum:SetPoint("CENTER", badge, "CENTER", 0, 0)
   badgeNum:SetTextColor(0.07, 0.06, 0.04)
+  badgeNum:SetShadowOffset(0, 0) -- dark on the accent disc
   local kindIcon = kit.artIcon(card, KIND_ICON[HERB], 18, THEME.accent, "OVERLAY")
   kindIcon:SetPoint("LEFT", badge, "RIGHT", 9, 0)
   local cardName, cardSub = fontString(card), fontString(card, "GameFontDisableSmall")
