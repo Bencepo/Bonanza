@@ -238,6 +238,24 @@ describe("Bonanza farming", function()
 		assert.equal(1, n)
 	end)
 
+	it("does not count critters on a client in another language", function()
+		env.UnitCanAttack = function() return true end
+		env.UnitIsPlayer = function() return false end
+		env.UnitIsTapDenied = function() return false end
+		env.UnitLevel = function() return 1 end
+		env.UnitIsDead = function() return false end
+		env.UnitGUID = function() return guid(721, env.now - 500) end
+		Farm.StartSession()
+		for _, answer in ipairs({ { "Kleintier" }, { "Bestiole", 8 } }) do
+			env.UnitCreatureType = function() return answer[1], answer[2] end
+			env.UnitIsDead = function() return false end
+			Farm.test.onPlateAdded("nameplate1")
+			env.UnitIsDead = function() return true end
+			Farm.test.onPlateRemoved("nameplate1")
+		end
+		assert.equal(0, Farm.session().kills)
+	end)
+
 	it("keeps watching nameplates when the game hides the creature type (secret value)", function()
 		local secret = {}
 		env.issecretvalue = function(v) return v == secret end

@@ -733,13 +733,25 @@ local function plain(f, ...)
   return v
 end
 
+-- Creature types that are no mobs: Critter, Totem, Non-combat Pet. The type's name is in the client's
+-- language, so the ID (second answer) decides; the names are for a client that gives none.
+local NO_MOB_ID = { [8] = true, [11] = true, [12] = true }
+local NO_MOB_NAME = { Critter = true, Totem = true, ["Non-combat Pet"] = true, -- enUS
+  Kleintier = true, Haustier = true, -- deDE
+  ["Существо"] = true, ["Тотем"] = true, ["Спутник"] = true } -- ruRU
+
+local function isCritter(unit)
+  if not UnitCreatureType then return false end
+  local name, id = UnitCreatureType(unit)
+  if not isSecret(id) and id and NO_MOB_ID[id] then return true end
+  return not isSecret(name) and name ~= nil and NO_MOB_NAME[name] == true
+end
+
 -- Enemy NPC worth counting. Hidden answers (in combat some are secret) don't rule a mob out.
 local function isFoe(unit)
   if plain(UnitCanAttack, "player", unit) == false then return false end
   if plain(UnitIsPlayer, unit) then return false end
-  local ct = plain(UnitCreatureType, unit)
-  if ct == "Critter" or ct == "Non-combat Pet" or ct == "Totem" then return false end
-  return true
+  return not isCritter(unit)
 end
 
 local function median(list)

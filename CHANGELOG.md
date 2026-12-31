@@ -17,6 +17,7 @@
 - Shared spots: spots saved before 2.0.1 with colour codes, links or textures in their names are removed; they come back clean with the next message.
 - Settings: the small page switch is easier to read, with larger and brighter text.
 - Gathering route: the dark numbers on the coloured discs are sharp now.
+- Critters, totems and pets no longer count as mobs on German and Russian clients (they showed up in a spot's levels and kills).
 
 ## 2.0.1
 
