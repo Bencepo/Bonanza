@@ -32,6 +32,14 @@ describe("Bonanza farming", function()
 		return ("Creature-0-5250-0-12-%d-00%08X"):format(npc, low)
 	end
 
+	it("only English mob names take an English plural", function()
+		assert.equal("Murloc Hunters", Farm.plural("Murloc Hunter"))
+		for _, locale in ipairs({ "deDE", "ruRU", "frFR" }) do
+			env.GetLocale = function() return locale end
+			assert.equal("Мурлок-охотник", Farm.plural("Мурлок-охотник"))
+		end
+	end)
+
 	it("reads the spawn time from a creature GUID", function()
 		local npc, layer, spawn = Farm.parseGUID(guid(3197, env.now - 40))
 		assert.equal(3197, npc)

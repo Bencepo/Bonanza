@@ -903,8 +903,8 @@ end
 
 -- English plural of a mob name's last word: Thug -> Thugs, Harpy -> Harpies, Wolf -> Wolves.
 local function plural(name)
-  -- German mob names do not take an English "s": they stay as the game writes them
-  if GetLocale() == "deDE" then return name end
+  -- only English names take an English "s": on every other client they stay as the game writes them
+  if not (GetLocale() or "enUS"):find("^en") then return name end
   local irregular = { Wolf = "Wolves", Thief = "Thieves", Dwarf = "Dwarves", Elf = "Elves", Mouse = "Mice" }
   local head, last = name:match("^(.-)(%S+)$")
   if not last then return name end

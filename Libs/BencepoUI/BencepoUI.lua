@@ -111,8 +111,10 @@
 -- Minor 38: the pill switch of tab:SubTabs reads better: larger text and icons, the other pages in the
 -- text colour (was muted), no shadow behind the dark text on the accent pill (it looked blurred).
 -- The same on the main buttons (footer, shared windows).
+-- Minor 39: the crest header of minor 8 is gone (no addon used it; a window without tabs gets the compact
+-- header), and the window look's tooltips are true for windows that take the look themselves.
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 38)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 39)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -379,7 +381,7 @@ end
 -- The theme of the window shown last: popups opened without one (UI:AskReload()) use it.
 local shownT
 
--- opts: addon (required: the folder name, for the crest header and the art), name (global frame
+-- opts: addon (required: the folder name, for the header and the art), name (global frame
 -- name, for Escape), title, subtitle, width, height, accent, theme (colours as BASE), db and posKey
 -- (where the window's position is kept), bugUrl ("Report a bug" in the header), compact, logo,
 -- solid, onShow, onHide.
@@ -428,7 +430,7 @@ function UI:CreateWindow(opts)
 	if opts.name then tinsert(UISpecialFrames, opts.name) end
 
 	win.art = "Interface\\AddOns\\" .. opts.addon .. "\\Libs\\BencepoUI\\art\\"
-	if opts.tabs then win:TabHeader(opts) elseif opts.compact then win:CompactHeader(opts) else win:CrestHeader(opts) end
+	if opts.tabs then win:TabHeader(opts) else win:CompactHeader(opts) end
 
 	win:SetScript("OnShow", function(f)
 		shownT = T
@@ -579,74 +581,6 @@ local function fitHeadButtons(win, list, close, o)
 	layout()
 end
 UI.HEAD_GAP = HEAD_GAP
-
--- Crest header (minor 8): the logo large in the middle with a soft glow, the name in Cinzel under
--- it, the version below; Report a bug, Ko-fi and the website as round buttons top left, close top
--- right; a gold line with a diamond under it all. The content starts at win.contentTop.
-function Window:CrestHeader(opts)
-	local T, art = self.T, self.art
-	local glow = artTex(self, art, "glow", "BACKGROUND", 128, { T.accent[1], T.accent[2], T.accent[3], 0.35 })
-	glow:SetDrawLayer("BACKGROUND", 2) -- above the header shade (sublevel 1)
-	glow:SetPoint("TOP", 0, 16)
-	local logo = self:CreateTexture(nil, "ARTWORK")
-	logo:SetTexture(opts.logo or ("Interface\\AddOns\\" .. opts.addon .. "\\Icons\\logo"))
-	logo:SetSize(64, 64)
-	logo:SetPoint("TOP", 0, -16)
-	local title = self:CreateFontString(nil, "OVERLAY")
-	titleFont(title, art, 20)
-	title:SetPoint("TOP", logo, "BOTTOM", 0, -6)
-	title:SetTextColor(T.text[1], T.text[2], T.text[3])
-	title:SetText(opts.title or opts.addon)
-	local y = -16 - 64 - 6 - 24
-	if opts.subtitle then
-		local sub = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		sub:SetPoint("TOP", title, "BOTTOM", 0, -3)
-		sub:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
-		sub:SetText(opts.subtitle:upper())
-		y = y - 15
-	end
-	-- the line: fades in towards a small diamond in the middle and out again
-	y = y - 10
-	local w = (opts.width or 500) / 2 - 40
-	local left = self:CreateTexture(nil, "ARTWORK")
-	left:SetTexture(WHITE)
-	left:SetSize(w, 1)
-	left:SetPoint("TOPRIGHT", self, "TOP", -9, y)
-	fade(left, T.accent, 0, 0.6)
-	local right = self:CreateTexture(nil, "ARTWORK")
-	right:SetTexture(WHITE)
-	right:SetSize(w, 1)
-	right:SetPoint("TOPLEFT", self, "TOP", 9, y)
-	fade(right, T.accent, 0.6, 0)
-	local gem = self:CreateTexture(nil, "ARTWORK")
-	gem:SetTexture(WHITE)
-	gem:SetSize(6, 6)
-	gem:SetPoint("CENTER", self, "TOP", 0, y)
-	gem:SetRotation(math.rad(45))
-	gem:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 1)
-	self.contentTop = y - 12
-	headBar(self, -y - 1, 36)
-
-	local list = {}
-	if opts.bugUrl then
-		list[#list + 1] = roundButton(self, "bug", 32, "Report a bug", "Shows the link to the bug reports and what to copy into them.", function()
-			if UI.reg and UI.reg[opts.addon] then return UI:ShowBugReport(opts.addon) end
-			UI:ShowLink(T, "Report a bug", opts.bugUrl, "Copy with Ctrl+C. No GitHub account? Comment on CurseForge.")
-		end)
-	end
-	list[#list + 1] = roundButton(self, "kofi", 32, "Support on Ko-fi", "Shows the link to Bencepo's Ko-fi page to copy. Thank you!", function()
-		UI:ShowLink(T, "Support on Ko-fi", KOFI_URL, "Copy with Ctrl+C. Every coffee keeps the addons going.")
-	end)
-	list[#list + 1] = roundButton(self, "compass", 32, "More from Bencepo", "Shows the link to all Bencepo addons to copy.", function()
-		UI:ShowLink(T, "More from Bencepo", SITE_URL, "Copy with Ctrl+C. All Bencepo addons in one place.")
-	end)
-	local close = roundButton(self, "close", 32, CLOSE or "Close", nil, function() self:Hide() end)
-	close:SetPoint("RIGHT", self, "TOPRIGHT", -14, -30)
-	-- minor 35: the logo (64 px, centred) is the crest; the name sits below the buttons
-	fitHeadButtons(self, list, close, { y = -30, size = 32, step = 6, margin = 14, minSize = 24, minStep = 4,
-		minMargin = 8, closeMargin = 14, crest = function() return 32 end,
-		right = function() return 32 + HEAD_GAP + 14 + 32 end })
-end
 
 -- Compact header (minor 9) for small windows: logo and name in a row, close button on the right,
 -- a gold line under it. opts.compact = true or a number (header height, default 40).
@@ -1639,14 +1573,16 @@ function Window:WindowLook(look, atY, noOpacity)
 	if not noOpacity then self:Slider(16, y, "Window opacity", 20, 100, 5,
 		function() return math.floor((tonumber(look.opacity) or 1) * 100 + 0.5) end,
 		function(v) look.opacity = (v < 100) and v / 100 or nil UI:SetLook(look) end,
-		"How much of the game shows through the addon's windows. The settings window stays solid. Applies at once.",
+		win.bencepoSolid and "How much of the game shows through the addon's windows. The settings window stays solid. Applies at once."
+			or "How much of the game shows through the window. Applies at once.",
 		math.min(150, R - 76), function(v) return v .. " %" end) end
 	-- noOpacity (an addon whose only window is this settings window, minor 23): no background
 	-- colour either, it would have nothing to colour; one saved before goes
 	if noOpacity then
 		if look.bg then look.bg = nil UI:SetLook(look) end
 	else
-		self:Swatch(R, y - 6, "Background colour", "Colour of the addon's window background (not of this settings window). Applies at once.",
+		self:Swatch(R, y - 6, "Background colour", win.bencepoSolid and "Colour of the addon's window background (not of this settings window). Applies at once."
+			or "Colour of the window background. Applies at once.",
 			function() return look.bg or base("bg") end,
 			function(c)
 				if bgWas == nil then bgWas = look.bg or false end
