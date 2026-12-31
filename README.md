@@ -43,6 +43,7 @@
 
 ## Good to know
 
+- English and German (Deutsch), following your game client's language.
 - Online time counts from the install on. A level the addon did not see from the start is marked as partial.
 - The website reads the export in your browser and uploads nothing. The only things Bonanza sends in game are your farm spots and gathering nodes, and only with "Share spots" on.
 - With VendorFloor installed, its auction profit shows up in the export too.
