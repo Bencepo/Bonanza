@@ -15,6 +15,7 @@
 - Gold and XP per hour: kills and XP in a capital or rest area no longer count, like the loot and the time there already did.
 - Loot window: the list no longer moves under the mouse while you point at or click a row.
 - Shared spots: spots saved before 2.0.1 with colour codes, links or textures in their names are removed; they come back clean with the next message.
+- Settings: the small page switch is easier to read, with larger and brighter text.
 
 ## 2.0.1
 

@@ -108,8 +108,10 @@
 -- are not cut at a small window scale.
 -- Minor 37: the size of the auction house window (UI:AHGrip, UI:AHScaleShare, UI:AHScaleHold): one
 -- grip and one size for every addon with a tab there.
+-- Minor 38: the pill switch of tab:SubTabs reads better: larger text and icons, the other pages in the
+-- text colour (was muted), no shadow behind the dark text on the accent pill (it looked blurred).
 
-local UI = LibStub:NewLibrary("BencepoUI-1.0", 37)
+local UI = LibStub:NewLibrary("BencepoUI-1.0", 38)
 if not UI then return end
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -3538,7 +3540,7 @@ end
 -- at least as wide as the tab bar needs. The last tab is kept in opts.db.uiTab.
 local TAB_HEAD, TAB_BAR, TAB_FOOT, TSEC_HEAD, TSEC_GAP = 84, 54, 46, 28, 8
 -- minor 34: the page switch inside a tab: its room under the tab bar and the pill's height
-local SUB_BAR, SUB_H = 36, 22
+local SUB_BAR, SUB_H = 40, 26
 
 local function logoOf(addon, logo)
 	return logo or ("Interface\\AddOns\\" .. addon .. "\\Icons\\logo")
@@ -3901,8 +3903,9 @@ local function pageSwitch(win, tab)
 	local function paint()
 		for _, s in ipairs(segs) do
 			local on = tab.shownPage == s.page
-			local c = on and T.bg or (s.hover and T.text or T.muted)
+			local c = on and T.bg or (s.hover and T.accent or T.text)
 			s.fs:SetTextColor(c[1], c[2], c[3])
+			s.fs:SetShadowOffset(on and 0 or 1, on and 0 or -1)
 			if s.icon then s.icon:SetVertexColor(c[1], c[2], c[3], 1) end
 		end
 		rim:Color(T.line)
@@ -3913,7 +3916,7 @@ local function pageSwitch(win, tab)
 		local total = 2
 		for _, s in ipairs(segs) do
 			local tw = math.ceil(s.fs:GetStringWidth() or 0)
-			s.w = tw + 24 + (s.icon and 18 or 0)
+			s.w = tw + 28 + (s.icon and 21 or 0)
 			total = total + s.w
 		end
 		total = total + 2
@@ -3928,12 +3931,12 @@ local function pageSwitch(win, tab)
 			s.b:ClearAllPoints()
 			s.b:SetPoint("LEFT", sw, "LEFT", x, 0)
 			s.b:SetSize(s.w, SUB_H - 4)
-			local tw = math.ceil(s.fs:GetStringWidth() or 0) + (s.icon and 18 or 0)
+			local tw = math.ceil(s.fs:GetStringWidth() or 0) + (s.icon and 21 or 0)
 			s.fs:ClearAllPoints()
 			if s.icon then
 				s.icon:ClearAllPoints()
 				s.icon:SetPoint("LEFT", s.b, "LEFT", math.floor((s.w - tw) / 2), 0)
-				s.fs:SetPoint("LEFT", s.icon, "RIGHT", 5, 0)
+				s.fs:SetPoint("LEFT", s.icon, "RIGHT", 6, 0)
 			else
 				s.fs:SetPoint("CENTER", s.b, "CENTER", 0, 0)
 			end
@@ -3945,8 +3948,8 @@ local function pageSwitch(win, tab)
 	function sw.Add(_, page, icon)
 		local b = CreateFrame("Button", nil, sw)
 		local s = { page = page, b = b }
-		if icon then s.icon = artTex(b, art, icon, "OVERLAY", 13) end
-		s.fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		if icon then s.icon = artTex(b, art, icon, "OVERLAY", 15) end
+		s.fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		s.fs:SetText(page.label)
 		b:SetScript("OnClick", function()
 			trailStep(win, "page " .. tostring(page.label))
