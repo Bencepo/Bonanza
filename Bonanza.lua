@@ -2483,7 +2483,7 @@ function Bar.slot(key, font, size)
   return w
 end
 
--- The level part's tooltip: how long the last levels took. Nothing at the level cap.
+-- Added to the tooltip of the level and the next level part: how long the last levels took. Nothing at the level cap.
 function Bar.levelTip(tip)
   if (UnitLevel("player") or 0) >= maxLevel() then return end
   local list, avg = lastLevels(store(), 5)
@@ -2535,7 +2535,7 @@ function Bar.draw(lines)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(self.tipTitle)
         if self.tipText and self.tipText ~= "" then GameTooltip:AddLine(self.tipText, 1, 1, 1, true) end
-        if self.tipKey == "level" then Bar.levelTip(GameTooltip) end
+        if self.tipKey == "level" or self.tipKey == "next" then Bar.levelTip(GameTooltip) end
         GameTooltip:Show()
       end)
       c:SetScript("OnLeave", function() GameTooltip:Hide() end)
