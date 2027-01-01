@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
 
 - New: Gathering, the third entry at the top left of the Spots window. Zones with herbs, ore and skinning your skill can take, by the gold per hour you measured there.
 - New: click a zone for a round through its nodes, with the next one marked, a map pin and skip. It moves on as you gather.
