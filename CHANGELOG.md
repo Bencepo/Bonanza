@@ -3,6 +3,7 @@
 ## Unreleased
 
 - New: Dungeons, the fourth entry at the top left of the Spots window, or /bz dungeons. Every dungeon and raid you visited with its average time, gold and XP per hour, best first. The visits Bonanza already recorded show at once.
+- The Spots list no longer shows dungeons and raids; they are in the new view. Measuring, sharing and the leaderboard stay as they are.
 - Dungeon loot counts at the auction price from VendorFloor or Auctionator from now on, older visits at the vendor price.
 - New: point at the level or the time to the next level in the bar to see how long your last five levels took.
 - Other client languages: a farm spot named after its mobs no longer gets an English "s" at the end.

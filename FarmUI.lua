@@ -98,8 +98,9 @@ function FarmUI.AllSpots()
   local out, have = {}, {}
   local d = Farm.db()
   local hidden = d.settings and d.settings.hiddenSpots or {}
+  local names = ns.Dungeons and ns.Dungeons.Names()
   for key, s in pairs(d.spots) do
-    if type(s) == "table" and not hidden[key] and FarmUI.IsGrindSpot(s) then
+    if type(s) == "table" and not hidden[key] and FarmUI.IsGrindSpot(s) and not Farm.IsDungeon(s, names) then
       local lo, hi = Farm.SpotLevels(s)
       local resp, n = Farm.Respawn(s)
       local r = Farm.Rates(s)
@@ -112,7 +113,7 @@ function FarmUI.AllSpots()
   if Share and Share.Enabled() then
     for key, e in pairs(d.shared) do
       local sm = type(e) == "table" and not Farm.IsTown(e) and Share.Summary(e)
-      if sm and not hidden[key] then
+      if sm and not hidden[key] and not Farm.IsDungeon({ map = e.map, sub = e.sub, x = sm.x, y = sm.y }, names) then
         local own = have[key]
         if own then
           own.players, own.entry = sm.players, e

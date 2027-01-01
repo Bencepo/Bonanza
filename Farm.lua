@@ -184,6 +184,17 @@ function Farm.IsTown(s)
   return (s.rest or s.pvp or (s.map and CAPITALS[s.map]) or CAPITAL_NAMES[s.zone or ""]) and true or false
 end
 
+-- A spot inside a dungeon or raid. names: the dungeons the characters visited (Dungeons.Names), for
+-- spots saved before `inst` and other players' spots: these have no position, the entrance outside has.
+function Farm.IsDungeon(s, names)
+  if s.inst then return true end
+  local info = s.map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(s.map)
+  if info and info.mapType == (Enum and Enum.UIMapType and Enum.UIMapType.Dungeon or 4) then return true end
+  if not names then return false end
+  if names[s.zone or ""] then return true end
+  return names[s.sub or ""] == true and (s.x or 0) == 0 and (s.y or 0) == 0
+end
+
 -- In a rest area or capital right now (battlegrounds not included): disenchanting and opened boxes
 -- there are no farming (Ben, Dec 27), so neither loot, coins nor time count for the session.
 function Farm.InTown()
@@ -237,6 +248,8 @@ local function spotRec(key)
   if IsInInstance and not s.pvp then
     local ok, _, kind = pcall(IsInInstance)
     if ok and (kind == "pvp" or kind == "arena") then s.pvp = true end
+    -- a dungeon or raid: it has its own view (Dungeons.lua), the Spots list leaves it out
+    if ok and (kind == "party" or kind == "raid") then s.inst = true end
   end
   -- a rest area (city, town with an inn): no grinding spot, whatever dies there
   if IsResting and not s.rest then

@@ -65,6 +65,17 @@ function Dungeons.Groups(list, level)
   return out
 end
 
+-- The names of all dungeons any character visited: { [name] = true }.
+function Dungeons.Names()
+  local out = {}
+  for _, rec in pairs(type(BonanzaDB) == "table" and BonanzaDB or {}) do
+    for _, d in ipairs(type(rec) == "table" and type(rec.dungeons) == "table" and rec.dungeons or {}) do
+      if d.name then out[d.name] = true end
+    end
+  end
+  return out
+end
+
 -- Best first by "gph" or "xph"; those without a rate last, by name.
 function Dungeons.Sort(groups, by)
   tsort(groups, function(a, b)
