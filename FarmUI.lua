@@ -1366,7 +1366,7 @@ local function buildSpots()
   which:SetWidth(GetLocale() == "deDE" and 150 or 130) -- "Deine Stufe" needs more room
   -- Spots | Top in the header row, left of the title (#70)
   local view = segmented(spotsWin, { { "spots", nil, "compass" }, { "top", nil, "chart" },
-    { "gather", nil, "Interface\\AddOns\\Bonanza\\Icons\\herb" }, { "dungeons", nil, "key" } },
+    { "gather", nil, "Interface\\AddOns\\Bonanza\\Icons\\herb" }, { "dungeons", nil, "skull" } },
     function() return cfg.spotsView or "spots" end, function(v) cfg.spotsView = v ~= "spots" and v or nil refreshSpots() end,
     { L["Spots for you"], L["Leaderboard: gold and XP per hour players measured this week"],
       L["Gathering: herbs, ore and skinning"], L["Dungeons: your time, gold and XP per hour"] })

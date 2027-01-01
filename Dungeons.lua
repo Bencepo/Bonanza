@@ -189,7 +189,8 @@ function Dungeons.Attach(win, o)
     t:AddLine(g.name)
     add(L["Visits"], g.visits)
     add(L["Average time"], duration(g.avg))
-    add(L["Kills"], FarmUI.num(g.kills))
+    -- kills are counted by their XP line, so there are none to show at the level cap
+    if g.kills > 0 then add(L["Kills"], FarmUI.num(g.kills)) end
     add(L["Deaths"], g.deaths)
     if g.last then add(L["Last visit"], g.last:sub(1, 10)) end
     if not g.gph then t:AddLine(L["Per hour from 10 minutes inside."], 0.6, 0.6, 0.6, true) end

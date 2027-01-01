@@ -2561,7 +2561,12 @@ function Bar.draw(lines)
     c.cap:SetTextColor(muted[1], muted[2], muted[3])
     local w, h
     c.tipTitle, c.tipText, c.tipKey = nil, nil, l.key
-    c:EnableMouse(not hudSettings().locked and l.key ~= "controls")
+    local locked = hudSettings().locked
+    c:EnableMouse(not locked and l.key ~= "controls")
+    -- a locked bar lets clicks through; the parts with the last levels still answer to pointing
+    if locked and (l.key == "level" or l.key == "next") and c.SetMouseMotionEnabled then
+      c:SetMouseMotionEnabled(true)
+    end
     if l.key == "controls" then
       c.row:Hide()
       c.cap:Hide()
