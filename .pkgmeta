@@ -1,11 +1,5 @@
 package-as: Bonanza
 
-# LevelTrail was renamed to Bonanza (Dec 2026). WoW keeps saved data per addon folder, so a
-# small LevelTrail folder ships alongside for a while: it only loads the old data, Bonanza
-# copies it once. Drop this (and the LevelTrail folder in the repo) after the transition.
-move-folders:
-  Bonanza/LevelTrail: LevelTrail
-
 ignore:
   - .github
   - .pkgmeta
@@ -17,6 +11,7 @@ ignore:
   - tests
   - .busted
   - app
+  - tools
 
 manual-changelog:
   filename: CHANGELOG.md

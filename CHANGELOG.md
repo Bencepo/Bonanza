@@ -1,10 +1,24 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
 
+- New: Gathering, the third entry at the top left of the Spots window. Zones with herbs, ore and skinning your skill can take, by the gold per hour you measured there.
+- New: click a zone for a round through its nodes, with the next one marked, a map pin and skip. It moves on as you gather.
+- New: while you gather, the simple small card shows the gathered nodes and the gathering gold per hour.
+- Gathering nodes (kind and position, no name) are shared with other players while Share spots is on. Switch: Settings > Farming > Share gathering nodes.
+- With the free addon GatherMate2_Data or QuestieDB installed, known herb and ore positions show at once, Mount Hyjal included with GatherMate2_Data.
+- Rested: the Well Rested talent is read from the game on every client language.
+- At max level XP per hour is gone from the bar, the small cards and the Spots window; the cards show kills per hour instead. Characters still levelling keep it.
+- The small LevelTrail folder no longer comes with Bonanza. If it is still in your AddOns folder, you can delete it once your old runs show in Bonanza.
+- German client: zone names come from the game; sub-zone names of the starting spot list stay English instead of guessed.
+- German translation: on a German client the addon speaks German.
 - Gold and XP per hour: kills and XP in a capital or rest area no longer count, like the loot and the time there already did.
 - Loot window: the list no longer moves under the mouse while you point at or click a row.
 - Shared spots: spots saved before 2.0.1 with colour codes, links or textures in their names are removed; they come back clean with the next message.
+- Settings: the small page switch is easier to read, with larger and brighter text.
+- Gathering route: the dark numbers on the coloured discs are sharp now.
+- Critters, totems and pets no longer count as mobs on German and Russian clients (they showed up in a spot's levels and kills).
+- Russian clients: no more boxes between the parts of a line in the Spots window, the gathering route and tooltips.
 
 ## 2.0.1
 

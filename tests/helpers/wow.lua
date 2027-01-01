@@ -77,7 +77,10 @@ function M.Load(addon, files, setup)
 		return _G[k]
 	end })
 	local ns = {}
-	for _, file in ipairs(files) do
+	-- Locales.lua first, as the .toc loads it
+	local all = { "Locales.lua" }
+	for _, file in ipairs(files) do all[#all + 1] = file end
+	for _, file in ipairs(all) do
 		local chunk
 		if setfenv then -- Lua 5.1, like the game
 			chunk = assert(loadfile(file))

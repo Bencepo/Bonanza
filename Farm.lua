@@ -21,6 +21,7 @@
 -- Data: BonanzaFarm (account): spots, other players' spots, settings, sessions per character.
 
 local _, ns = ...
+local L = ns.L
 local floor, max, min = math.floor, math.max, math.min
 local tsort, tremove = table.sort, table.remove
 
@@ -85,6 +86,12 @@ local function log(always, fmt, ...)
   while #d.log > LOG_MAX do table.remove(d.log, 1) end
 end
 Farm.log = log
+
+-- runs a handler; an error goes to the log instead of stopping the event
+local function run(name, f, ...)
+  local ok, err = pcall(f, ...)
+  if not ok then log(true, "error in %s: %s", name, tostring(err)) end
+end
 
 -- Text for the log: secret values are never read, only named.
 local function show(v)
@@ -550,6 +557,7 @@ local function addItem(id, count, how)
   local spot = spotRec(currentSpotKey())
   if spot then spot.items[id] = (spot.items[id] or 0) + count end
   activity()
+  if Farm.onItem then run("onItem", Farm.onItem, id, count) end
 end
 
 local function clock() return GetTime and GetTime() or now() end
@@ -586,6 +594,7 @@ local function onLootOpened(event)
     end
   end
   activity()
+  if Farm.onLootOpen then run("onLootOpen", Farm.onLootOpen) end
 end
 
 local function onLootSlotCleared(slot)
@@ -623,6 +632,7 @@ local function onLootClosed()
   lootOpen = false
   lootUntil = clock() + LOOT_GRACE
   wipe(lootSlots)
+  if Farm.onLootClose then run("onLootClose", Farm.onLootClose) end
 end
 
 -- "You receive loot: %s." / "%sx%d." as patterns (quest rewards and crafted items use other lines)
@@ -723,13 +733,25 @@ local function plain(f, ...)
   return v
 end
 
+-- Creature types that are no mobs: Critter, Totem, Non-combat Pet. The type's name is in the client's
+-- language, so the ID (second answer) decides; the names are for a client that gives none.
+local NO_MOB_ID = { [8] = true, [11] = true, [12] = true }
+local NO_MOB_NAME = { Critter = true, Totem = true, ["Non-combat Pet"] = true, -- enUS
+  Kleintier = true, Haustier = true, -- deDE
+  ["Существо"] = true, ["Тотем"] = true, ["Спутник"] = true } -- ruRU
+
+local function isCritter(unit)
+  if not UnitCreatureType then return false end
+  local name, id = UnitCreatureType(unit)
+  if not isSecret(id) and id and NO_MOB_ID[id] then return true end
+  return not isSecret(name) and name ~= nil and NO_MOB_NAME[name] == true
+end
+
 -- Enemy NPC worth counting. Hidden answers (in combat some are secret) don't rule a mob out.
 local function isFoe(unit)
   if plain(UnitCanAttack, "player", unit) == false then return false end
   if plain(UnitIsPlayer, unit) then return false end
-  local ct = plain(UnitCreatureType, unit)
-  if ct == "Critter" or ct == "Non-combat Pet" or ct == "Totem" then return false end
-  return true
+  return not isCritter(unit)
 end
 
 local function median(list)
@@ -881,6 +903,8 @@ end
 
 -- English plural of a mob name's last word: Thug -> Thugs, Harpy -> Harpies, Wolf -> Wolves.
 local function plural(name)
+  -- German mob names do not take an English "s": they stay as the game writes them
+  if GetLocale() == "deDE" then return name end
   local irregular = { Wolf = "Wolves", Thief = "Thieves", Dwarf = "Dwarves", Elf = "Elves", Mouse = "Mice" }
   local head, last = name:match("^(.-)(%S+)$")
   if not last then return name end
@@ -929,7 +953,7 @@ function Farm.SpotName(spot, key)
     local cell = not sub and type(key) == "string" and key:match("|~(%d+,%d+)$")
     if cell then
       local cx, cy = cell:match("(%d+),(%d+)")
-      sub = ("Spot at %d, %d"):format(tonumber(cx) * 5 + 2, tonumber(cy) * 5 + 2)
+      sub = (L["Spot at %d, %d"]):format(tonumber(cx) * 5 + 2, tonumber(cy) * 5 + 2)
     end
     sub = sub or ""
   end
@@ -978,11 +1002,6 @@ for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLE
   "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP",
   "MERCHANT_SHOW", "TAXIMAP_OPENED", "QUEST_DETAIL", "QUEST_COMPLETE", "TRAINER_SHOW", "BANKFRAME_OPENED" }) do
   pcall(ev.RegisterEvent, ev, e)
-end
--- runs a handler; an error goes to the log instead of stopping the event
-local function run(name, f, ...)
-  local ok, err = pcall(f, ...)
-  if not ok then log(true, "error in %s: %s", name, tostring(err)) end
 end
 
 local function onEvent(_, event, a1, a2)

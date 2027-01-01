@@ -15,8 +15,11 @@
 --      older versions read the first 12 fields and ignore the rest)
 --   1Q        a player who just joined asks for spots (answered by at most two players)
 --   1A        "I answer that request"
+--   1G ...    gathering nodes (Gather.lua), one message a minute at most; its own switch "Share
+--             gathering nodes", on while sharing is on. Older versions ignore it.
 
 local _, ns = ...
+local L = ns.L
 local Farm = ns.Farm
 local floor, min, max, random = math.floor, math.min, math.max, math.random
 local tconcat, tsort = table.concat, table.sort
@@ -38,6 +41,9 @@ local MAX_SPOTS = 2000       -- other players' spots kept at most (new ones beyo
 local JOIN_DELAY = 15
 local ANSWER_GAP = 10 * 60
 local IN_WINDOW, IN_PER_SENDER = 600, 60
+local GATHER_EVERY = 60      -- at most one message of gathering nodes a minute
+local GATHER_FIRST = 30      -- the first one this long after joining
+local GATHER_NOTICE = 300    -- and this long after the chat line that announces it
 local MAX_NUM = 2147483647
 local BOARD_DAYS = 7         -- the leaderboard: the last 7 days, rolling
 local BOARD_MINUTES = 30     -- an entry needs this long farmed at the spot
@@ -50,7 +56,7 @@ for k, v in pairs(CLASS_LETTER) do LETTER_CLASS[v] = k end
 Share.LETTER_CLASS = LETTER_CLASS
 
 local chan
-local nextSend, nextRound = 0, 0
+local nextSend, nextRound, nextGather = 0, 0, 0
 local sendQueue = {}
 local inCount, heard = {}, {}
 local queried = false -- "1Q" (who is there?) sent since joining
@@ -61,6 +67,8 @@ local function isSecret(v) return issecretvalue ~= nil and issecretvalue(v) == t
 local function Today() return floor(time() / 86400) end
 function Share.Enabled() return Farm.Setting("share", false) == true end
 local Enabled = Share.Enabled
+-- Gathering nodes go and come with spot sharing, unless switched off by their own switch.
+function Share.GatherOn() return Enabled() and Farm.Setting("shareGather", true) ~= false end
 -- "Show my name on the leaderboard": receivers may show the sender's name, and the class goes along
 function Share.ShowName() return Farm.Setting("shareName", false) == true end
 
@@ -268,12 +276,18 @@ function Share.OnMessage(text, sender)
   -- secret payloads first: even their length must not be read
   if isSecret(text) or isSecret(sender) or not Enabled() then return end
   if type(text) ~= "string" or type(sender) ~= "string" or #text > 255 or text:sub(1, 1) ~= "1" or Me(sender) then return end
+  -- players on the game's ignore list are not listened to
+  if C_FriendList and C_FriendList.IsIgnored and C_FriendList.IsIgnored(sender) == true then return end
   local kind = text:sub(2, 2)
   local tok = Token(sender)
   heard[tok] = Now()
   if kind == "Q" then return QueueAnswer() end
   if kind == "A" then
     if answerAt then answersHeard = answersHeard + 1 end
+    return
+  end
+  if kind == "G" then
+    if ns.Gather and Share.GatherOn() and Allow(tok) then ns.Gather.Receive(text, tok) end
     return
   end
   if kind ~= "P" or not Allow(tok) then return end
@@ -385,12 +399,12 @@ function Share.Board(metric, level, range, limit, onlyKey)
     local r = rows[i]
     r.rank = i
     if r.you then
-      r.label = "You"
+      r.label = L["You"]
     elseif r.name then
       r.label = r.name
     else
       anon = anon + 1
-      r.label = "Player " .. anon
+      r.label = (L["Player %d"]):format(anon)
     end
     out[i] = r
   end
@@ -440,6 +454,7 @@ function Share.Prune()
       if not next(e.players) then shared[key] = nil end
     end
   end
+  if ns.Gather then ns.Gather.PruneShared(mine) end
 end
 
 ---------------------------------------------------------------------------
@@ -503,7 +518,20 @@ function Share.Pump()
     QueueSpots(SPOTS_SENT)
   end
   local msg = sendQueue[1]
-  if not msg then return end
+  if not msg then
+    -- nothing else to say: a batch of your own gathering nodes
+    if now < nextGather or not (ns.Gather and Share.GatherOn()) or Farm.Setting("gatherTold", false) ~= true then return end
+    local batch, nodes = ns.Gather.NextBatch()
+    nextGather = now + GATHER_EVERY
+    if not batch then return end
+    if SendNow(batch) then
+      ns.Gather.MarkSent(nodes)
+      nextSend = now + SEND_GAP
+    else
+      nextSend = now + BACKOFF
+    end
+    return
+  end
   if SendNow(msg) then
     table.remove(sendQueue, 1)
     nextSend = now + SEND_GAP
@@ -530,8 +558,19 @@ local function HideChannel(name)
   end
 end
 
+-- Who switched sharing on before gathering nodes were part of it is told once, before anything of
+-- them is sent.
+local function TellGather()
+  if not Share.GatherOn() or Farm.Setting("gatherTold", false) == true then return end
+  print(L["|cff7fbf3fBonanza:|r Share spots now includes gathering nodes (kind and position of herbs, ore and skinning). Don't want that? Settings > Farming > Share gathering nodes."])
+  Farm.db().settings.gatherTold = true
+  nextGather = Now() + GATHER_NOTICE
+end
+
 local function Join()
   if not Enabled() or not JoinTemporaryChannel then return end
+  nextGather = max(nextGather, Now() + GATHER_FIRST)
+  TellGather()
   chan = CHANNEL
   if not ChannelID() then pcall(JoinTemporaryChannel, CHANNEL) end
   HideChannel(CHANNEL)
@@ -548,6 +587,8 @@ end
 -- "asked": answered once (the strip in the Spots window, FarmUI.lua, shows until then)
 function Share.Set(on)
   Farm.db().settings.asked = true -- no refresh of its own: the next line refreshes
+  -- the question and the switch name gathering nodes: no chat line needed
+  if on then Farm.db().settings.gatherTold = true end
   Farm.SetSetting("share", on and true or false)
   if on then Join() else Leave() end
 end
@@ -570,4 +611,4 @@ if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.Register
 if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, function() pcall(Share.Pump) end) end
 
 -- for the tests
-Share.test = { Queue = function() return sendQueue end, QueueSpots = QueueSpots, Token = Token }
+Share.test = { Queue = function() return sendQueue end, QueueSpots = QueueSpots, Token = Token, Join = Join }

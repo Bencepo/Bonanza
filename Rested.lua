@@ -7,6 +7,7 @@
 -- full. Saved account-wide in BonanzaRested.chars["Name-Realm"].
 
 local _, ns = ...
+local L = ns.L
 local floor, max, min = math.floor, math.max, math.min
 local tsort = table.sort
 
@@ -34,6 +35,16 @@ local function secret(v) return issecretvalue ~= nil and issecretvalue(v) == tru
 -- an older (Classic) API by name, so the annotations do not mark it deprecated
 local function legacyFn(name) return _G[name] end
 
+-- The percentage in the talent's description, in any language: the first number followed by "%"
+-- (spaces between, also non-breaking ones), if it is one the talent can give.
+function Rested.DescriptionBonus(desc)
+  desc = desc:gsub("\194\160", " "):gsub("\226\128\175", " "):gsub("\239\188\133", "%%%%")
+  local pct = tonumber(desc:match("(%d+)%s*%%"))
+  local step = WR.per * 100
+  if pct and pct >= step and pct <= step * WR.ranks and pct % step == 0 then return pct end
+  return nil
+end
+
 -- Well Rested's rank from the game, or nil when it does not tell: the hidden passive aura's value
 -- (4 per rank), else the number in its description. Only when the spell is known to the character.
 function Rested.GameRank()
@@ -47,7 +58,7 @@ function Rested.GameRank()
     if type(p) == "number" and not secret(p) and p > 0 then pct = p end
     if not pct then
       local desc = C_Spell and C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(WR.spell)
-      if type(desc) == "string" and not secret(desc) then pct = tonumber(desc:match("(%d+)%% faster")) end
+      if type(desc) == "string" and not secret(desc) then pct = Rested.DescriptionBonus(desc) end
     end
     if not pct then return nil end
     return max(1, min(WR.ranks, floor(pct / (WR.per * 100) + 0.5)))
@@ -83,9 +94,9 @@ end
 function Rested.Duration(s)
   s = max(0, floor(s or 0))
   local d, h, m = floor(s / 86400), floor(s % 86400 / 3600), floor(s % 3600 / 60)
-  if d > 0 then return ("%dd %dh"):format(d, h) end
-  if h > 0 then return ("%dh %dm"):format(h, m) end
-  return ("%dm"):format(max(1, m))
+  if d > 0 then return (L["%dd %dh"]):format(d, h) end
+  if h > 0 then return (L["%dh %dm"]):format(h, m) end
+  return (L["%dm"]):format(max(1, m))
 end
 
 local function db()
@@ -332,8 +343,8 @@ function Rested.Bars(rec, rested, cap)
     xpPct = floor(xp / xpMax * 100),
     restedPct = floor(rested / xpMax * 100),
   }
-  b.xpText, b.xpShort = ("XP %d%%"):format(b.xpPct), ("%d%%"):format(b.xpPct)
-  b.restedText, b.restedShort = ("Rested %d%%"):format(b.restedPct), ("%d%%"):format(b.restedPct)
+  b.xpText, b.xpShort = (L["XP %d%%"]):format(b.xpPct), ("%d%%"):format(b.xpPct)
+  b.restedText, b.restedShort = (L["Rested %d%%"]):format(b.restedPct), ("%d%%"):format(b.restedPct)
   return b
 end
 
@@ -372,37 +383,37 @@ local function rowTip(self)
   local rec = r.rec
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:AddLine(("%s - %s"):format(rec.name or "?", rec.realm or ""), classColor(rec.class))
-  GameTooltip:AddDoubleLine("Level", tostring(rec.level or "?"), 0.8, 0.8, 0.8, 1, 1, 1)
+  GameTooltip:AddDoubleLine(L["Level"], tostring(rec.level or "?"), 0.8, 0.8, 0.8, 1, 1, 1)
   if (rec.xpMax or 0) > 0 then
     local bars = Rested.Bars(rec, r.rested, r.cap)
-    GameTooltip:AddDoubleLine("XP", ("%s / %s (%d%%)"):format(thousands(rec.xp), thousands(rec.xpMax),
+    GameTooltip:AddDoubleLine(L["XP"], ("%s / %s (%d%%)"):format(thousands(rec.xp), thousands(rec.xpMax),
       bars and bars.xpPct or 0), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Rested at logout", thousands(rec.rested), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Rested now (estimate)", ("%s / %s (%d%% of a level)"):format(thousands(r.rested),
+    GameTooltip:AddDoubleLine(L["Rested at logout"], thousands(rec.rested), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine(L["Rested now (estimate)"], (L["%s / %s (%d%% of a level)"]):format(thousands(r.rested),
       thousands(r.cap), bars and bars.restedPct or 0), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Full", r.left > 0 and ("in " .. Rested.Duration(r.left)) or "Yes", 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine(L["Full"], r.left > 0 and (L["in %s"]):format(Rested.Duration(r.left)) or L["Yes"], 0.8, 0.8, 0.8, 1, 1, 1)
   end
-  GameTooltip:AddDoubleLine(r.current and "Updated" or "Logged out",
+  GameTooltip:AddDoubleLine(r.current and L["Updated"] or L["Logged out"],
     tostring(date("%d %b %H:%M", rec.time or 0)), 0.8, 0.8, 0.8, 1, 1, 1)
   local rank, src = Rested.Rank(rec)
   local bonus = 1 + rank * WR.per
-  GameTooltip:AddDoubleLine("Well Rested", ("%d/%d (%s)"):format(rank, WR.ranks,
-    src == "game" and "read from the game" or "set by you"), 0.8, 0.8, 0.8, 1, 1, 1)
+  GameTooltip:AddDoubleLine(L["Well Rested"], ("%d/%d (%s)"):format(rank, WR.ranks,
+    src == "game" and L["read from the game"] or L["set by you"]), 0.8, 0.8, 0.8, 1, 1, 1)
   local per8 = 5 * bonus
   local fmt = function(v) return (("%.2f"):format(v):gsub("%.?0+$", "")) end
-  GameTooltip:AddLine(rec.resting and ("In an inn or a city: %s%% of a level per 8 hours, up to %s levels."):format(fmt(per8),
-    fmt(CAP * bonus)) or ("Out in the world: %s%% of a level per 8 hours (a quarter of the inn rate), up to %s levels."):format(
+  GameTooltip:AddLine(rec.resting and (L["In an inn or a city: %s%% of a level per 8 hours, up to %s levels."]):format(fmt(per8),
+    fmt(CAP * bonus)) or (L["Out in the world: %s%% of a level per 8 hours (a quarter of the inn rate), up to %s levels."]):format(
     fmt(per8 / 4), fmt(CAP * bonus)), 0.6, 0.6, 0.6, true)
   if rec.lastOffline then
-    GameTooltip:AddLine(rec.lastOffline == "resting" and "Last time logged out, the game gave the inn rate."
-      or "Last time logged out, the game gave the rate out in the world.", 0.6, 0.6, 0.6, true)
+    GameTooltip:AddLine(rec.lastOffline == "resting" and L["Last time logged out, the game gave the inn rate."]
+      or L["Last time logged out, the game gave the rate out in the world."], 0.6, 0.6, 0.6, true)
   end
   local f = Rested.Factor()
   if f ~= 1 then
-    GameTooltip:AddLine(("Rate corrected to %d%% from what the game gave at your last logins."):format(floor(f * 100 + 0.5)),
+    GameTooltip:AddLine((L["Rate corrected to %d%% from what the game gave at your last logins."]):format(floor(f * 100 + 0.5)),
       0.6, 0.6, 0.6, true)
   end
-  if not r.current then GameTooltip:AddLine("Right-click: forget this character", 0.6, 0.6, 0.6) end
+  if not r.current then GameTooltip:AddLine(L["Right-click: forget this character"], 0.6, 0.6, 0.6) end
   GameTooltip:Show()
 end
 
@@ -467,8 +478,8 @@ local function getRow(i)
   r:SetScript("OnClick", function(self)
     local d = self.data
     if not d or d.current then return end
-    UI:Confirm(win.T, { title = "Bonanza", text = "Forget %s? It comes back the next time you log in with it.",
-      args = { d.key }, accept = "Forget", onAccept = function()
+    UI:Confirm(win.T, { title = "Bonanza", text = L["Forget %s? It comes back the next time you log in with it."],
+      args = { d.key }, accept = L["Forget"], onAccept = function()
         db().chars[d.key] = nil
         Rested.Refresh()
       end })
@@ -480,16 +491,16 @@ end
 -- Column headers: small labels in the row font, a click sorts by the column, a second click reverses;
 -- the active one is white with the game's sort arrow, the others muted.
 local HEADS = {
-  { key = "level", text = "Lvl", tip = "Level" },
-  { key = "name", text = "Name", tip = "Name" },
-  { key = "rested", text = "Rested", tip = "Rested XP now (estimate)" },
-  { key = "full", text = "Full in", tip = "Time until the rested XP is full" },
+  { key = "level", text = L["Lvl"], tip = L["Level"] },
+  { key = "name", text = L["Name"], tip = L["Name"] },
+  { key = "rested", text = L["Rested"], tip = L["Rested XP now (estimate)"] },
+  { key = "full", text = L["Full in"], tip = L["Time until the rested XP is full"] },
 }
 
 local function headTip(self)
   GameTooltip:SetOwner(self, "ANCHOR_TOP")
-  GameTooltip:AddLine("Sort by: " .. self.info.tip, 1, 1, 1)
-  GameTooltip:AddLine("Click again to reverse.", 0.6, 0.6, 0.6)
+  GameTooltip:AddLine((L["Sort by: %s"]):format(self.info.tip), 1, 1, 1)
+  GameTooltip:AddLine(L["Click again to reverse."], 0.6, 0.6, 0.6)
   GameTooltip:Show()
 end
 
@@ -569,13 +580,13 @@ function Rested.Refresh()
     r.name:SetText(rec.name or d.key)
     r.name:SetTextColor(classColor(rec.class))
     if rec.maxed then
-      r.full:SetText("Max level")
+      r.full:SetText(L["Max level"])
     elseif d.cap <= 0 then
       r.full:SetText("-")
     elseif d.left <= 0 then
-      r.full:SetText("Full")
+      r.full:SetText(L["Full"])
     else
-      r.full:SetText("full in " .. Rested.Duration(d.left))
+      r.full:SetText((L["full in %s"]):format(Rested.Duration(d.left)))
     end
     local c = d.left <= 0 and T.accent or T.muted
     r.full:SetTextColor(c[1], c[2], c[3])
@@ -613,7 +624,7 @@ local function build()
   local UI = LibStub("BencepoUI-1.0")
   UI:ApplyStyle(THEME, BonanzaSettings and BonanzaSettings.style, UI:Look(BonanzaSettings))
   local d = db()
-  win = UI:CreateWindow({ name = "BonanzaRestedWindow", title = "Rested", addon = "Bonanza", compact = 38,
+  win = UI:CreateWindow({ name = "BonanzaRestedWindow", title = L["Rested"], addon = "Bonanza", compact = 38,
     width = W, height = 200, theme = THEME, accent = THEME.accent, db = d.settings, posKey = "pos" })
   if not d.settings.pos then
     win:ClearAllPoints()
@@ -627,7 +638,7 @@ local function build()
   win.empty = win.list:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   win.empty:SetPoint("TOPLEFT", 4, -6)
   win.empty:SetPoint("TOPRIGHT", -4, -6)
-  win.empty:SetText("No characters yet. Each character shows up after logging in with it once.")
+  win.empty:SetText(L["No characters yet. Each character shows up after logging in with it once."])
   win.empty:SetWordWrap(true)
   -- the switch for max-level characters at the bottom
   local cb = CreateFrame("CheckButton", nil, win, "UICheckButtonTemplate")
@@ -635,7 +646,7 @@ local function build()
   cb:SetPoint("BOTTOMLEFT", 12, 10)
   local label = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   label:SetPoint("LEFT", cb, "RIGHT", 4, 0)
-  label:SetText("Show max-level characters")
+  label:SetText(L["Show max-level characters"])
   cb:SetHitRectInsets(0, -(label:GetStringWidth() + 8), 0, 0)
   cb:SetScript("OnShow", function(self) self:SetChecked(db().settings.showMaxed and true or false) end)
   cb:SetScript("OnClick", function(self)
@@ -644,19 +655,17 @@ local function build()
   end)
   -- Well Rested (Legacy talent) on the same line, right: the rank used for characters the game has
   -- not told it for; a click sets the next rank
-  win.wr = win:Button("Well Rested", 40, function()
+  win.wr = win:Button(L["Well Rested"], 40, function()
     local s = db().settings
     s.wellRested = ((tonumber(s.wellRested) or 0) + 1) % (WR.ranks + 1)
     Rested.Refresh()
-  end, "Legacy talent (Adventure tree): rested XP builds up 4% faster and its cap is 4% higher per rank "
-    .. "(5/5: +20%, up to 1.8 levels). Used for the characters the game has not told it for (their tooltip "
-    .. "says \"set by you\"). Click: next rank.")
+  end, L["Legacy talent (Adventure tree): rested XP builds up 4% faster and its cap is 4% higher per rank (5/5: +20%, up to 1.8 levels). Used for the characters the game has not told it for (their tooltip says \"set by you\"). Click: next rank."])
   win.wr:SetWidth(40) -- created with the name for its tooltip title; shows the rank
   win.wr:SetText(("%d/%d"):format(Rested.Rank(nil), WR.ranks))
   win.wr:SetPoint("BOTTOMRIGHT", -12, 9)
   win.wrLabel = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   win.wrLabel:SetPoint("RIGHT", win.wr, "LEFT", -6, 0)
-  win.wrLabel:SetText("Well Rested")
+  win.wrLabel:SetText(L["Well Rested"])
   win:HookScript("OnShow", function() Rested.Refresh() end)
   -- the estimates move: redraw once a minute while open
   local acc = 0
