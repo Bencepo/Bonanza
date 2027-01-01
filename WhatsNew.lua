@@ -2,6 +2,8 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "Other client languages: a farm spot named after its mobs no longer gets an English \"s\" at the end." },
+	{ "h", "Version 2.1.0" },
 	{ 1, "New: Gathering, the third entry at the top left of the Spots window. Zones with herbs, ore and skinning your skill can take, by the gold per hour you measured there." },
 	{ 1, "New: click a zone for a round through its nodes, with the next one marked, a map pin and skip. It moves on as you gather." },
 	{ 1, "New: while you gather, the simple small card shows the gathered nodes and the gathering gold per hour." },
@@ -20,4 +22,4 @@ ns.WhatsNew = {
 	{ 1, "Critters, totems and pets no longer count as mobs on German and Russian clients (they showed up in a spot's levels and kills)." },
 	{ 1, "Russian clients: no more boxes between the parts of a line in the Spots window, the gathering route and tooltips." },
 }
-ns.WhatsNewSum = "9faad484"
+ns.WhatsNewSum = "471ff8c7"

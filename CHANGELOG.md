@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Other client languages: a farm spot named after its mobs no longer gets an English "s" at the end.
+
 ## 2.1.0
 
 - New: Gathering, the third entry at the top left of the Spots window. Zones with herbs, ore and skinning your skill can take, by the gold per hour you measured there.
