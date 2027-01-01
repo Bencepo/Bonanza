@@ -86,6 +86,26 @@ for _, locale in ipairs({ "enUS", "deDE" }) do
 			assert.equal("xph", (function() env.level = 45 return D.SortBy(ns.Farm.db().settings) end)())
 		end)
 
+		it("keeps dungeons out of the Spots list, the entrance outside stays", function()
+			local now = os.time()
+			local function spot(t)
+				t.active, t.copper, t.xp, t.kills, t.last, t.first = 3600, 50000, 9000, 60, now, now
+				t.items, t.mobs, t.samples = {}, { [1] = { kills = 60, min = 44, max = 46 } }, {}
+				return t
+			end
+			ns.Farm.db().spots = {
+				["1|Outside"] = spot({ map = 1411, zone = "Durotar", sub = "Skull Rock", x = 50, y = 20 }),
+				["2|New"] = spot({ map = 1411, zone = "Some Dungeon", sub = "Hall", inst = true }),
+				["3|Old"] = spot({ map = 1411, zone = "Uldaman", sub = "Hall of the Keepers" }),
+				["4|Sub"] = spot({ map = 1411, zone = "Badlands", sub = "Uldaman" }),
+				["5|Gate"] = spot({ map = 1411, zone = "Badlands", sub = "Uldaman", x = 44, y = 12 }),
+			}
+			local got = {}
+			for _, s in ipairs(ns.FarmUI.AllSpots()) do if s.source == "own" then got[#got + 1] = s.key end end
+			table.sort(got)
+			assert.same({ "1|Outside", "5|Gate" }, got)
+		end)
+
 		it("says when there is nothing yet", function()
 			local t
 			char_.dungeons = nil
