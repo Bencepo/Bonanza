@@ -2,6 +2,9 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
+	{ 1, "New: Dungeons, the fourth entry at the top left of the Spots window, or /bz dungeons. Every dungeon and raid you visited with its average time, gold and XP per hour, best first. The visits Bonanza already recorded show at once." },
+	{ 1, "Dungeon loot counts at the auction price from VendorFloor or Auctionator from now on, older visits at the vendor price." },
+	{ 1, "New: point at the level in the bar to see how long your last five levels took." },
 	{ 1, "Other client languages: a farm spot named after its mobs no longer gets an English \"s\" at the end." },
 	{ "h", "Version 2.1.0" },
 	{ 1, "New: Gathering, the third entry at the top left of the Spots window. Zones with herbs, ore and skinning your skill can take, by the gold per hour you measured there." },
@@ -22,4 +25,4 @@ ns.WhatsNew = {
 	{ 1, "Critters, totems and pets no longer count as mobs on German and Russian clients (they showed up in a spot's levels and kills)." },
 	{ 1, "Russian clients: no more boxes between the parts of a line in the Spots window, the gathering route and tooltips." },
 }
-ns.WhatsNewSum = "471ff8c7"
+ns.WhatsNewSum = "4e9292a3"

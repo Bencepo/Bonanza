@@ -28,5 +28,6 @@ Gather.lua
 GatherDB.lua
 FarmUI.lua
 GatherUI.lua
+Dungeons.lua
 Rested.lua
 Bonanza.lua
