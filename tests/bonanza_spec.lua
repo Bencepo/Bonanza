@@ -12,12 +12,35 @@ describe("Bonanza", function()
 
 	local function char() return env.BonanzaDB["Tester-Realm"] end
 
-	describe("loading", function()
-		it("reads the version from the TOC and falls back to dev", function()
-			-- the file loaded without touching an unknown global; the export marks the format
+	describe("the former export", function()
+		it("is gone: /trail and /bz export open the settings, /trail help the /bz help", function()
+			local said = {}
+			env.print = function(x) said[#said + 1] = tostring(x) end
+			for _, word in ipairs({ "", "chat", "old 1" }) do
+				assert.has_no.errors(function() env.SlashCmdList.BONANZA(word) end)
+			end
+			assert.has_no.errors(function() env.SlashCmdList.BONANZAFARM("export") end)
+			said = {}
+			env.SlashCmdList.BONANZA("help")
+			assert.truthy(said[1]:find("/bz dungeons", 1, true))
+			assert.is_nil(said[1]:find("export", 1, true))
+		end)
+		it("leaves what older versions saved alone and scans none of it", function()
 			local s = T.store()
-			s.bags = {}
-			assert.equal(4, T.buildExport(s).levelTrail)
+			s.bank, s.recipes, s.reputation = { kinds = 3 }, { Cooking = {} }, { { name = "Orgrimmar" } }
+			T.snapshot()
+			assert.same({ kinds = 3 }, s.bank)
+			assert.same({ Cooking = {} }, s.recipes)
+			assert.equal(1, #s.reputation)
+			for _, key in ipairs({ "items", "bags", "questLog", "talents", "spells", "sheet", "libraryBooks" }) do
+				assert.is_nil(s[key], key)
+			end
+		end)
+		it("joins a record saved under the realm \"?\"", function()
+			env.BonanzaDB = { ["Tester-Realm"] = { ts = 200, online = 60 }, ["Tester-?"] = { ts = 100, online = 500 } }
+			T.mergeEmptyRealm()
+			assert.equal(560, char().online)
+			assert.is_nil(env.BonanzaDB["Tester-?"])
 		end)
 	end)
 
@@ -179,15 +202,6 @@ describe("Bonanza", function()
 			assert.equal(3, char().deathsByLevel["10"])
 			assert.equal(3, char().deathCount)
 		end)
-		it("exports only the last 20 deaths but the full count per level", function()
-			for _ = 1, 25 do T.onDeath() end
-			local s = char()
-			s.bags = {}
-			local e = T.buildExport(s)
-			assert.equal(20, #e.char.deaths)
-			assert.equal(25, e.char.deathCount)
-			assert.equal(25, e.char.deathsByLevel["10"])
-		end)
 		it("rebuilds the count per level from a complete death list", function()
 			local s = T.store()
 			s.deaths = { { level = 5 }, { level = 5 }, { level = 7 } }
@@ -195,47 +209,6 @@ describe("Bonanza", function()
 			T.migrate()
 			assert.equal(2, s.deathsByLevel["5"])
 			assert.equal(1, s.deathsByLevel["7"])
-		end)
-	end)
-
-	describe("export", function()
-		it("does not change the saved quest list", function()
-			local s = T.store()
-			s.bags = {}
-			s.completedQuests = { 1, 2, 3 }
-			local e = T.buildExport(s)
-			assert.same({ 1, 2, 3 }, e.quests.completed)
-			assert.is_nil(getmetatable(s.completedQuests))
-		end)
-		it("reads spell ranks in any language", function()
-			local s = T.store()
-			s.bags = {}
-			s.spells = { { name = "Feuerball", sub = "Rang 1" }, { name = "Feuerball", sub = "Rang 4" } }
-			local e = T.buildExport(s)
-			assert.equal(4, e.spells.spells[1].rank)
-		end)
-		it("lists recipes that still give skill", function()
-			local s = T.store()
-			s.bags = {}
-			s.recipes = { Cooking = { unknown = {
-				{ name = "Orange", difficulty = 0 }, { name = "Yellow", difficulty = 1 },
-				{ name = "Green", difficulty = 2 }, { name = "Grey", difficulty = 3 } } } }
-			assert.same({ "Orange", "Yellow", "Green" }, T.buildExport(s).recipes.inRange.Cooking)
-		end)
-		it("encodes valid JSON", function()
-			local out = {}
-			T.enc({ a = { 1, 2 }, b = "x\"y", c = 1.5 }, out)
-			local text = table.concat(out)
-			assert.truthy(text:find('"b":"x\\"y"', 1, true))
-			assert.truthy(text:find('"a":[1,2]', 1, true))
-		end)
-		it("encodes integers above 2^31 without 32-bit overflow", function()
-			local out = {}
-			T.enc({ big = 5000000000, neg = -5000000000, zero = -0.0 }, out)
-			local text = table.concat(out)
-			assert.truthy(text:find('"big":5000000000', 1, true))
-			assert.truthy(text:find('"neg":-5000000000', 1, true))
-			assert.truthy(text:find('"zero":0', 1, true))
 		end)
 	end)
 
@@ -260,52 +233,6 @@ describe("Bonanza", function()
 		it("returns nil on non-function or error", function()
 			assert.is_nil(T.try(nil))
 			assert.is_nil(T.try(function() error("boom") end))
-		end)
-	end)
-
-	describe("reputation", function()
-		it("reads all 11 GetFactionInfo values and restores collapsed headers", function()
-			local collapsed = true
-			local toggled = 0
-			local function rows()
-				if collapsed then
-					return { { "Horde", "", 4, 0, 3000, 0, false, false, true, true, false } }
-				end
-				return {
-					{ "Horde", "", 4, 0, 3000, 0, false, false, true, false, false },
-					{ "Orgrimmar", "", 6, 9000, 21000, 14200, false, false, false, false, false },
-					{ "Guild", "", 5, 3000, 9000, 4000, false, false, true, false, true },
-				}
-			end
-			env.GetNumFactions = function() return #rows() end
-			env.GetFactionInfo = function(i)
-				local r = rows()[i]
-				if not r then return nil end
-				return (table.unpack or unpack)(r)
-			end
-			env.ExpandFactionHeader = function() collapsed = false; toggled = toggled + 1 end
-			env.CollapseFactionHeader = function() collapsed = true; toggled = toggled + 1 end
-			local out = T.reputation()
-			assert.equal(2, #out)
-			assert.equal("Orgrimmar", out[1].name)
-			assert.equal(14200, out[1].value)
-			assert.equal("Guild", out[2].name)
-			assert.is_true(collapsed)
-			assert.equal(2, toggled)
-		end)
-		it("skips header expand/collapse in combat or while ReputationFrame is shown", function()
-			local expanded = false
-			env.GetNumFactions = function() return 1 end
-			env.GetFactionInfo = function() return "Horde", "", 4, 0, 3000, 0, false, false, true, true, false end
-			env.ExpandFactionHeader = function() expanded = true end
-			env.CollapseFactionHeader = function() expanded = true end
-			env.InCombatLockdown = function() return true end
-			T.reputation()
-			assert.is_false(expanded)
-			env.InCombatLockdown = function() return false end
-			env.ReputationFrame = { IsShown = function() return true end }
-			T.reputation()
-			assert.is_false(expanded)
 		end)
 	end)
 
@@ -335,14 +262,6 @@ describe("Bonanza", function()
 		end)
 	end)
 
-	describe("talentCount", function()
-		it("sums tree points when trait list is empty and uses list count otherwise", function()
-			assert.equal(24, T.talentCount({ list = {}, trees = { { points = 0 }, { points = 24 }, { points = 0 } } }))
-			assert.equal(2, T.talentCount({ list = { { name = "A" }, { name = "B" } }, trees = {} }))
-			assert.equal(0, T.talentCount(nil))
-		end)
-	end)
-
 	describe("goldDay", function()
 		it("prunes older days above 120 when a new day is added", function()
 			local s = { goldDays = {} }
@@ -359,30 +278,14 @@ describe("Bonanza", function()
 	end)
 
 	describe("snapshot", function()
-		it("clears dirty flags on scan and skips sessionSave/clockTick on fromLogout", function()
-			local repCalls = 0
-			env.GetNumFactions = function() repCalls = repCalls + 1; return 0 end
-			env.GetFactionInfo = function() return nil end
+		it("skips sessionSave and clockTick on fromLogout", function()
 			local s = T.snapshot()
 			assert.is_table(s)
-			assert.is_false(T.dirty.rep)
-			assert.is_false(T.dirty.bags)
 			assert.is_nil(s.api)
-			local callsAfterFirst = repCalls
-			T.snapshot()
-			assert.equal(callsAfterFirst, repCalls)
-			-- fromLogout skips clockTick and sessionSave
 			s.online = 500
 			env.now = env.now + 120
 			T.snapshot(true)
 			assert.equal(500, s.online)
-		end)
-	end)
-
-	describe("bank", function()
-		it("reads the Classic bank bags after the four character bags", function()
-			env.NUM_BAG_SLOTS, env.NUM_BANKBAGSLOTS = 4, 6
-			assert.same({ -1, 5, 6, 7, 8, 9, 10 }, T.bankBagIDs())
 		end)
 	end)
 

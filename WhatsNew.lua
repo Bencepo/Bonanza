@@ -5,6 +5,9 @@ ns.WhatsNew = {
 	{ 1, "New: Dungeons, the fourth entry at the top left of the Spots window, or /bz dungeons. Every dungeon and raid you visited with its average time, gold and XP per hour, best first. The visits Bonanza already recorded show at once." },
 	{ 1, "The Spots list no longer shows dungeons and raids; they are in the new view. Measuring, sharing and the leaderboard stay as they are." },
 	{ 1, "Dungeon loot counts at the auction price from VendorFloor or Auctionator from now on, older visits at the vendor price." },
+	{ 1, "The export for the website is gone, and with it /trail as an export, /bz export and /trail old. What is worth knowing is in the game now. /trail and /lt open the settings." },
+	{ 1, "Lighter: bags, bank, recipes, quests, talents, reputation and spells are no longer scanned. What older versions saved stays in the file for now." },
+	{ 1, "The chat line for library books is gone." },
 	{ 1, "New: point at the level or the time to the next level in the bar to see how long your last five levels took." },
 	{ 1, "Other client languages: a farm spot named after its mobs no longer gets an English \"s\" at the end." },
 	{ "h", "Version 2.1.0" },
@@ -26,4 +29,4 @@ ns.WhatsNew = {
 	{ 1, "Critters, totems and pets no longer count as mobs on German and Russian clients (they showed up in a spot's levels and kills)." },
 	{ 1, "Russian clients: no more boxes between the parts of a line in the Spots window, the gathering route and tooltips." },
 }
-ns.WhatsNewSum = "172ccd96"
+ns.WhatsNewSum = "76eb4d0a"

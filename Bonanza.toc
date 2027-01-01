@@ -1,10 +1,10 @@
 ## Interface: 16001
 ## Title: Bonanza
-## Notes: Bonanza (formerly LevelTrail): farm tracker with loot value, gold and XP per hour, measured respawns and hyperspawns per spot, farm spots for your level, plus your leveling run (level splits, deaths, dungeons). /bz: the Bonanza bar (spot, gold and XP per hour, level), /trail: leveling export for bencepo.github.io/leveltrail.
-## Notes-deDE: Bonanza (früher LevelTrail): Farm-Tracker mit Beutewert, Gold und EP pro Stunde, gemessenen Respawns und Hyperspawns je Spot, Farm-Spots für deine Stufe und dein Levellauf (Stufenzeiten, Tode, Dungeons). /bz: die Bonanza-Leiste, /trail: Level-Export für bencepo.github.io/leveltrail.
+## Notes: Bonanza (formerly LevelTrail): farm tracker with loot value, gold and XP per hour, measured respawns and hyperspawns per spot, farm spots for your level, your dungeons by gold and XP per hour. /bz: the Bonanza bar (spot, gold and XP per hour, level).
+## Notes-deDE: Bonanza (früher LevelTrail): Farm-Tracker mit Beutewert, Gold und EP pro Stunde, gemessenen Respawns und Hyperspawns je Spot, Farm-Spots für deine Stufe und deinen Dungeons nach Gold und EP pro Stunde. /bz: die Bonanza-Leiste.
 ## Author: Bencepo
 ## Version: @project-version@
-## X-Website: https://bencepo.github.io/leveltrail/
+## X-Website: https://bencepo.github.io/bonanza/
 ## X-License: All Rights Reserved
 ## X-Curse-Project-ID: 1798692
 ## X-Wago-ID: n6VYm8Nd

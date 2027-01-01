@@ -7,7 +7,6 @@ ignore:
   - .luacheckrc
   - media
   - .luarc.json
-  - web
   - tests
   - .busted
   - app

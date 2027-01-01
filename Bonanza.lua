@@ -1,12 +1,11 @@
 -- Bonanza (formerly LevelTrail)
 -- Copyright (c) 2026 Bencepo. All rights reserved. See LICENSE.
 --
--- Records a character's leveling into SavedVariables: a snapshot of the character
--- (gold, bags, gear, professions, quests, talents, reputation) plus a history of
--- level splits, XP sources, play sessions, deaths, gold, repairs and time/XP per zone.
--- A small tracker window (/trail hud) shows the pace: XP per hour and the time to the
--- next level and to the level cap.
--- /trail shows everything as JSON to copy into a companion app.
+-- Records a character's leveling into SavedVariables: level splits, XP sources, play sessions,
+-- deaths, gold, repairs, dungeon visits, time and XP per zone, and the gear worn. The Bonanza bar
+-- shows the pace: XP per hour and the time to the next level and to the level cap.
+-- The export for the website and its scans (bags, bank, recipes, quests, talents, reputation,
+-- spells, library books) went in Jan 2027; what older versions saved of them stays in the file for now.
 -- The game writes the file on /reload and on logout:
 --   WTF\Account\<ACCOUNT>\SavedVariables\Bonanza.lua
 -- Nothing here sends input to the game; it only reads.
@@ -33,7 +32,6 @@ if ADDON_VERSION == "" or ADDON_VERSION:find("^@") then ADDON_VERSION = "dev" en
 local TITLE = "Bonanza " .. ADDON_VERSION
 
 local abs, floor, max, min = math.abs, math.floor, math.max, math.min
-local format = string.format
 local tconcat, tremove, tsort = table.concat, table.remove, table.sort
 local ipairs, next, pairs, pcall, select, tonumber, tostring, type, wipe =
   ipairs, next, pairs, pcall, select, tonumber, tostring, type, wipe
@@ -76,11 +74,6 @@ local function xpReady()
   local level = UnitLevel("player") or 0
   if level == 0 then return false end
   return (UnitXPMax("player") or 0) > 0 or level >= maxLevel()
-end
-
--- Last character bag: 4 on Classic clients, 5 where a reagent bag exists. Bank bags follow it.
-local function lastBagID()
-  return NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
 end
 
 -- Some clients return an empty realm name (seen on WoW Forever in Nov 2026). The record then
@@ -211,17 +204,21 @@ local function joinNewer(a, b)
   return b
 end
 
--- Records of this character saved under an empty realm name go into the record of its realm.
+-- Records of this character saved before the game knew its realm (an empty name or "?") go into the
+-- record of its realm.
 local function mergeEmptyRealm()
   local key, name, realm = charKey()
   if realm == "" or realm == "?" then return end
-  local loose = BonanzaDB[name .. "-"]
-  if type(loose) ~= "table" or loose == BonanzaDB[key] then return end
-  local main = BonanzaDB[key]
-  local rec = type(main) == "table" and joinNewer(loose, main) or loose
-  rec.realm = realm
-  BonanzaDB[key] = rec
-  BonanzaDB[name .. "-"] = nil
+  for _, text in ipairs({ "", "?" }) do
+    local loose = BonanzaDB[name .. "-" .. text]
+    if type(loose) == "table" and loose ~= BonanzaDB[key] then
+      local main = BonanzaDB[key]
+      local rec = type(main) == "table" and joinNewer(loose, main) or loose
+      rec.realm = realm
+      BonanzaDB[key] = rec
+      BonanzaDB[name .. "-" .. text] = nil
+    end
+  end
 end
 
 local function store()
@@ -526,76 +523,6 @@ local function ghostCheck()
   end
 end
 
----------------------------------------------------------------- library books (WoW Forever)
--- Every library book is handed in with a quest of its own (same IDs for both factions),
--- so the count is simply the number of these quests the character has completed.
--- Quest IDs from Questie's Forever data (QuestieDB, foreverQuestFixes.lua).
-local BOOK_IDS = {}
-local libraryBooks
-do
-  local BOOK_QUESTS = {
-    { 78124, "Nar'thalas Almanac, Vol. 74" },
-    { 78127, "The Dalaran Digest, Vol. 23" },
-    { 78142, "Bewitchments and Glamours" },
-    { 78143, "Secrets of the Dreamers" },
-    { 78145, "Arcanic Systems Manual" },
-    { 78146, "Goaz Scrolls" },
-    { 78147, "Crimes Against Anatomy" },
-    { 78148, "Runes of the Sorcerer-Kings" },
-    { 78149, "Fury of the Land" },
-    { 79091, "Archmage Antonidas: The Unabridged Autobiography" },
-    { 79092, "Archmage Theocritus' Research Journal" },
-    { 79093, "Rumi of Gnomeregan: The Collected Works" },
-    { 79094, "The Lessons of Ta'zo" },
-    { 79095, "The Apothecary's Metaphysical Primer" },
-    { 79096, "Ataeric: On Arcane Curiosities" },
-    { 79097, "Baxtan: On Destructive Magics" },
-    { 79535, "Basilisks: Should Petrification be Feared?" },
-    { 79947, "Geomancy: The Stone-Cold Truth" },
-    { 79948, "Defensive Magics 101" },
-    { 79949, "A Web of Lies: Debunking Myths and Legends" },
-    { 79950, "Demons and You" },
-    { 79951, "Mummies: A Guide to the Unsavory Undead" },
-    { 79952, "RwlRwlRwlRwl!" },
-    { 79953, "A Ludite's Guide to Caring for Your Demonic Pet" },
-    { 81947, "Sanguine Sorcery" },
-    { 81949, "Legends of the Tidesages" },
-    { 81951, "The Liminal and the Arcane" },
-    { 81952, "Everyday Etiquette" },
-    { 81953, "Stonewrought Design" },
-    { 81954, "Venomous Journeys" },
-    { 81955, "A Mind of Metal" },
-    { 81956, "Conjurer's Codex" },
-    { 84395, "Undead Potatoes" },
-    { 84396, "Magma or Lava?" },
-    { 84397, "Northern Kalimdor - A Comprehensive Guide" },
-    { 84398, "A Study of the Light" },
-    { 84399, "Ka-Boom!" },
-    { 84400, "The Knight and the Lady" },
-    { 84401, "Scourge: Undead Menace or Misunderstood?" },
-    { 84402, "Necromancy 101" },
-  }
-  local BOOK_REWARDS = { friend = 78150, greater20 = 79536, greater25 = 82208 }
-  for _, b in ipairs(BOOK_QUESTS) do BOOK_IDS[b[1]] = b[2] end
-
-  local function questDone(id)
-    if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then return try(C_QuestLog.IsQuestFlaggedCompleted, id) and true or false end
-    if IsQuestFlaggedCompleted then return try(IsQuestFlaggedCompleted, id) and true or false end
-    return false
-  end
-
-  function libraryBooks()
-    local done, missing = {}, {}
-    for _, b in ipairs(BOOK_QUESTS) do
-      local list = questDone(b[1]) and done or missing
-      list[#list + 1] = { quest = b[1], title = b[2] }
-    end
-    local rewards = {}
-    for k, id in pairs(BOOK_REWARDS) do rewards[k] = questDone(id) end
-    return { count = #done, total = #BOOK_QUESTS, done = done, missing = missing, rewards = rewards }
-  end
-end
-
 ---------------------------------------------------------------- deaths, gold and repairs
 local function onDeath()
   local s = store()
@@ -717,397 +644,6 @@ do
   end
 end
 
----------------------------------------------------------------- containers
-local function numSlots(bag)
-  ---@diagnostic disable-next-line: deprecated
-  local fn = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
-  return try(fn, bag) or 0
-end
-
-local function slotItem(bag, slot)
-  if C_Container and C_Container.GetContainerItemInfo then
-    local info = try(C_Container.GetContainerItemInfo, bag, slot)
-    if type(info) == "table" then return info.itemID, info.stackCount or 1, info.hyperlink end
-  end
-  if C_Container and C_Container.GetContainerItemID then
-    local id = try(C_Container.GetContainerItemID, bag, slot)
-    if id then return id, 1, C_Container.GetContainerItemLink and try(C_Container.GetContainerItemLink, bag, slot) or nil end
-  end
-  return nil
-end
-
-local function freeSlots(bag)
-  ---@diagnostic disable-next-line: deprecated
-  local fn = C_Container and C_Container.GetContainerNumFreeSlots or GetContainerNumFreeSlots
-  return (try(fn, bag)) or 0
-end
-
--- Equippable gear worth listing (not bags, ammo or items that only look equippable).
-local gearEquipLoc
-do
-  local NOT_GEAR = { [""] = true, INVTYPE_BAG = true, INVTYPE_NON_EQUIP_IGNORE = true, INVTYPE_AMMO = true }
-  function gearEquipLoc(link)
-    local loc, id = itemEquipLoc(link)
-    if loc ~= nil and not NOT_GEAR[loc] then return loc, id end
-    return nil
-  end
-end
-
--- returns sizes per bag, item counts by id, and equippable gear found
-local function scanBags(first, last)
-  local sizes, items, gear, free = {}, {}, {}, 0
-  for bag = first, last do
-    local n = numSlots(bag)
-    sizes[bag] = n
-    free = free + freeSlots(bag)
-    for slot = 1, n do
-      local id, count, link = slotItem(bag, slot)
-      if id then
-        items[id] = (items[id] or 0) + (count or 1)
-        if link then
-          local loc, itemID = gearEquipLoc(link)
-          if loc then gear[#gear + 1] = itemRecord(link, count, loc, itemID) end
-        end
-      end
-    end
-  end
-  return sizes, items, gear, free
-end
-
----------------------------------------------------------------- professions
-local professions
-do
-  local function addProf(out, name, rank, maxRank)
-    if name and rank and maxRank and maxRank > 1 then out[name] = { rank = rank, max = maxRank } end
-  end
-
-  local function addProfIndex(out, idx)
-    if not idx then return end
-    local name, _, rank, maxRank = try(GetProfessionInfo, idx)
-    addProf(out, name, rank, maxRank)
-  end
-
-  function professions()
-    local out = {}
-    if GetProfessions and GetProfessionInfo then
-      local p1, p2, p3, p4, p5, p6 = try(GetProfessions)
-      addProfIndex(out, p1)
-      addProfIndex(out, p2)
-      addProfIndex(out, p3)
-      addProfIndex(out, p4)
-      addProfIndex(out, p5)
-      addProfIndex(out, p6)
-    end
-    if C_TradeSkillUI and C_TradeSkillUI.GetAllProfessionTradeSkillLines and C_TradeSkillUI.GetProfessionInfoBySkillLineID then
-      local lines = try(C_TradeSkillUI.GetAllProfessionTradeSkillLines)
-      if type(lines) == "table" then
-        for _, id in ipairs(lines) do
-          local info = try(C_TradeSkillUI.GetProfessionInfoBySkillLineID, id)
-          if type(info) == "table" and (info.skillLevel or 0) > 0 then
-            -- the base name ("Mining"), not the expansion skill line, so it merges with GetProfessionInfo
-            addProf(out, info.parentProfessionName or info.professionName, info.skillLevel, info.maxSkillLevel)
-          end
-        end
-      end
-    end
-    return out
-  end
-end
-
--- Recipes can only be read while a profession window is open.
-local function scanRecipes()
-  if not (C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeInfo) then return end
-  -- someone else's profession (a link, the guild list, an NPC crafter) is not the player's
-  if try(C_TradeSkillUI.IsTradeSkillLinked) or try(C_TradeSkillUI.IsTradeSkillGuild)
-    or try(C_TradeSkillUI.IsNPCCrafting) or try(IsTradeSkillLinked) then return end
-  local ids = try(C_TradeSkillUI.GetAllRecipeIDs)
-  if type(ids) ~= "table" or #ids == 0 then return end
-  -- the name can come back empty (window closed or still loading): then nothing is saved,
-  -- otherwise the last profession would be stored a second time under ""
-  local profName
-  if C_TradeSkillUI.GetBaseProfessionInfo then
-    local info = try(C_TradeSkillUI.GetBaseProfessionInfo)
-    if type(info) == "table" then profName = info.parentProfessionName or info.professionName end
-  end
-  if (not profName or profName == "") and GetTradeSkillLine then
-    profName = (try(GetTradeSkillLine))
-  end
-  if type(profName) ~= "string" or profName == "" or profName == "UNKNOWN" then return end
-  local known, unknown = {}, {}
-  for _, id in ipairs(ids) do
-    local info = try(C_TradeSkillUI.GetRecipeInfo, id)
-    if type(info) == "table" and info.name then
-      local rec = { id = id, name = info.name, difficulty = info.relativeDifficulty }
-      if info.learned then known[#known + 1] = rec else unknown[#unknown + 1] = rec end
-    end
-  end
-  local s = store()
-  s.recipes = s.recipes or {}
-  s.recipes[profName] = { date = date("%Y-%m-%d %H:%M"), known = known, unknown = unknown }
-  return true
-end
-
----------------------------------------------------------------- quests
-local function questLog()
-  local out = {}
-  if not (C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo) then return out end
-  local n = try(C_QuestLog.GetNumQuestLogEntries) or 0
-  for i = 1, n do
-    local info = try(C_QuestLog.GetInfo, i)
-    if type(info) == "table" and info.title and not info.isHeader then
-      local done = C_QuestLog.IsComplete and try(C_QuestLog.IsComplete, info.questID) or false
-      local objectives = {}
-      if C_QuestLog.GetQuestObjectives then
-        local objs = try(C_QuestLog.GetQuestObjectives, info.questID)
-        if type(objs) == "table" then
-          for _, o in ipairs(objs) do
-            objectives[#objectives + 1] = { text = o.text, done = o.finished and true or false, have = o.numFulfilled, need = o.numRequired }
-          end
-        end
-      end
-      out[#out + 1] = { id = info.questID, title = info.title, level = info.level,
-        complete = done and true or false, objectives = objectives }
-    end
-  end
-  return out
-end
-
-local function completedQuests()
-  if C_QuestLog and C_QuestLog.GetAllCompletedQuestIDs then
-    local ids = try(C_QuestLog.GetAllCompletedQuestIDs)
-    if type(ids) == "table" then return ids end
-  end
-  return {}
-end
-
----------------------------------------------------------------- talents
-local function spellName(id)
-  if not id then return nil end
-  if C_Spell and C_Spell.GetSpellName then
-    local n = try(C_Spell.GetSpellName, id)
-    if n then return n end
-  end
-  return (try(GetSpellInfo, id))
-end
-
-local function talents()
-  local out = { trees = {}, list = {} }
-  -- old style trees
-  if GetNumTalentTabs and GetNumTalents and GetTalentInfo then
-    local tabs = try(GetNumTalentTabs) or 0
-    for tab = 1, tabs do
-      local tree = { talents = {}, points = 0 }
-      if GetTalentTabInfo then
-        -- the tree name is the first text value (older clients start with it, newer ones with an id)
-        local a, b, c = try(GetTalentTabInfo, tab)
-        if type(a) == "string" and a ~= "" then tree.name = a
-        elseif type(b) == "string" and b ~= "" then tree.name = b
-        elseif type(c) == "string" and c ~= "" then tree.name = c end
-      end
-      local n = try(GetNumTalents, tab) or 0
-      for i = 1, n do
-        local name, _, tier, column, rank, maxRank = try(GetTalentInfo, tab, i)
-        if name and (rank or 0) > 0 then
-          tree.talents[#tree.talents + 1] = { name = name, tier = tier, column = column, rank = rank, max = maxRank }
-          tree.points = tree.points + rank
-        end
-      end
-      out.trees[#out.trees + 1] = tree
-    end
-  end
-  -- trait system
-  if C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_Traits and C_Traits.GetConfigInfo then
-    local cfg = try(C_ClassTalents.GetActiveConfigID)
-    out.configID = cfg
-    local info = cfg and try(C_Traits.GetConfigInfo, cfg)
-    if type(info) == "table" and type(info.treeIDs) == "table" then
-      for _, treeID in ipairs(info.treeIDs) do
-        local nodes = try(C_Traits.GetTreeNodes, treeID)
-        if type(nodes) == "table" then
-          for _, nodeID in ipairs(nodes) do
-            local node = try(C_Traits.GetNodeInfo, cfg, nodeID)
-            -- currentRank includes granted (free) nodes, ranksPurchased does not
-            local rank = 0
-            if type(node) == "table" then rank = node.currentRank or node.ranksPurchased or 0 end
-            if type(node) == "table" and rank > 0 then
-              local name
-              local entryID = node.activeEntry and node.activeEntry.entryID or (node.entryIDs and node.entryIDs[1])
-              local entry = entryID and try(C_Traits.GetEntryInfo, cfg, entryID)
-              local def = type(entry) == "table" and entry.definitionID and try(C_Traits.GetDefinitionInfo, entry.definitionID)
-              if type(def) == "table" then name = def.overrideName or spellName(def.spellID) end
-              out.list[#out.list + 1] = { name = name, rank = rank, max = node.maxRanks,
-                tree = treeID, node = nodeID, x = node.posX, y = node.posY }
-            end
-          end
-        end
-      end
-    end
-  end
-  if UnitCharacterPoints then out.unspent = (try(UnitCharacterPoints, "player")) end
-  return out
-end
-
-local function talentCount(talentsData)
-  if type(talentsData) ~= "table" then return 0 end
-  local n = #(talentsData.list or {})
-  if n == 0 then
-    for _, tree in ipairs(talentsData.trees or {}) do
-      n = n + (tree.points or 0)
-    end
-  end
-  return n
-end
-
----------------------------------------------------------------- reputation
--- One reputation API for both client styles: count, row(i) and expand/collapse.
--- row(i) returns: name, isHeader, isCollapsed, hasRep, standing, value, min, max.
-local repCache = {}
-local reputation
-do
-  local function repRowModern(i)
-    local data = try(C_Reputation.GetFactionDataByIndex, i)
-    if type(data) ~= "table" or not data.name then return nil end
-    return data.name, data.isHeader, data.isCollapsed, data.isHeaderWithRep,
-      data.reaction, data.currentStanding, data.currentReactionThreshold, data.nextReactionThreshold
-  end
-
-  local function repRowLegacy(i)
-    local name, _, standing, minRep, maxRep, value, _, _, isHeader, isCollapsed, hasRep = try(GetFactionInfo, i)
-    if not name then return nil end
-    return name, isHeader, isCollapsed, hasRep, standing, value, minRep, maxRep
-  end
-
-  local function repAPI()
-    if not repCache.resolved then
-      repCache.resolved = true
-      if C_Reputation and C_Reputation.GetNumFactions and C_Reputation.GetFactionDataByIndex then
-        repCache.num, repCache.row, repCache.expand, repCache.collapse =
-          C_Reputation.GetNumFactions, repRowModern, C_Reputation.ExpandFactionHeader, C_Reputation.CollapseFactionHeader
-      elseif GetNumFactions and GetFactionInfo then
-        repCache.num, repCache.row, repCache.expand, repCache.collapse =
-          GetNumFactions, repRowLegacy, ExpandFactionHeader, CollapseFactionHeader
-      end
-    end
-    return repCache.num, repCache.row, repCache.expand, repCache.collapse
-  end
-
-  -- The game lists only the rows the player has expanded: open every header for the
-  -- scan and close the ones that were closed again afterwards.
-  function reputation()
-    local out = {}
-    local numFn, row, expand, collapse = repAPI()
-    if not numFn then return out end
-    local repFrame = _G["ReputationFrame"]
-    local canToggle = expand and not (InCombatLockdown and InCombatLockdown())
-      and not (repFrame and repFrame:IsShown())
-    local reopened
-    if canToggle then
-      reopened = {}
-      local i, guard = 1, 0
-      while i <= (try(numFn) or 0) and guard < 500 do
-        guard = guard + 1
-        local name, isHeader, isCollapsed = row(i)
-        if name and isHeader and isCollapsed then
-          reopened[name] = true
-          repCache.scanning = true
-          try(expand, i)
-          repCache.scanning = false
-        end
-        i = i + 1
-      end
-    end
-    for i = 1, try(numFn) or 0 do
-      local name, isHeader, _, hasRep, standing, value, minRep, maxRep = row(i)
-      -- headers with a standing of their own (hasRep) are factions too
-      if name and (not isHeader or hasRep) then
-        out[#out + 1] = { name = name, standing = standing, value = value, min = minRep, max = maxRep }
-      end
-    end
-    if collapse and reopened and next(reopened) then
-      for i = try(numFn) or 0, 1, -1 do
-        local name, isHeader, isCollapsed = row(i)
-        if name and isHeader and reopened[name] and not isCollapsed then
-          repCache.scanning = true
-          try(collapse, i)
-          repCache.scanning = false
-        end
-      end
-    end
-    return out
-  end
-end
-
----------------------------------------------------------------- character sheet
-local sheet
-do
-  local STAT_NAMES = { "str", "agi", "sta", "int", "spi" }
-  function sheet()
-    local t = {}
-    for i, n in ipairs(STAT_NAMES) do
-      local base, total = try(UnitStat, "player", i)
-      t[n] = total or base
-    end
-    local b, p, n = try(UnitAttackPower, "player")
-    if b then t.ap = b + (p or 0) + (n or 0) end
-    local _, armor = try(UnitArmor, "player")
-    t.armor = armor
-    t.crit = try(GetCritChance)
-    t.dodge = try(GetDodgeChance)
-    t.health = try(UnitHealthMax, "player")
-    t.form = try(GetShapeshiftForm)
-    return t
-  end
-end
-
----------------------------------------------------------------- spells (known, for trainer reminders)
-local function spells()
-  local out = {}
-  if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines and C_SpellBook.GetSpellBookSkillLineInfo and C_SpellBook.GetSpellBookItemInfo then
-    local lines = try(C_SpellBook.GetNumSpellBookSkillLines) or 0
-    local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
-    -- only learned spells: no "future" (not yet learned) entries, no flyouts, no off-spec lines
-    local SPELL = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.Spell
-    for l = 1, lines do
-      local li = try(C_SpellBook.GetSpellBookSkillLineInfo, l)
-      if type(li) == "table" and not li.offSpecID then
-        for i = (li.itemIndexOffset or 0) + 1, (li.itemIndexOffset or 0) + (li.numSpellBookItems or 0) do
-          local si = try(C_SpellBook.GetSpellBookItemInfo, i, bank)
-          if type(si) == "table" and si.name and not si.isPassive and not si.isOffSpec
-            and (not SPELL or si.itemType == nil or si.itemType == SPELL) then
-            out[#out + 1] = { id = si.spellID, name = si.name, sub = si.subName, tab = li.name }
-          end
-        end
-      end
-    end
-  elseif GetNumSpellTabs and GetSpellTabInfo and GetSpellBookItemName then
-    local tabs = try(GetNumSpellTabs) or 0
-    for tab = 1, tabs do
-      local tabName, _, offset, num = try(GetSpellTabInfo, tab)
-      for i = (offset or 0) + 1, (offset or 0) + (num or 0) do
-        local name, sub, id = try(GetSpellBookItemName, i, "spell")
-        local kind = GetSpellBookItemInfo and try(GetSpellBookItemInfo, i, "spell")
-        if name and kind ~= "FUTURESPELL" then out[#out + 1] = { id = id, name = name, sub = sub, tab = tabName } end
-      end
-    end
-  end
-  return out
-end
-
----------------------------------------------------------------- VendorFloor (optional)
--- If Bencepo's VendorFloor is installed, its ledger (account-wide) is read through
--- VendorFloor_Ledger(). Without it nothing changes.
-local function vendorFloorLedger()
-  if type(VendorFloor_Ledger) ~= "function" then return nil end
-  local ok, l = pcall(VendorFloor_Ledger)
-  if ok and type(l) == "table" then return l end
-  return nil
-end
-
-local function flipProfit()
-  local l = vendorFloorLedger()
-  return l and tonumber(l.profit) or nil
-end
-
 ---------------------------------------------------------------- sessions (xp and gold per play session)
 -- The current session lives in the saved data so a /reload continues it. It ends after
 -- 15 minutes without the player being online (the minute clock keeps it alive).
@@ -1124,11 +660,6 @@ local function sessionSave(cur, closed)
     levelStart = cur.level, levelEnd = closed and (cur.lastLevel or cur.level) or UnitLevel("player"),
     xpGained = cur.xpGained or 0, copperDelta = copperNow - (cur.copper or copperNow),
     kills = cur.kills or 0, quests = cur.quests or 0, deaths = cur.deaths or 0, loot = cur.loot or 0 }
-  local flip = closed and cur.lastFlip or flipProfit()
-  if flip then
-    if not cur.flip then cur.flip = flip end
-    rec.flipProfit = flip - cur.flip
-  end
   local list = s.sessions
   if list[#list] and list[#list].date == rec.date then list[#list] = rec else list[#list + 1] = rec end
   -- older sessions are summed up per month instead of being dropped
@@ -1151,7 +682,7 @@ local function sessionGet()
   if not cur then
     local now = time()
     cur = { start = now, last = now, date = date("%Y-%m-%d %H:%M"), level = UnitLevel("player"),
-      copper = GetMoney() or 0, xpGained = 0, flip = flipProfit() }
+      copper = GetMoney() or 0, xpGained = 0 }
     s.session = cur
   end
   return cur
@@ -1164,7 +695,6 @@ sessionTouch = function()
   cur.last = time()
   cur.lastCopper = GetMoney() or cur.lastCopper
   cur.lastLevel = UnitLevel("player") or cur.lastLevel
-  cur.lastFlip = flipProfit() or cur.lastFlip
   return cur
 end
 
@@ -1204,54 +734,6 @@ local function trackXP()
     local cur = sessionTouch()
     if cur then cur.xpGained = (cur.xpGained or 0) + gained end
   end
-end
-
----------------------------------------------------------------- bank (only readable while the bank is open)
--- Bank bag IDs: the bank itself plus the bank bags after the character bags (5-10 on
--- Classic clients); the character bank tabs where the client has them.
-local function bankBagIDs()
-  local B = Enum and Enum.BagIndex
-  if B and B.CharacterBankTab_1 then
-    local ids = {}
-    for i = 1, 6 do
-      local id = B["CharacterBankTab_" .. i]
-      if id then ids[#ids + 1] = id end
-    end
-    return ids
-  end
-  local ids = { BANK_CONTAINER or -1 }
-  local first = lastBagID() + 1
-  for bag = first, first + (NUM_BANKBAGSLOTS or 6) - 1 do ids[#ids + 1] = bag end
-  return ids
-end
-
-local bankOpen = false
-local function scanBank()
-  -- bank contents can only be read while it is open (the scan may run a second late)
-  if not bankOpen then return end
-  local items, gear, sizes, total = {}, {}, {}, 0
-  for _, bag in ipairs(bankBagIDs()) do
-    local n = numSlots(bag)
-    if n > 0 then
-      sizes[#sizes + 1] = { bag = bag, slots = n }
-      total = total + n
-      for slot = 1, n do
-        local id, count, link = slotItem(bag, slot)
-        if id then
-          items[id] = (items[id] or 0) + (count or 1)
-          if link then
-            local loc, itemID = gearEquipLoc(link)
-            if loc then gear[#gear + 1] = itemRecord(link, count, loc, itemID) end
-          end
-        end
-      end
-    end
-  end
-  if total == 0 then return end
-  local s = store()
-  local found = 0
-  for _ in pairs(items) do found = found + 1 end
-  s.bank = { date = date("%Y-%m-%d %H:%M"), sizes = sizes, items = items, gear = gear, kinds = found }
 end
 
 ---------------------------------------------------------------- pace (XP per hour, time to the next level and the cap)
@@ -1350,7 +832,7 @@ end
 ---------------------------------------------------------------- snapshot
 -- Rarely-changing subsystems are only re-scanned when their events mark them dirty
 -- (all start dirty so the initial snapshot captures everything).
-local dirty = { quests = true, rep = true, spells = true, prof = true, talents = true, equip = true, bags = true }
+local dirty = { equip = true }
 
 -- Returns the character data, or nil and "not ready" while the game has not loaded the
 -- character's values yet (a moment after login).
@@ -1371,44 +853,9 @@ local function snapshot(fromLogout)
   s.copper = GetMoney and GetMoney() or 0
   s.zone = GetRealZoneText and GetRealZoneText() or ""
   s.subzone = GetSubZoneText and GetSubZoneText() or ""
-  s.hearth = try(GetBindLocation)
-  if dirty.bags or not s.bags then
-    local lastBag = lastBagID()
-    local sizes, items, gear, free = scanBags(0, lastBag)
-    s.bags = { backpack = sizes[0], sizes[1], sizes[2], sizes[3], sizes[4] }
-    s.reagentBag = lastBag >= 5 and sizes[5] or nil
-    s.freeSlots = free
-    s.items = items
-    s.bagGear = gear
-    dirty.bags = anyPartial(gear)
-  end
   if dirty.equip or not s.equipped then
     s.equipped = equipped()
     dirty.equip = anyPartial(s.equipped)
-  end
-  if dirty.prof or not s.professions then
-    s.professions = professions()
-    dirty.prof = false
-  end
-  s.questLog = questLog()
-  if dirty.quests or not s.completedQuests or not s.libraryBooks then
-    s.completedQuests = completedQuests()
-    s.libraryBooks = libraryBooks()
-    dirty.quests = false
-  end
-  if dirty.talents or not s.talents then
-    s.talents = talents()
-    dirty.talents = false
-  end
-  if dirty.rep or not s.reputation then
-    s.reputation = reputation()
-    dirty.rep = false
-  end
-  s.vendorFloor = nil -- read from VendorFloor at export time instead of copying its ledger here
-  s.sheet = sheet()
-  if dirty.spells or not s.spells then
-    s.spells = spells()
-    dirty.spells = false
   end
   trackXP()
   if not fromLogout then
@@ -1422,7 +869,7 @@ end
 
 -- A snapshot scans dirty subsystems. Frequent events (looting, selling, money, XP) only
 -- mark it as stale; it is then rebuilt at most once a minute by the clock ticker (deferred
--- until combat ends if in combat), and always at logout and when the export opens.
+-- until combat ends if in combat), and always at logout.
 -- Level-ups and zone changes rebuild it two seconds later (one run for a burst of events).
 local snapDirty, snapPending = false, false
 local function scheduleSnapshot()
@@ -1482,10 +929,7 @@ end
 ---------------------------------------------------------------- events
 eventFrame = CreateFrame("Frame")
 local EVENTS = { "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "PLAYER_MONEY",
-  "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "UPDATE_FACTION",
-  "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "CHARACTER_POINTS_CHANGED",
-  "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
-  "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "NEW_RECIPE_LEARNED", "PLAYER_DEAD",
+  "PLAYER_EQUIPMENT_CHANGED", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "QUEST_TURNED_IN", "PLAYER_DEAD",
   "CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_SYSTEM", "MERCHANT_SHOW", "MERCHANT_CLOSED",
   "CHAT_MSG_LOOT", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "PLAYER_ALIVE", "PLAYER_UNGHOST",
   "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_CAMPING", "PLAYER_QUITING" }
@@ -1511,33 +955,6 @@ local function soon(fn)
     end)
   else
     pcall(fn)
-  end
-end
-
--- Crafting fires TRADE_SKILL_LIST_UPDATE after every craft, and reading every recipe each time cost
--- 6-21 ms a second after each craft (SpikeSpotter, Dec 25). The list only changes when the window
--- opens, the profession or the number of recipes changes, or a recipe is learned: the same list
--- (profession and count) is read again only after 10 minutes.
-local recipesSoon
-do
-  local RESCAN_AFTER = 600
-  local force, lastSig, lastAt = false, nil, nil
-  local function sig()
-    local T = C_TradeSkillUI
-    local ids = T and T.GetAllRecipeIDs and try(T.GetAllRecipeIDs)
-    if type(ids) ~= "table" then return nil end
-    local info = T.GetBaseProfessionInfo and try(T.GetBaseProfessionInfo)
-    local prof = type(info) == "table" and (info.parentProfessionName or info.professionName) or ""
-    return tostring(prof) .. "#" .. #ids
-  end
-  local function run()
-    local s, t = sig(), GetTime()
-    if not force and s and s == lastSig and lastAt and t - lastAt < RESCAN_AFTER then return end
-    if scanRecipes() then force, lastSig, lastAt = false, s, t end
-  end
-  recipesSoon = function(forced)
-    if forced then force = true end
-    soon(run)
   end
 end
 
@@ -1687,7 +1104,6 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" then
     pcall(moveFromLevelTrail)
     inCombat = (InCombatLockdown and InCombatLockdown()) or false
-    dirty.rep = true
     pcall(mergeEmptyRealm)
     pcall(migrate)
     pcall(recap.login)
@@ -1712,27 +1128,14 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     if hudSettings and hudSettings().hideInCombat and hudRefreshShown then pcall(hudRefreshShown) end
     if snapDirty then flushSnapshot() end
   elseif event == "PLAYER_LEVEL_UP" then
-    dirty.spells = true
-    dirty.talents = true
     pcall(onLevelUp, ...)
     pcall(trackXP)
     if hudUpdate then pcall(hudUpdate) end
     snapshotSoon()
   elseif event == "QUEST_TURNED_IN" then
-    local questID, xpReward = ...
+    local _, xpReward = ...
     pcall(addXP, UnitLevel("player"), "quest", xpReward)
     pcall(onQuestTurnedInCount)
-    dirty.quests = true
-    if BOOK_IDS[questID] then
-      -- the completed flag can lag behind the event a moment
-      local function report()
-        local ok, lb = pcall(libraryBooks)
-        if ok and lb then
-          print((L["|cff7fbf3fBonanza:|r library book %d of %d handed in (%s)."]):format(lb.count, lb.total, BOOK_IDS[questID]))
-        end
-      end
-      if C_Timer and C_Timer.After then C_Timer.After(1, report) else report() end
-    end
     scheduleSnapshot()
   elseif event == "CHAT_MSG_COMBAT_XP_GAIN" then
     local n = numberIn(..., KILL_PATTERN)
@@ -1781,247 +1184,13 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     pcall(trackXP)
     if hudUpdate then pcall(hudUpdate) end
     scheduleSnapshot()
-  elseif event == "BANKFRAME_OPENED" then
-    bankOpen = true
-    pcall(eventFrame.RegisterEvent, eventFrame, "PLAYERBANKSLOTS_CHANGED")
-    pcall(scanBank)
-  elseif event == "BANKFRAME_CLOSED" then
-    bankOpen = false
-    pcall(eventFrame.UnregisterEvent, eventFrame, "PLAYERBANKSLOTS_CHANGED")
-  elseif event == "PLAYERBANKSLOTS_CHANGED" then
-    if bankOpen then soon(scanBank) end
-  elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" or event == "NEW_RECIPE_LEARNED" then
-    recipesSoon(event ~= "TRADE_SKILL_LIST_UPDATE")
-  elseif event == "BAG_UPDATE_DELAYED" then
-    dirty.bags = true
-    scheduleSnapshot()
   elseif event == "PLAYER_EQUIPMENT_CHANGED" then
     dirty.equip = true
-    scheduleSnapshot()
-  elseif event == "SKILL_LINES_CHANGED" then
-    dirty.prof = true
-    scheduleSnapshot()
-  elseif event == "SPELLS_CHANGED" then
-    dirty.spells = true
-    scheduleSnapshot()
-  elseif event == "UPDATE_FACTION" then
-    if not repCache.scanning then
-      dirty.rep = true
-      scheduleSnapshot()
-    end
-  elseif event == "CHARACTER_POINTS_CHANGED" or event == "PLAYER_TALENT_UPDATE" or event == "TRAIT_CONFIG_UPDATED" then
-    dirty.talents = true
     scheduleSnapshot()
   else
     scheduleSnapshot()
   end
 end)
-
----------------------------------------------------------------- text export (copy and paste into the app)
-local enc, buildExport
-do
-  local ARR_MT = { __arr = true }
-  local function A(t) return setmetatable(t or {}, ARR_MT) end
-
-  local function escChar(c)
-    if c == '"' then return '\\"'
-    elseif c == "\\" then return "\\\\"
-    elseif c == "\n" then return "\\n"
-    else return format("\\u%04x", c:byte()) end
-  end
-
-  enc = function(v, out)
-    local t = type(v)
-    if t == "nil" then out[#out + 1] = "null"
-    elseif t == "boolean" then out[#out + 1] = v and "true" or "false"
-    elseif t == "number" then
-      if v ~= v or v == math.huge or v == -math.huge then out[#out + 1] = "null"
-      elseif v == floor(v) then out[#out + 1] = v == 0 and "0" or format("%.0f", v)
-      else out[#out + 1] = (format("%.2f", v):gsub("0+$", ""):gsub("%.$", "")) end
-    elseif t == "string" then
-      out[#out + 1] = '"' .. v:gsub('[%c"\\]', escChar) .. '"'
-    elseif t == "table" then
-      local n = #v
-      local mt = getmetatable(v)
-      local isArr = n > 0 or (mt and mt.__arr) or false
-      if isArr then for k in pairs(v) do if type(k) ~= "number" then isArr = false break end end end
-      if isArr then
-        out[#out + 1] = "["
-        for i = 1, n do if i > 1 then out[#out + 1] = "," end enc(v[i], out) end
-        out[#out + 1] = "]"
-      else
-        out[#out + 1] = "{"
-        local first = true
-        for k, val in pairs(v) do
-          if not first then out[#out + 1] = "," end
-          first = false
-          enc(tostring(k), out) out[#out + 1] = ":" enc(val, out)
-        end
-        out[#out + 1] = "}"
-      end
-    else
-      out[#out + 1] = "null"
-    end
-  end
-
-  local STAT = { ITEM_MOD_STRENGTH_SHORT = "str", ITEM_MOD_AGILITY_SHORT = "agi", ITEM_MOD_STAMINA_SHORT = "sta",
-    ITEM_MOD_INTELLECT_SHORT = "int", ITEM_MOD_SPIRIT_SHORT = "spi", ITEM_MOD_ATTACK_POWER_SHORT = "ap",
-    RESISTANCE0_NAME = "armor", ITEM_MOD_DAMAGE_PER_SECOND_SHORT = "dps" }
-  local NOTE = { ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "Defense", ITEM_MOD_FIRE_RESISTANCE_SHORT = "Fire Resistance",
-    ITEM_MOD_NATURE_RESISTANCE_SHORT = "Nature Resistance", ITEM_MOD_FROST_RESISTANCE_SHORT = "Frost Resistance",
-    ITEM_MOD_SHADOW_RESISTANCE_SHORT = "Shadow Resistance", ITEM_MOD_ARCANE_RESISTANCE_SHORT = "Arcane Resistance",
-    ITEM_MOD_MANA_REGENERATION_SHORT = "mana regeneration", ITEM_MOD_SPELL_POWER_SHORT = "spell power",
-    ITEM_MOD_HERBALISM_SHORT = "Herbalism", ITEM_MOD_CRIT_RATING_SHORT = "Crit", ITEM_MOD_HIT_RATING_SHORT = "Hit",
-    ITEM_MOD_DODGE_RATING_SHORT = "Dodge", ITEM_MOD_HEALTH_REGENERATION_SHORT = "health regeneration" }
-
-  local function gearOut(it)
-    local o = { name = it.name, ilvl = it.ilvl, wid = it.id, loc = it.equipLoc }
-    local q = tostring(it.link or ""):match("|cnIQ(%d)")
-    if q then o.q = tonumber(q) end
-    local notes = {}
-    for k, v in pairs(it.stats or {}) do
-      if STAT[k] then
-        o[STAT[k]] = v
-      elseif NOTE[k] then
-        notes[#notes + 1] = "+" .. tostring(v) .. " " .. NOTE[k]
-      elseif not k:match("^RESISTANCE") then
-        notes[#notes + 1] = "+" .. tostring(v) .. " " .. k:gsub("ITEM_MOD_", ""):gsub("_SHORT", ""):gsub("_", " "):lower()
-      end
-    end
-    tsort(notes)
-    if #notes > 0 then o.note = tconcat(notes, ", ") end
-    return o
-  end
-
-  local FORM = { [0] = "Caster", [1] = "Bear", [2] = "Aquatic", [3] = "Cat", [4] = "Travel" }
-  local function sortZonesByTime(a, b) return (a.time or 0) > (b.time or 0) end
-
-  -- VendorFloor ledger for the export: totals and an array of days, oldest first.
-  local function vfOut(l)
-    if type(l) ~= "table" then return nil end
-    local days, keys = A(), {}
-    for k in pairs(l.days or {}) do keys[#keys + 1] = k end
-    tsort(keys)
-    for _, k in ipairs(keys) do
-      local d = l.days[k]
-      days[#days + 1] = { d = k, spent = d.spent, sold = d.sold, profit = floor((d.sold or 0) - (d.soldCost or 0)) }
-    end
-    return { buys = l.buys, spent = l.spent, sold = l.sold, profit = l.profit,
-      unsoldUnits = l.unsoldUnits, unsoldValue = l.unsoldValue, days = days }
-  end
-
-  -- Same document shapes the app database uses, so the app can import the text directly.
-  buildExport = function(s)
-    local sheets = {}
-    if s.sheet and s.sheet.form ~= nil then
-      local sh = { date = s.date }
-      for k, v in pairs(s.sheet) do if k ~= "form" then sh[k] = v end end
-      sheets[FORM[s.sheet.form] or ("Form " .. tostring(s.sheet.form))] = sh
-    end
-    local items = {}
-    for id, c in pairs(s.items or {}) do items["i" .. id] = c end
-    local bagGear = A()
-    for _, g in ipairs(s.bagGear or {}) do bagGear[#bagGear + 1] = gearOut(g) end
-    local equippedOut = {}
-    for slot, it in pairs(s.equipped or {}) do
-      if slot ~= "shirt" and slot ~= "tabard" then equippedOut[slot] = gearOut(it) end
-    end
-    local sessions = A()
-    for _, x in ipairs(s.sessions or {}) do sessions[#sessions + 1] = x end
-    local talentList = A()
-    for _, t in ipairs((s.talents or {}).list or {}) do talentList[#talentList + 1] = { name = t.name, rank = t.rank, max = t.max } end
-    local rep = A()
-    for _, r in ipairs(s.reputation or {}) do rep[#rep + 1] = r end
-    local splits = A()
-    for _, x in ipairs(s.splits or {}) do splits[#splits + 1] = x end
-    local deaths = A()
-    local allDeaths = s.deaths or {}
-    for i = max(1, #allDeaths - 19), #allDeaths do deaths[#deaths + 1] = allDeaths[i] end
-    local goldDays = A()
-    local days = {}
-    for d in pairs(s.goldDays or {}) do days[#days + 1] = d end
-    tsort(days)
-    for _, d in ipairs(days) do goldDays[#goldDays + 1] = { d = d, c = s.goldDays[d] } end
-    local months = A()
-    local mkeys = {}
-    for m in pairs(s.sessionMonths or {}) do mkeys[#mkeys + 1] = m end
-    tsort(mkeys)
-    for _, m in ipairs(mkeys) do
-      local v = s.sessionMonths[m]
-      months[#months + 1] = { month = m, sessions = v.sessions, minutes = v.minutes, xp = v.xp, copper = v.copper }
-    end
-    local zones = A()
-    for name, z in pairs(s.zones or {}) do
-      zones[#zones + 1] = { zone = name, time = z.time, xp = z.xp, deaths = z.deaths, first = z.first, last = z.last }
-    end
-    tsort(zones, sortZonesByTime)
-    local zoneLevels = A()
-    for name, levels in pairs(s.zoneLevels or {}) do
-      for lvl, r in pairs(levels) do
-        if (r.t or 0) >= 60 or (r.x or 0) > 0 then
-          zoneLevels[#zoneLevels + 1] = { zone = name, level = tonumber(lvl), time = r.t, xp = r.x }
-        end
-      end
-    end
-    local dungeons = A()
-    for _, d in ipairs(s.dungeons or {}) do dungeons[#dungeons + 1] = d end
-    local trees = A()
-    for _, t in ipairs((s.talents or {}).trees or {}) do trees[#trees + 1] = { name = t.name, points = t.points or 0 } end
-    local logDone = 0
-    for _, q in ipairs(s.questLog or {}) do if q.complete then logDone = logDone + 1 end end
-    local questStats = { completed = #(s.completedQuests or {}), log = #(s.questLog or {}), logComplete = logDone,
-      byLevel = s.questsByLevel }
-    local char = { name = s.name, realm = s.realm, class = s.class, race = s.race, date = s.date, ts = s.ts,
-      addonVersion = s.version, level = s.level, xp = s.xp, xpMax = s.xpMax,
-      online = s.online, splits = splits, levelSince = s.levelSince, xpSources = s.xpSources,
-      deaths = deaths, deathCount = s.deathCount or #allDeaths, goldDays = goldDays, repairs = s.repairs,
-      sessionMonths = months, libraryBooks = s.libraryBooks, zones = zones, pace = pace(s), vendorFloor = vfOut(vendorFloorLedger()),
-      deathsByLevel = s.deathsByLevel, firstLevel = s.firstLevel,
-      zoneLevels = zoneLevels, dungeons = dungeons, dungeonRun = s.dungeonRun and { name = s.dungeonRun.name, date = s.dungeonRun.date } or nil,
-      travel = s.travel, questStats = questStats, talentTrees = trees,
-      rested = s.rested, copper = s.copper, zone = s.zone, subzone = s.subzone, hearth = s.hearth,
-      bags = A({ s.bags[1] or 0, s.bags[2] or 0, s.bags[3] or 0, s.bags[4] or 0 }), backpack = s.bags.backpack,
-      reagentBag = s.reagentBag, freeSlots = s.freeSlots, professions = s.professions, reputation = rep, sheets = sheets,
-      sessions = sessions, items = items, bagGear = bagGear, talents = talentList, unspent = s.talents and s.talents.unspent,
-      bank = s.bank and { date = s.bank.date, kinds = s.bank.kinds } or nil }
-    local log = A()
-    for _, q in ipairs(s.questLog or {}) do
-      local objs = A()
-      for _, o in ipairs(q.objectives or {}) do objs[#objs + 1] = { text = o.text, done = o.done } end
-      log[#log + 1] = { id = q.id, title = q.title, level = q.level, complete = q.complete, objectives = objs }
-    end
-    local known, open = {}, {}
-    for prof, r in pairs(s.recipes or {}) do
-      known[prof] = A()
-      for _, x in ipairs(r.known or {}) do known[prof][#known[prof] + 1] = x.name end
-      open[prof] = A()
-      -- still gives skill: optimal (0), medium (1) or easy (2); trivial is 3
-      for _, x in ipairs(r.unknown or {}) do
-        if x.difficulty and x.difficulty < 3 then open[prof][#open[prof] + 1] = x.name end
-      end
-    end
-    local best, order = {}, {}
-    for _, sp in ipairs(s.spells or {}) do
-      -- "Rank 3", "Rang 3", "Rango 3": the number is the rank in every language
-      local r = tonumber((sp.sub or ""):match("(%d+)")) or 0
-      if not best[sp.name] then
-        best[sp.name] = { name = sp.name, rank = r, tab = sp.tab }
-        order[#order + 1] = sp.name
-      elseif r > best[sp.name].rank then
-        best[sp.name].rank = r
-      end
-    end
-    local completed = A()
-    for i, id in ipairs(s.completedQuests or {}) do completed[i] = id end
-    local spellList = A()
-    for _, n in ipairs(order) do spellList[#spellList + 1] = best[n] end
-    return { levelTrail = 4, char = char,
-      quests = { date = s.date, log = log, completed = completed },
-      recipes = { date = s.date, known = known, inRange = open },
-      spells = { date = s.date, spells = spellList },
-      equipped = equippedOut }
-  end
-end
 
 ---------------------------------------------------------------- report a bug
 -- Addons cannot open a browser: the shared BencepoUI popup holds the issue link, selected for Ctrl+C.
@@ -2034,62 +1203,7 @@ local function showBugReport()
   end
 end
 
-local exportFrame
-local function showExport(text, summary)
-  if not exportFrame then
-    local UI = LibStub and LibStub("BencepoUI-1.0", true)
-    if not (UI and UI.Art) then
-      print(L["|cffff5555Bonanza:|r the export window did not load."])
-      return
-    end
-    local db = BonanzaSettings
-    local T = UI:Theme({ 0.498, 0.749, 0.247, 1 }, db and db.style, UI:Look(db))
-    local win = UI:CreateWindow({ name = "BonanzaFrame", title = TITLE, addon = "Bonanza", compact = true,
-      width = 560, height = 380, theme = T, accent = T.accent })
-    exportFrame = win
-    local top = win.contentTop
-    local bug = win:Button(L["Report a bug"], 110, showBugReport, L["Shows the link to the bug reports to copy."])
-    bug:SetPoint("TOPRIGHT", -14, top)
-    win.info = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    win.info:SetPoint("TOPLEFT", 14, top - 2)
-    win.info:SetPoint("RIGHT", bug, "LEFT", -10, 0)
-    win.info:SetJustifyH("LEFT")
-    win.info:SetTextColor(T.muted[1], T.muted[2], T.muted[3])
-    -- the text in a dark well, like the menus' input fields
-    local well = CreateFrame("Frame", nil, win, "BackdropTemplate")
-    well:SetPoint("TOPLEFT", 12, top - 40)
-    well:SetPoint("BOTTOMRIGHT", -12, 12)
-    well:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    LibStub("BencepoUI-1.0"):Paint(well, T.well, 1)
-    well:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
-    local scroll = CreateFrame("ScrollFrame", "BonanzaScroll", well, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 8, -6)
-    scroll:SetPoint("BOTTOMRIGHT", -26, 6)
-    local edit = CreateFrame("EditBox", nil, scroll)
-    edit:SetMultiLine(true)
-    edit:SetAutoFocus(false)
-    edit:SetFontObject(ChatFontNormal)
-    edit:SetTextColor(T.text[1], T.text[2], T.text[3])
-    edit:SetWidth(490)
-    edit:SetMaxLetters(0)
-    edit:SetScript("OnEscapePressed", function() win:Hide() end)
-    -- keep the text unchanged and selected so Ctrl+C always copies everything
-    edit:SetScript("OnTextChanged", function(self, user)
-      if user and win.text then self:SetText(win.text) self:HighlightText() end
-    end)
-    edit:SetScript("OnMouseUp", function(self) self:HighlightText() end)
-    scroll:SetScrollChild(edit)
-    win.edit = edit
-  end
-  exportFrame.text = text
-  exportFrame.info:SetText((summary or "") .. "\n" .. L["Press Ctrl+C, then paste it at bencepo.github.io/leveltrail. Esc closes."])
-  exportFrame.edit:SetText(text)
-  exportFrame:Show()
-  exportFrame.edit:SetFocus()
-  exportFrame.edit:HighlightText()
-end
-
----------------------------------------------------------------- tracker window (/trail hud)
+---------------------------------------------------------------- the Bonanza bar
 -- A small movable window with the running level, XP per hour and the time to the next
 -- level and the cap. Whether it is shown and where it sits are kept per character; its
 -- look (lines, size, background, lock, hide in combat) is kept for the account.
@@ -2956,7 +2070,7 @@ local function hudResetPosition()
   end
 end
 
----------------------------------------------------------------- options window (/trail options)
+---------------------------------------------------------------- options window (/bz menu)
 -- Its own window, dragged anywhere and left open while playing, so every change shows at once.
 local minimapShown, setMinimapShown -- defined with the minimap button below
 local optionsWin
@@ -2974,7 +2088,7 @@ local function showOptions()
   local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style, UI:Look(db))
   local win = UI:CreateWindow({ name = "BonanzaOptions", solid = true, title = "Bonanza", addon = "Bonanza",
     width = 540, height = 300, theme = THEME, accent = ACCENT, db = db, posKey = "optPos",
-    bugUrl = BUG_URL, tabs = true, site = "https://bencepo.github.io/leveltrail/" })
+    bugUrl = BUG_URL, tabs = true, site = "https://bencepo.github.io/bonanza/" })
   local X1, X2 = 16, 290
   -- tabs (BencepoUI 33), in this order; the sections below pick theirs with win:Tab(key)
   -- menu audit (Dec 25): the General tab went (Minimap button on Look, Session recap on Bar);
@@ -2990,16 +2104,16 @@ local function showOptions()
   -- always visible: the windows Bonanza opens
   local top = barPages.bar:Banner(84)
   top:Tiles(0, 0, 516, 4, {
-    { "export", L["Export"], function() SlashCmdList["BONANZA"]("") end,
-      L["Opens the export for the web viewer at bencepo.github.io/leveltrail."] },
     { "map", L["Spots"], function() ns.FarmUI.ToggleSpots() end,
       L["Farm spots for your level: respawn, gold and XP per hour. Also /bz spots."] },
+    { "skull", L["Dungeons"], function() ns.FarmUI.ToggleDungeons() end,
+      L["Your dungeons by time, gold and XP per hour. Also /bz dungeons."] },
     { "bag", L["Loot"], function() ns.FarmUI.ToggleLoot() end,
       L["The loot and the mobs of this farming session. Also /bz loot."] },
     { "hourglass", L["Rested"], function() ns.Rested.Toggle() end,
       L["Rested XP of all your characters and when each is full. Also /bz rested."] },
   }, 54)
-  top:Text(2, -64, L["Open this window with /trail menu or /bz menu."], 500)
+  top:Text(2, -64, L["Open this window with /bz menu."], 500)
 
   -- collapsible sections, all closed at first
   local function pct(v) return v .. "%" end
@@ -3297,7 +2411,7 @@ onLoginUI = function()
     local UI = LibStub("BencepoUI-1.0")
     local db = BonanzaSettings
     if not (UI.Register and type(db) == "table") then return end
-    UI:Register("Bonanza", { sv = db, bugUrl = BUG_URL, site = "https://bencepo.github.io/leveltrail/",
+    UI:Register("Bonanza", { sv = db, bugUrl = BUG_URL, site = "https://bencepo.github.io/bonanza/",
       whatsNew = ns.WhatsNew,
       theme = function() return optionsWin and optionsWin.T or UI:ApplyStyle({ accent = { 0.498, 0.749, 0.247, 1 } }, db.style, UI:Look(db)) end,
       share = { version = 1, db = function() return db end, keys = function()
@@ -3328,37 +2442,6 @@ function Bonanza_OnCompartmentClick(_, input)
 end
 
 ---------------------------------------------------------------- slash command
-local function count(t)
-  local n = 0
-  if type(t) == "table" then for _ in pairs(t) do n = n + 1 end end
-  return n
-end
-
--- Other records of this character name (the realm text changed, e.g. "?" before the game knew it).
-local function sortByRecordTs(a, b) return (a.rec.ts or 0) < (b.rec.ts or 0) end
-
-local function otherRecords()
-  local key, name = charKey()
-  local list = {}
-  for k, rec in pairs(BonanzaDB or {}) do
-    if k ~= key and type(rec) == "table" and rec.name == name then list[#list + 1] = { key = k, rec = rec } end
-  end
-  tsort(list, sortByRecordTs)
-  return list
-end
-
--- Builds the export of a record and shows it; false when the window could not open.
-local function exportRecord(rec, summary)
-  local okE, data = pcall(buildExport, rec)
-  if not okE then print(L["|cffff5555Bonanza: export failed:|r "] .. tostring(data)) return true end
-  local out = {}
-  local okJ, err = pcall(enc, data, out)
-  if not okJ then print(L["|cffff5555Bonanza: encoding failed:|r "] .. tostring(err)) return true end
-  local okS, err2 = pcall(showExport, tconcat(out), summary)
-  if not okS then print(L["|cffff5555Bonanza: window failed:|r "] .. tostring(err2)) end
-  return okS
-end
-
 SLASH_BONANZA1 = "/trail"
 SLASH_BONANZA2 = "/lt"
 SlashCmdList["BONANZA"] = function(msg)
@@ -3368,14 +2451,10 @@ SlashCmdList["BONANZA"] = function(msg)
     local okH, errH = pcall(hudToggle)
     if not okH then print(L["|cffff5555Bonanza: bar failed:|r "] .. tostring(errH)) end
     return
-  elseif msg == "options" or msg == "config" or msg == "menu" or msg == "settings" then
-    local okO, errO = pcall(showOptions)
-    if not okO then print(L["|cffff5555Bonanza: options failed:|r "] .. tostring(errO)) end
-    return
   elseif msg == "minimap" then
     local show = not minimapShown()
     if not setMinimapShown(show) then
-      print(L["|cffff5555Bonanza:|r there is no minimap button (LibDBIcon did not load). Use /trail or the addon menu."])
+      print(L["|cffff5555Bonanza:|r there is no minimap button (LibDBIcon did not load). Use /bz menu or the addon menu."])
       return
     end
     print("|cff7fbf3f" .. TITLE .. "|r " .. (show and L["minimap button shown"] or L["minimap button hidden"]))
@@ -3397,51 +2476,13 @@ SlashCmdList["BONANZA"] = function(msg)
       thousands(cur.xpGained), cur.kills or 0, cur.quests or 0, cur.deaths or 0,
       coins(cur.loot)))
     return
-  elseif msg:match("^old") then
-    local list = otherRecords()
-    if #list == 0 then print(L["|cff7fbf3fBonanza:|r no other record of this character."]) return end
-    local i = tonumber(msg:match("^old%s*(%d+)")) or 1
-    local o = list[i]
-    if not o then print((L["|cff7fbf3fBonanza:|r there are %d older records: /trail old 1 to /trail old %d."]):format(#list, #list)) return end
-    exportRecord(o.rec, (L["Older record %d/%d (%s), level %s, %s. Paste it into the web viewer: it is added to this character's history."]):format(
-      i, #list, tostring(o.key), tostring(o.rec.level), tostring(o.rec.date)))
-    return
   elseif msg == "help" then
-    print("|cff7fbf3f" .. TITLE .. L["|r /trail: export window, /trail chat: summary in chat, /trail session: this session so far, /trail hud: the Bonanza bar on/off, /trail options: settings, /trail minimap: minimap button on/off, /trail bug: report a bug, /trail old: export an older record of this character. Farming: /bz help"])
+    SlashCmdList["BONANZAFARM"]("help")
     return
   end
-  -- export and chat summary: refresh the parts that only load with their window open, then everything
-  pcall(scanRecipes)
-  dirty.rep = true
-  local ok, s, why = pcall(snapshot)
-  if ok and not s and why == "not ready" then
-    print(L["|cff7fbf3fBonanza:|r the game has not loaded your character yet. Try again in a moment."])
-    return
-  end
-  if not ok or not s then print(L["|cffff5555Bonanza: snapshot failed:|r "] .. tostring(s)) return end
-  local g = floor(s.copper / 10000)
-  local sv = floor((s.copper % 10000) / 100)
-  local tal = talentCount(s.talents)
-  local lb = s.libraryBooks
-  local summary = (L["Level %s, %dg %ds, %s"]):format(tostring(s.level), g, sv, tostring(s.zone)) ..
-    (lb and (L[", library books %d/%d"]):format(lb.count, lb.total) or "") .. " | " ..
-    (L["%d items, %d talents, %d quests, %d professions with recipes"]):format(count(s.equipped), tal, #s.questLog, count(s.recipes))
-  local okP, p = pcall(pace, s)
-  if okP and p and p.secToNext then
-    summary = summary .. " | " .. (L["%s XP/h, next level in %s, level %d in %s"]):format(
-      thousands(p.xpPerHour or p.sessionXpPerHour), hm(p.secToNext), p.maxLevel, hm(p.secToCap))
-  end
-  if msg == "chat" then
-    print("|cff7fbf3f" .. TITLE .. "|r " .. summary)
-    return
-  end
-  if not exportRecord(s, summary) then
-    print("|cff7fbf3f" .. TITLE .. "|r " .. summary .. L[" (type /reload to write the file instead)"])
-  end
-  local others = otherRecords()
-  if #others > 0 then
-    print((L["|cff7fbf3fBonanza:|r %d older record(s) of this character found. Type /trail old to export them for the web viewer."]):format(#others))
-  end
+  -- no word of its own (also "chat" and "old" of the former export): the settings
+  local okO, errO = pcall(showOptions)
+  if not okO then print(L["|cffff5555Bonanza: options failed:|r "] .. tostring(errO)) end
 end
 
 -- /bonanza and /bz: the farm window; its own words, everything else goes to /trail.
@@ -3479,10 +2520,8 @@ SlashCmdList["BONANZAFARM"] = function(msg)
     cfg.debug = not cfg.debug or nil
     if cfg.debug then Farm.db().log = {} end
     print(cfg.debug and L["|cff7fbf3fBonanza:|r diagnosis log on: loot, money and XP events are written down until /bz debug again (saved at /reload or logout)."] or L["|cff7fbf3fBonanza:|r diagnosis log off."])
-  elseif m == "export" then
-    SlashCmdList["BONANZA"]("")
   elseif m == "help" then
-    print("|cff7fbf3f" .. TITLE .. L["|r /bz: the Bonanza bar on/off, /bz card: the small card, /bz spots: spots for your level, /bz dungeons: your dungeons by time, gold and XP per hour, /bz loot: loot of the session, /bz rested: rested XP of your characters, /bz start, /bz stop, /bz reset: new farming session, /bz share: spot sharing on/off, /bz export: export for the web viewer. Leveling: /trail help"])
+    print("|cff7fbf3f" .. TITLE .. L["|r /bz: the Bonanza bar on/off, /bz card: the small card, /bz spots: spots for your level, /bz dungeons: your dungeons by time, gold and XP per hour, /bz loot: loot of the session, /bz rested: rested XP of your characters, /bz start, /bz stop, /bz reset: new farming session, /bz share: spot sharing on/off, /bz session: this play session so far, /bz menu: settings, /bz minimap: minimap button on/off, /bz bug: report a bug"])
   else
     SlashCmdList["BONANZA"](msg)
   end
@@ -3492,11 +2531,11 @@ end
 ns.test = {
   try = try, toPattern = toPattern, numberIn = numberIn, lootValue = lootValue, xpForLevel = xpForLevel,
   pace = pace, hm = hm, thousands = thousands, trackXP = trackXP, sessionGet = sessionGet,
-  sessionSave = sessionSave, bump = bump, onDeath = onDeath, buildExport = buildExport, enc = enc,
+  sessionSave = sessionSave, bump = bump, onDeath = onDeath,
   mergeRecord = mergeRecord, mergeEmptyRealm = mergeEmptyRealm, charKey = charKey,
-  migrate = migrate, bankBagIDs = bankBagIDs, store = store, lootQueue = lootQueue, lootReceived = lootReceived,
+  migrate = migrate, store = store, lootQueue = lootQueue, lootReceived = lootReceived,
   hudLineList = hudLineList, lineOrder = lineOrder, moveLine = moveLine, lineSize = lineSize, hudSettings = hudSettings,
-  reputation = reputation, talentCount = talentCount, goldDay = goldDay, snapshot = snapshot, dirty = dirty,
+  goldDay = goldDay, snapshot = snapshot, dirty = dirty,
   dungeonCheck = dungeonCheck, dungeonLoot = dungeonLoot, lastLevels = lastLevels, levelTip = Bar.levelTip,
-  recap = recap, recipesSoon = recipesSoon, scanRecipes = scanRecipes, moveFromLevelTrail = moveFromLevelTrail,
+  recap = recap, moveFromLevelTrail = moveFromLevelTrail,
 }

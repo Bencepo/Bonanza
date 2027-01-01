@@ -1,8 +1,8 @@
 # Bonanza
 
-**Your leveling and farming companion for WoW Forever.** Bonanza (formerly LevelTrail) shows gold, XP, level and kills per hour in one slim bar, tracks your loot and finds the best grinding spots for your level. It also records your whole leveling run: paste the export on the website and see it split by split, with records and a share image.
+**Your leveling and farming companion for WoW Forever.** Bonanza (formerly LevelTrail) shows gold, XP, level and kills per hour in one slim bar, tracks your loot, finds the best grinding spots for your level and shows which dungeons pay off.
 
-**Website and live demo:** https://bencepo.github.io/leveltrail/
+**Website:** https://bencepo.github.io/bonanza/
 
 ![Bonanza 2.0: the bar with the Loot and Spots windows](https://bencepo.github.io/media/leveltrail/v2-action.jpg)
 
@@ -26,19 +26,13 @@
 
 ## Your leveling run
 
-- **Level splits.** When each level was reached and how much online time it took.
-- **XP sources.** Quests, kills and exploration, in total and per level.
-- **Deaths, gold, repairs.** Per level and per zone; gold per day.
-- **Zones and dungeons.** Online time, XP and deaths per zone; time, XP and loot per dungeon visit.
-- **Library books.** Which of the 40 Forever books are handed in, read from your completed quests.
+- **Last levels.** Point at the level or the time to the next level in the bar: how long your last five levels took, and their average.
 - **Session recap.** A short summary of your play session in chat when you log out; can be switched off.
-- **Several characters.** Each one is kept separately; the viewer compares two or three of them side by side.
-- **Share image.** Your run as an image for Discord, with pace and top zones.
 
 ## How to use
 
 - `/bz` (or `/bonanza`) shows or hides the bar. `/bz loot`, `/bz spots`, `/bz dungeons` and `/bz rested` open the windows.
-- `/trail` (or `/lt`) opens the export, already selected: Ctrl+C, then paste it at the website.
+- `/bz menu` opens the settings (also `/trail` and `/lt` from the LevelTrail days).
 - Minimap button: left-click settings, right-click bar on/off.
 - Everything else is in the settings window: parts of the bar, layout, farming and look.
 
@@ -46,8 +40,7 @@
 
 - English and German (Deutsch), following your game client's language.
 - Online time counts from the install on. A level the addon did not see from the start is marked as partial.
-- The website reads the export in your browser and uploads nothing. The only things Bonanza sends in game are your farm spots and gathering nodes, and only with "Share spots" on.
-- With VendorFloor installed, its auction profit shows up in the export too.
+- The only things Bonanza sends in game are your farm spots and gathering nodes, and only with "Share spots" on.
 
 ## Feedback and bug reports
 
@@ -65,8 +58,6 @@ The code was written with the help of an AI assistant (Claude). Bencepo designed
 
 ## Development
 
-
-- Web viewer: `web/index.html`, published from `Bencepo/bencepo.github.io` (folder `leveltrail/`). Copy it there after changes.
 - Tests: `busted` (`tests/`). Roadmap: [ROADMAP.md](ROADMAP.md).
 - Release: new version heading at the top of `CHANGELOG.md`, push to `main`; the workflow checks the code and uploads to CurseForge and Wago.
 
