@@ -229,6 +229,7 @@ local function store()
   BonanzaDB[key] = BonanzaDB[key] or {}
   return BonanzaDB[key]
 end
+ns.store = store -- the dungeon view (Dungeons.lua) reads the visits
 
 ---------------------------------------------------------------- online clock and level splits
 -- Online time is counted by the addon itself (once a minute while logged in), so it
@@ -383,13 +384,19 @@ end
 -- so the value can be added once the item data arrives.
 local LOOT_MULTI = toPattern(LOOT_ITEM_SELF_MULTIPLE)
 local LOOT_SINGLE = toPattern(LOOT_ITEM_SELF)
-local function lootValue(msg)
-  if type(msg) ~= "string" or isSecret(msg) then return 0 end
+-- The item link and count of an own loot line, nil for any other line.
+local function lootLine(msg)
+  if type(msg) ~= "string" or isSecret(msg) then return nil end
   local link, count
   if LOOT_MULTI then link, count = msg:match(LOOT_MULTI) end
   if not link and LOOT_SINGLE then link = msg:match(LOOT_SINGLE) end
+  if not link then return nil end
+  return link, tonumber(count) or 1
+end
+
+local function lootValue(msg)
+  local link, count = lootLine(msg)
   if not link then return 0 end
-  count = tonumber(count) or 1
   if not GetItemInfo then return 0 end
   local name, _, _, _, _, _, _, _, _, _, sell = try(GetItemInfo, link)
   if name == nil then return 0, tonumber(link:match("item:(%d+)")), count end
@@ -418,6 +425,25 @@ local function lootReceived(id, ok)
 end
 
 ---------------------------------------------------------------- dungeon runs
+-- The items looted in a dungeon, by ID: priced when the visit ends.
+local function dungeonLoot(msg)
+  local run = store().dungeonRun
+  if not run then return end
+  local link, count = lootLine(msg)
+  local id = link and tonumber(link:match("item:(%d+)"))
+  if not id then return end
+  run.items = run.items or {}
+  run.items[id] = (run.items[id] or 0) + count
+end
+
+-- Their value (auction price, else vendor, as in the Loot window); never below the vendor value
+-- counted on the way, which also covers items the game has not loaded.
+local function dungeonWorth(run)
+  if not run.items or not (ns.Farm and ns.Farm.ItemsValue) then return nil end
+  local ok, total = pcall(ns.Farm.ItemsValue, run.items)
+  return ok and max(total, run.loot or 0) or nil
+end
+
 local function xpTotal(s) return (s.xpSources and s.xpSources.total) or 0 end
 
 local function dungeonFinish(s)
@@ -428,9 +454,9 @@ local function dungeonFinish(s)
   local minutes = floor((stop - run.start) / 60)
   if minutes < 2 then return end
   s.dungeons = s.dungeons or {}
-  s.dungeons[#s.dungeons + 1] = { name = run.name, type = run.type, date = run.date, level = run.level,
+  s.dungeons[#s.dungeons + 1] = { id = run.id, name = run.name, type = run.type, date = run.date, level = run.level,
     minutes = minutes, xp = xpTotal(s) - (run.xp0 or 0), copper = (GetMoney() or 0) - (run.copper0 or 0),
-    kills = run.kills or 0, deaths = run.deaths or 0, loot = run.loot or 0 }
+    kills = run.kills or 0, deaths = run.deaths or 0, loot = run.loot or 0, worth = dungeonWorth(run) }
   while #s.dungeons > 50 do tremove(s.dungeons, 1) end
 end
 
@@ -443,7 +469,7 @@ local function dungeonCheck()
   if inside and (kind == "party" or kind == "raid") and name then
     if run and run.name ~= name then dungeonFinish(s); run = nil end
     if not run then
-      s.dungeonRun = { name = name, type = kind, start = time(), last = time(), date = date("%Y-%m-%d %H:%M"),
+      s.dungeonRun = { id = tonumber((select(8, try(GetInstanceInfo)))), name = name, type = kind, start = time(), last = time(), date = date("%Y-%m-%d %H:%M"),
         level = UnitLevel("player"), xp0 = xpTotal(s), copper0 = GetMoney() or 0 }
     else
       run.last = time()
@@ -1289,6 +1315,21 @@ local function hm(sec)
   return m .. " min"
 end
 
+-- The last full levels for the bar's level tooltip, newest first: { level, sec }, and their average.
+-- Levels Bonanza did not see from the start are left out.
+local function lastLevels(s, n)
+  local out, sum = {}, 0
+  for i = #(s.splits or {}), 1, -1 do
+    local sp = s.splits[i]
+    if sp.dur and sp.dur > 0 and not sp.partial and sp.level then
+      out[#out + 1] = { level = sp.level - 1, sec = sp.dur }
+      sum = sum + sp.dur
+      if #out >= n then break end
+    end
+  end
+  return out, #out > 0 and sum / #out or nil
+end
+
 local function thousands(n)
   n = floor(tonumber(n) or 0)
   local sign = n < 0 and "-" or ""
@@ -1700,6 +1741,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
       pcall(bump, "kills")
     end
   elseif event == "CHAT_MSG_LOOT" then
+    pcall(dungeonLoot, ...)
     local okV, v, id, n = pcall(lootValue, ...)
     if okV and v > 0 then pcall(bump, "loot", v)
     elseif okV and id then pcall(lootQueue, id, n) end
@@ -2441,6 +2483,17 @@ function Bar.slot(key, font, size)
   return w
 end
 
+-- Added to the tooltip of the level and the next level part: how long the last levels took. Nothing at the level cap.
+function Bar.levelTip(tip)
+  if (UnitLevel("player") or 0) >= maxLevel() then return end
+  local list, avg = lastLevels(store(), 5)
+  if not avg then return end
+  tip:AddLine(" ")
+  tip:AddLine(L["Last levels"])
+  for _, e in ipairs(list) do tip:AddDoubleLine((L["Level %d"]):format(e.level), hm(e.sec), 1, 1, 1, 1, 1, 1) end
+  if #list > 1 then tip:AddDoubleLine(L["Average"], hm(avg), 0.7, 0.7, 0.7, 1, 1, 1) end
+end
+
 function Bar.draw(lines)
   hud.cells = hud.cells or {}
   local faint = Bar.faint()
@@ -2482,6 +2535,7 @@ function Bar.draw(lines)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(self.tipTitle)
         if self.tipText and self.tipText ~= "" then GameTooltip:AddLine(self.tipText, 1, 1, 1, true) end
+        if self.tipKey == "level" or self.tipKey == "next" then Bar.levelTip(GameTooltip) end
         GameTooltip:Show()
       end)
       c:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2506,8 +2560,13 @@ function Bar.draw(lines)
     end
     c.cap:SetTextColor(muted[1], muted[2], muted[3])
     local w, h
-    c.tipTitle, c.tipText = nil, nil
-    c:EnableMouse(not hudSettings().locked and l.key ~= "controls")
+    c.tipTitle, c.tipText, c.tipKey = nil, nil, l.key
+    local locked = hudSettings().locked
+    c:EnableMouse(not locked and l.key ~= "controls")
+    -- a locked bar lets clicks through; the parts with the last levels still answer to pointing
+    if locked and (l.key == "level" or l.key == "next") and c.SetMouseMotionEnabled then
+      c:SetMouseMotionEnabled(true)
+    end
     if l.key == "controls" then
       c.row:Hide()
       c.cap:Hide()
@@ -3399,6 +3458,8 @@ SlashCmdList["BONANZAFARM"] = function(msg)
     FarmUI.ToggleLoot()
   elseif m == "spots" then
     FarmUI.ToggleSpots()
+  elseif m == "dungeons" then
+    FarmUI.ToggleDungeons()
   elseif m == "rested" then
     ns.Rested.Toggle()
   elseif m == "reset" or m == "new" then
@@ -3421,7 +3482,7 @@ SlashCmdList["BONANZAFARM"] = function(msg)
   elseif m == "export" then
     SlashCmdList["BONANZA"]("")
   elseif m == "help" then
-    print("|cff7fbf3f" .. TITLE .. L["|r /bz: the Bonanza bar on/off, /bz card: the small card, /bz spots: spots for your level, /bz loot: loot of the session, /bz rested: rested XP of your characters, /bz start, /bz stop, /bz reset: new farming session, /bz share: spot sharing on/off, /bz export: export for the web viewer. Leveling: /trail help"])
+    print("|cff7fbf3f" .. TITLE .. L["|r /bz: the Bonanza bar on/off, /bz card: the small card, /bz spots: spots for your level, /bz dungeons: your dungeons by time, gold and XP per hour, /bz loot: loot of the session, /bz rested: rested XP of your characters, /bz start, /bz stop, /bz reset: new farming session, /bz share: spot sharing on/off, /bz export: export for the web viewer. Leveling: /trail help"])
   else
     SlashCmdList["BONANZA"](msg)
   end
@@ -3436,5 +3497,6 @@ ns.test = {
   migrate = migrate, bankBagIDs = bankBagIDs, store = store, lootQueue = lootQueue, lootReceived = lootReceived,
   hudLineList = hudLineList, lineOrder = lineOrder, moveLine = moveLine, lineSize = lineSize, hudSettings = hudSettings,
   reputation = reputation, talentCount = talentCount, goldDay = goldDay, snapshot = snapshot, dirty = dirty,
+  dungeonCheck = dungeonCheck, dungeonLoot = dungeonLoot, lastLevels = lastLevels, levelTip = Bar.levelTip,
   recap = recap, recipesSoon = recipesSoon, scanRecipes = scanRecipes, moveFromLevelTrail = moveFromLevelTrail,
 }

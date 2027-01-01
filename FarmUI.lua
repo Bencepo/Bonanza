@@ -1366,11 +1366,11 @@ local function buildSpots()
   which:SetWidth(GetLocale() == "deDE" and 150 or 130) -- "Deine Stufe" needs more room
   -- Spots | Top in the header row, left of the title (#70)
   local view = segmented(spotsWin, { { "spots", nil, "compass" }, { "top", nil, "chart" },
-    { "gather", nil, "Interface\\AddOns\\Bonanza\\Icons\\herb" } },
+    { "gather", nil, "Interface\\AddOns\\Bonanza\\Icons\\herb" }, { "dungeons", nil, "skull" } },
     function() return cfg.spotsView or "spots" end, function(v) cfg.spotsView = v ~= "spots" and v or nil refreshSpots() end,
     { L["Spots for you"], L["Leaderboard: gold and XP per hour players measured this week"],
-      L["Gathering: herbs, ore and skinning"] })
-  view:SetWidth(84)
+      L["Gathering: herbs, ore and skinning"], L["Dungeons: your time, gold and XP per hour"] })
+  view:SetWidth(104)
   view:SetPoint("LEFT", spotsWin, "TOPLEFT", 10, -19)
   local sort = segmented(spotsWin, { { "foryou", nil, "target" }, { "respawn", nil, "clock" }, { "gold", nil, "coin" },
     { "xp", nil, "star" } },
@@ -1668,6 +1668,8 @@ local function buildSpots()
 
   local gather = ns.GatherUI and ns.GatherUI.Attach(spotsWin, { refresh = function() refreshSpots() end })
   FarmUI.gatherView = gather
+  local dungeons = ns.Dungeons and ns.Dungeons.Attach(spotsWin, { refresh = function() refreshSpots() end })
+  FarmUI.dungeonView = dungeons
 
   refreshSpots = function()
     if not spotsWin:IsShown() then return end
@@ -1677,8 +1679,19 @@ local function buildSpots()
     view:Refresh()
     place()
     local isGather = gather ~= nil and cfg.spotsView == "gather"
-    for _, f in ipairs({ which, sep, spotHead, body, hint, heads[1], heads[2] }) do f:SetShown(not isGather) end
-    heads[3]:SetShown(not isGather and not FarmUI.AtMax())
+    local isDungeons = dungeons ~= nil and cfg.spotsView == "dungeons"
+    local own = isGather or isDungeons -- these views bring their own head, list and hint
+    for _, f in ipairs({ which, sep, spotHead, body, hint, heads[1], heads[2] }) do f:SetShown(not own) end
+    heads[3]:SetShown(not own and not FarmUI.AtMax())
+    if dungeons and not isDungeons then dungeons:Hide() end
+    if isDungeons then
+      sort:Hide()
+      topSort:Hide()
+      if gather then gather:Hide() end
+      view:Show()
+      dungeons:Show(TOP - (strip:IsShown() and STRIP_H or 0))
+      return
+    end
     if isGather then
       sort:Hide()
       topSort:Hide()
@@ -1710,7 +1723,7 @@ local function buildSpots()
     body.offset = max(0, min(body.offset, max(0, #body.data - visible())))
     body:Draw()
   end
-  addGrip(spotsWin, 330, 240, 560, 800, "spotsSize", function() body:Draw() end)
+  addGrip(spotsWin, 340, 240, 560, 800, "spotsSize", function() body:Draw() end)
   sizeSlider(spotsWin)
   -- new numbers while it is open; not under the mouse, so a row does not move away from a click
   every(spotsWin, 5, refreshSpots, spotsWin.IsMouseOver)
@@ -1808,6 +1821,18 @@ function FarmUI.ToggleSpots()
   if not ready() then return end
   if not spotsWin then buildSpots() end
   spotsWin:SetShown(not spotsWin:IsShown())
+end
+
+-- The Spots window with its dungeon view; closes it when that view shows already.
+function FarmUI.ToggleDungeons()
+  if not ready() then return end
+  local cfg = Farm.db().settings
+  if spotsWin and spotsWin:IsShown() and cfg.spotsView == "dungeons" then
+    spotsWin:Hide()
+    return
+  end
+  cfg.spotsView = "dungeons"
+  if spotsWin and spotsWin:IsShown() then refreshSpots() else FarmUI.ToggleSpots() end
 end
 
 -- No tab: the card on or off. "spots" / "loot": that window.
