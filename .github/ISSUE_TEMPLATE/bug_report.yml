@@ -20,7 +20,7 @@ body:
       label: Steps to reproduce
       placeholder: |
         1. Log in with a level 20 warrior
-        2. Type /trail
+        2. Type /bz spots
         3. ...
   - type: textarea
     id: error
